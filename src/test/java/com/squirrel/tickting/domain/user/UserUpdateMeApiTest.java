@@ -66,7 +66,9 @@ class UserUpdateMeApiTest extends IntegrationTestSupport {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.success").value(true))
 			.andExpect(jsonPath("$.data.userId").value(userId))
+			.andExpect(jsonPath("$.data.name").value("홍길동"))
 			.andExpect(jsonPath("$.data.nickname").value("길동이2"))
+			.andExpect(jsonPath("$.data.phone").value("01012345678"))
 			.andExpect(jsonPath("$.data.profileImg").value(IMG))
 			.andExpect(jsonPath("$.data.updatedAt").isNotEmpty());
 

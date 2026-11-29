@@ -52,8 +52,12 @@ public class UserResponse {
 	public record UpdatedMe(
 		@Schema(description = "회원 번호")
 		Long userId,
+		@Schema(description = "이름", example = "홍길동")
+		String name,
 		@Schema(description = "닉네임", example = "길동이2")
 		String nickname,
+		@Schema(description = "휴대폰 번호", example = "01012345678")
+		String phone,
 		@Schema(description = "프로필 이미지 주소. 없으면 null")
 		String profileImg,
 		@Schema(description = "수정 일시")
@@ -63,7 +67,9 @@ public class UserResponse {
 		public static UpdatedMe from(UserMember user) {
 			return UpdatedMe.builder()
 				.userId(user.getId())
+				.name(user.getName())
 				.nickname(user.getNickname())
+				.phone(user.getPhone())
 				.profileImg(user.getProfileImg())
 				.updatedAt(user.getUpdatedAt())
 				.build();

@@ -281,7 +281,7 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 - `profileImg`: 선택. 이미지 업로드(IMG-01)로 올린 **우리 저장소 주소(`IMAGE_BASE_URL` + `/`로 시작하는 https)만** 받고 공백 없음, 2048자 이하. 다른 사이트 주소·http는 400. **생략하거나 `null`이면 사진이 지워집니다.** (빈 문자열 `""`은 400)
 - 정지된 회원도 토큰이 살아 있는 동안은 수정할 수 있습니다. (로그인·재발급에서 이미 막힘)
 - 이미 만든 예매의 주문자 이름·연락처는 예매할 때 따로 저장한 값이라 바뀌지 않습니다.
-- 응답에는 이름·휴대폰이 없습니다. 바뀐 값은 AUTH-06으로 조회합니다.
+- 응답은 바꿀 수 있는 값 네 개(`name`·`nickname`·`phone`·`profileImg`)와 `userId`·`updatedAt`입니다.
 
 **요청**
 
@@ -298,7 +298,9 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
   "message": "",
   "data": {
     "userId": 5,
+    "name": "홍길동",
     "nickname": "길동이2",
+    "phone": "01012345678",
     "profileImg": "https://cdn.example.com/profiles/5.png",
     "updatedAt": "2026-11-21T09:15:00"
   }
