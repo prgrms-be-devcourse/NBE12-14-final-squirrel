@@ -58,6 +58,11 @@ class PasswordChangeApiTest extends IntegrationTestSupport {
 			.content(objectMapper.writeValueAsString(body)));
 	}
 
+	/** 변경에 성공하고, 응답으로 받은 새 SESSION 쿠키를 돌려준다. */
+	private Cookie changed(String url, Cookie session, String current, String next) throws Exception {
+		return sessionCookie(change(url, session, current, next).andExpect(status().isOk()).andReturn());
+	}
+
 	private String userPasswordHash() {
 		return jdbc.queryForObject("SELECT password FROM user_member WHERE email = ?", String.class, EMAIL);
 	}
@@ -69,18 +74,18 @@ class PasswordChangeApiTest extends IntegrationTestSupport {
 		signupApprovedSeller();
 		Cookie seller = sellerSession(EMAIL);
 
-		change(USER_URL, user, PASSWORD, NEW_PASSWORD).andExpect(status().isOk());
+		Cookie renewedUser = changed(USER_URL, user, PASSWORD, NEW_PASSWORD);
 		// 같은 이메일이어도 예매자 변경은 판매자 계정을 건드리지 않는다
 		login(SELLER_LOGIN, EMAIL, PASSWORD).andExpect(status().isOk());
-		change(SELLER_URL, seller, PASSWORD, NEW_PASSWORD).andExpect(status().isOk());
+		Cookie renewedSeller = changed(SELLER_URL, seller, PASSWORD, NEW_PASSWORD);
 
 		login(USER_LOGIN, EMAIL, NEW_PASSWORD).andExpect(status().isOk());
 		login(USER_LOGIN, EMAIL, PASSWORD).andExpect(status().isUnauthorized());
 		login(SELLER_LOGIN, EMAIL, NEW_PASSWORD).andExpect(status().isOk());
 		login(SELLER_LOGIN, EMAIL, PASSWORD).andExpect(status().isUnauthorized());
-		// 쓰던 세션으로 한 번 더 바꿀 수 있다
-		change(USER_URL, user, NEW_PASSWORD, "otherPassw0rd!").andExpect(status().isOk());
-		change(SELLER_URL, seller, NEW_PASSWORD, "otherPassw0rd!").andExpect(status().isOk());
+		// 변경 응답으로 받은 세션으로 한 번 더 바꿀 수 있다
+		change(USER_URL, renewedUser, NEW_PASSWORD, "otherPassw0rd!").andExpect(status().isOk());
+		change(SELLER_URL, renewedSeller, NEW_PASSWORD, "otherPassw0rd!").andExpect(status().isOk());
 		assertThat(fakeEmailSender.changedNoticeCount(EMAIL)).isEqualTo(4);
 	}
 
@@ -105,8 +110,8 @@ class PasswordChangeApiTest extends IntegrationTestSupport {
 		for (int i = 0; i < 3; i++) {
 			change(USER_URL, user, WRONG, NEW_PASSWORD).andExpect(status().isBadRequest());
 		}
-		change(USER_URL, user, PASSWORD, NEW_PASSWORD).andExpect(status().isOk());
-		change(USER_URL, user, WRONG, "otherPassw0rd!").andExpect(status().isBadRequest());
+		Cookie renewed = changed(USER_URL, user, PASSWORD, NEW_PASSWORD);
+		change(USER_URL, renewed, WRONG, "otherPassw0rd!").andExpect(status().isBadRequest());
 
 		login(USER_LOGIN, EMAIL, NEW_PASSWORD).andExpect(status().isTooManyRequests())
 			.andExpect(jsonPath("$.code").value("AUTH004"));

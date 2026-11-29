@@ -137,8 +137,8 @@ class SessionAuthApiTest extends IntegrationTestSupport {
 	// ---------------------------------------------------------------- 로그아웃·세션 고정
 
 	@Test
-	@DisplayName("로그아웃하면 Redis 에서 세션이 지워져서 같은 쿠키로는 더 이상 로그인되지 않는다")
-	void logoutDeletesSession() throws Exception {
+	@DisplayName("로그아웃하면 세션이 끝나서 같은 쿠키로는 로그인되지 않고, 남은 키는 끝남 표시와 함께 5분 안에 사라진다")
+	void logoutEndsSession() throws Exception {
 		// 가입하면 바로 로그인되어 세션이 하나 생긴다. 그 세션으로 로그아웃을 확인한다.
 		Cookie session = sessionCookie(postJson("/api/v2/auth/users/signup", userSignupBody("user@example.com"))
 			.andExpect(status().isCreated()).andReturn());
@@ -147,8 +147,12 @@ class SessionAuthApiTest extends IntegrationTestSupport {
 
 		mockMvc.perform(post(V2 + "/logout").cookie(session)).andExpect(status().isOk());
 
-		assertThat(sessionCount()).isZero();
 		callMe(session).andExpect(status().isUnauthorized());
+		// 처리 중인 요청의 저장이 깨지지 않게 키는 바로 지우지 않는다. 끝난 세션에 요청이 오면 만료가 5분으로 준다
+		assertThat(sessionCount()).isEqualTo(1);
+		String key = redis.keys(SESSION_KEYS).iterator().next();
+		assertThat(redis.opsForHash().hasKey(key, "sessionAttr:tickting.ended")).isTrue();
+		assertThat(redis.getExpire(key)).isBetween(1L, 5 * 60L);
 	}
 
 	@Test

@@ -7,6 +7,7 @@ import com.squirrel.tickting.global.security.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -26,15 +27,16 @@ public class SellerMeController {
 	private final PasswordChangeFacade passwordChangeFacade;
 
 	@Operation(summary = "비밀번호 변경",
-		description = "대표·담당자 본인의 비밀번호를 바꾼다. 지금 로그인은 그대로다. 현재 비밀번호가 틀리면 400 AUTH311 이고, "
+		description = "대표·담당자 본인의 비밀번호를 바꾼다. 지금 로그인은 유지하고(새 SESSION 쿠키가 내려간다) 다른 기기의 로그인은 끊는다. 현재 비밀번호가 틀리면 400 AUTH311 이고, "
 			+ "로그인 실패와 합쳐 여러 번 틀리면 429 AUTH004 로 로그인과 변경이 잠시 막힌다. 새 비밀번호가 현재와 같으면 400 AUTH312 다.")
 	@PatchMapping("/password")
 	public ResponseEntity<ApiResponse<Void>> changePassword(
 		@AuthenticationPrincipal CustomUserDetails account,
 		@Valid @RequestBody AuthRequest.PasswordChange request,
-		HttpServletRequest httpRequest
+		HttpServletRequest httpRequest,
+		HttpServletResponse httpResponse
 	) {
-		passwordChangeFacade.changeForSeller(account.getId(), request, httpRequest.getRemoteAddr());
+		passwordChangeFacade.changeForSeller(account.getId(), request, httpRequest, httpResponse);
 		return ResponseEntity.ok(ApiResponse.noContentSuccess());
 	}
 }

@@ -10,6 +10,9 @@ import com.squirrel.tickting.domain.user.service.UserMemberService;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.AuthExceptionCode;
 import com.squirrel.tickting.global.security.AccountType;
+import com.squirrel.tickting.global.security.SessionAuthenticator;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -22,7 +25,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>확인 순서: 비밀번호 확인(400 AUTH005) → 새 비밀번호가 현재와 같음(400 AUTH312) → 계정 → 잠금(429 AUTH004) → 현재 비밀번호(400 AUTH311).
  * BCrypt 계산 동안 DB 연결을 쥐지 않도록 트랜잭션을 열지 않는다. (서비스가 각자 짧게 연다)
- * 지금 세션과 다른 기기의 세션은 끊지 않는다. (재설정과 같다)
+ * 바꾸면 지금 로그인은 새 세션(새 쿠키)으로 옮기고 다른 기기의 세션은 끊는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -32,22 +35,29 @@ public class PasswordChangeFacade {
 	private final SellerMemberService sellerMemberService;
 	private final LoginAttemptService loginAttemptService;
 	private final PasswordChangedNotifier passwordChangedNotifier;
+	private final SessionAuthenticator sessionAuthenticator;
 	private final PasswordEncoder passwordEncoder;
 	private final Clock clock;
 
-	public void changeForUser(Long userId, AuthRequest.PasswordChange request, String ip) {
+	public void changeForUser(Long userId, AuthRequest.PasswordChange request, HttpServletRequest httpRequest,
+		HttpServletResponse httpResponse) {
 		requireNewPassword(request);
 		UserMember user = userMemberService.getMe(userId);
-		verifyCurrent(AccountType.USER, user.getEmail(), ip, request.currentPassword(), user.getPassword());
+		verifyCurrent(AccountType.USER, user.getEmail(), httpRequest.getRemoteAddr(), request.currentPassword(),
+			user.getPassword());
 		userMemberService.changePassword(userId, user.getPassword(), request.newPassword(), now());
+		sessionAuthenticator.revokeOtherSessions(AccountType.USER, userId, httpRequest, httpResponse);
 		passwordChangedNotifier.passwordChanged(new Target(AccountType.USER, userId), user.getEmail());
 	}
 
-	public void changeForSeller(Long memberId, AuthRequest.PasswordChange request, String ip) {
+	public void changeForSeller(Long memberId, AuthRequest.PasswordChange request, HttpServletRequest httpRequest,
+		HttpServletResponse httpResponse) {
 		requireNewPassword(request);
 		SellerMember member = sellerMemberService.getPasswordChangeTarget(memberId);
-		verifyCurrent(AccountType.SELLER, member.getEmail(), ip, request.currentPassword(), member.getPassword());
+		verifyCurrent(AccountType.SELLER, member.getEmail(), httpRequest.getRemoteAddr(), request.currentPassword(),
+			member.getPassword());
 		sellerMemberService.changePassword(memberId, member.getPassword(), request.newPassword(), now());
+		sessionAuthenticator.revokeOtherSessions(AccountType.SELLER, memberId, httpRequest, httpResponse);
 		passwordChangedNotifier.passwordChanged(new Target(AccountType.SELLER, memberId), member.getEmail());
 	}
 
