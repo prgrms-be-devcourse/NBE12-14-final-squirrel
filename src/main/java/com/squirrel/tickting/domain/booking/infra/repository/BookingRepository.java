@@ -146,7 +146,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		""")
 	int markPartiallyCanceled(@Param("id") Long id, @Param("now") LocalDateTime now);
 
-
 	/**
 	 * 판매자의 배송 대상(SLR-40): 배송이고 결제 완료·일부 취소인 예매. shipped 로 발송 전·후를 고르고, 회차를 거르지 않으면
 	 * allSchedules 를 켠다(PostgreSQL 에서 null 파라미터가 타입 오류를 낸다). 파일 하나로 내려받아 페이징이 없어서,
@@ -230,10 +229,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		@Param("bookingNos") String[] bookingNos, @Param("carriers") String[] carriers,
 		@Param("trackingNos") String[] trackingNos, @Param("now") LocalDateTime now);
 
-	/** 전체 취소 처리. 결제 완료·일부 취소인 예매만 바꾸고 전체 취소 일시를 남긴다. */
-
 	/** 예매자의 전체 취소 처리. 결제 완료·일부 취소이고 회차가 취소되지 않은 예매만 바꾸고 전체 취소 일시를 남긴다. */
-
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Booking b
@@ -249,6 +245,22 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		""")
 	int markCanceled(@Param("id") Long id, @Param("now") LocalDateTime now);
 
+	/** 주어진 회차들에서 주어진 상태인 예매 수. */
+	long countByScheduleIdInAndStatusIn(Collection<Long> scheduleIds, Collection<BookingStatus> statuses);
+
+	/** 공연별 결제 완료·일부 취소(환불 대상) 예매 수와 결제 대기 예매 수. 공연장 사용 중지 미리보기(ADM-13)가 쓴다. */
+	@Query("""
+		SELECT b.performanceId AS performanceId,
+		       SUM(CASE WHEN b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                                  com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		                THEN 1 ELSE 0 END) AS refundTargetCount,
+		       SUM(CASE WHEN b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING
+		                THEN 1 ELSE 0 END) AS pendingCount
+		FROM Booking b
+		WHERE b.scheduleId IN :scheduleIds
+		GROUP BY b.performanceId
+		""")
+	List<PerformanceBookingCount> countByPerformance(@Param("scheduleIds") Collection<Long> scheduleIds);
 
 	// ---------------------------------------------------------------- 조회 결과
 
@@ -280,31 +292,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		ReceiveMethod getReceiveType();
 
 		BookingStatus getStatus();
-
-	/** 주어진 회차들에서 주어진 상태인 예매 수. */
-	long countByScheduleIdInAndStatusIn(Collection<Long> scheduleIds, Collection<BookingStatus> statuses);
-
-	/** 공연별 결제 완료·일부 취소(환불 대상) 예매 수와 결제 대기 예매 수. 공연장 사용 중지 미리보기(ADM-13)가 쓴다. */
-	@Query("""
-		SELECT b.performanceId AS performanceId,
-		       SUM(CASE WHEN b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                                  com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
-		                THEN 1 ELSE 0 END) AS refundTargetCount,
-		       SUM(CASE WHEN b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING
-		                THEN 1 ELSE 0 END) AS pendingCount
-		FROM Booking b
-		WHERE b.scheduleId IN :scheduleIds
-		GROUP BY b.performanceId
-		""")
-	List<PerformanceBookingCount> countByPerformance(@Param("scheduleIds") Collection<Long> scheduleIds);
+	}
 
 	interface PerformanceBookingCount {
-
 		Long getPerformanceId();
 
 		long getRefundTargetCount();
 
 		long getPendingCount();
-
 	}
 }
