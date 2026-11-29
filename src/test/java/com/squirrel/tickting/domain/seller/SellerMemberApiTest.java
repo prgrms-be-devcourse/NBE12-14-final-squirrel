@@ -2,6 +2,7 @@ package com.squirrel.tickting.domain.seller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -22,13 +23,14 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * 담당자 목록·비활성화·복구 (AUTH-26~28)와 비활성화된 계정의 남은 세션 차단.
+ * 담당자 목록·비활성화·복구 (AUTH-26~28), 판매자 내 정보(AUTH-31·32), 비활성화된 계정의 남은 세션 차단.
  * 시드 사업체를 믿는 다른 테스트가 있어서 테이블을 비우지 않는다. 시드에 없는 사업자번호로 승인된 사업체 두 개(담당자가 옮겨 다니는 A·B)를 넣고,
  * 끝나면 그 사업체들의 계정·사업체만 지운다.
  */
 class SellerMemberApiTest extends IntegrationTestSupport {
 
 	private static final String MEMBERS_URL = "/api/v1/seller/members";
+	private static final String ME_URL = "/api/v1/seller/me";
 	private static final String STAFF_EMAIL = "staff-member@example.com";
 
 	@Autowired
@@ -172,6 +174,53 @@ class SellerMemberApiTest extends IntegrationTestSupport {
 		deactivate(staff, staffId).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH100"));
 		reactivate(staff, staffId).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH100"));
 		assertThat(statusOf(staffId)).isEqualTo("ACTIVE");
+	}
+
+	@Test
+	@DisplayName("담당자가 내 정보를 수정하면 자기 이름·휴대폰만 바뀌고, 대표 계정과 사업체 대표자명은 그대로다")
+	void staffUpdatesOnlyOwnInfo() throws Exception {
+		Long staffId = insertMember(businessA, STAFF_EMAIL, "STAFF", "ACTIVE");
+		Cookie staff = sessionCookie(new CustomUserDetails(staffId, AccountType.SELLER, "STAFF", businessA));
+
+		mockMvc.perform(patch(ME_URL).cookie(staff)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\": \"이담당\", \"phone\": \"01055556666\"}"))
+			.andExpect(status().isOk());
+
+		mockMvc.perform(get(ME_URL).cookie(staff))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.memberId").value(staffId))
+			.andExpect(jsonPath("$.data.email").value(STAFF_EMAIL))
+			.andExpect(jsonPath("$.data.name").value("이담당"))
+			.andExpect(jsonPath("$.data.phone").value("01055556666"))
+			.andExpect(jsonPath("$.data.role").value("STAFF"))
+			.andExpect(jsonPath("$.data.password").doesNotExist());
+		assertThat(jdbc.queryForMap("SELECT name, phone FROM seller_member WHERE id = ?", ownerA))
+			.containsEntry("name", "테스트")
+			.containsEntry("phone", "01033334444");
+		assertThat(jdbc.queryForObject("SELECT representative_name FROM seller_business WHERE id = ?", String.class,
+			businessA)).isEqualTo("김대표");
+	}
+
+	@Test
+	@DisplayName("비활성 담당자는 내 정보 조회·수정 모두 401 AUTH003 이고 값이 바뀌지 않는다")
+	void inactiveStaffCannotReadOrUpdateMe() throws Exception {
+		Long staffId = insertMember(businessA, STAFF_EMAIL, "STAFF", "INACTIVE");
+		CustomUserDetails staff = new CustomUserDetails(staffId, AccountType.SELLER, "STAFF", businessA);
+
+		// 막힌 세션은 바로 지워져서 요청마다 세션을 새로 만든다
+		mockMvc.perform(get(ME_URL).cookie(sessionCookie(staff)))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("AUTH003"));
+		mockMvc.perform(patch(ME_URL).cookie(sessionCookie(staff))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\": \"이담당\", \"phone\": \"01055556666\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("AUTH003"));
+
+		assertThat(jdbc.queryForMap("SELECT name, phone FROM seller_member WHERE id = ?", staffId))
+			.containsEntry("name", "테스트")
+			.containsEntry("phone", "01033334444");
 	}
 
 	@Test

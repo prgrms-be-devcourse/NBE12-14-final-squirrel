@@ -61,11 +61,13 @@ public class UserMember extends SoftDeletableEntity {
 	}
 
 	/**
-	 * 내 정보 수정. 받은 값으로 통째로 바꾼다. 값 검증(닉네임 필수, 이미지 주소 형식)은 요청 DTO 가 맡는다.
+	 * 내 정보 수정. 받은 값으로 통째로 바꾼다. 값 검증(필수, 휴대폰·이미지 주소 형식)은 요청 DTO 가 맡는다.
 	 * profileImg 가 null 이면 사진 없음으로 저장된다.
 	 */
-	public void updateProfile(String nickname, String profileImg) {
+	public void updateProfile(String name, String nickname, String phone, String profileImg) {
+		this.name = name;
 		this.nickname = nickname.trim();
+		this.phone = phone;
 		this.profileImg = profileImg;
 	}
 

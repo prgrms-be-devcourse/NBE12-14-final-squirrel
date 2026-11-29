@@ -19,10 +19,13 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** 판매자 계정. 사업체 1개에 대표(OWNER) 1명과 담당자(STAFF) 여러 명이 속한다. */
 @Entity
 @Table(name = "seller_member")
+// 바뀐 컬럼만 저장한다. 전체를 저장하면 본인 정보를 고치는 사이 대표가 비활성화한 상태나 재설정한 비밀번호를 읽을 때 값으로 되돌린다
+@DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
@@ -56,6 +59,12 @@ public class SellerMember extends SoftDeletableEntity {
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
 	private SellerMemberStatus status;
+
+	/** 본인 정보 수정. 사업체의 대표자명(representativeName)은 사업자등록증의 값이라 함께 바꾸지 않는다. */
+	public void updateProfile(String name, String phone) {
+		this.name = name;
+		this.phone = phone;
+	}
 
 	public void deactivate() {
 		this.status = SellerMemberStatus.INACTIVE;
