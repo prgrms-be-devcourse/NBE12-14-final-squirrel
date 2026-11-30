@@ -6,6 +6,8 @@ import com.squirrel.tickting.domain.auth.facade.PasswordResetFacade;
 import com.squirrel.tickting.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -59,12 +61,14 @@ public class PasswordResetController {
 
 	@Operation(summary = "비밀번호 재설정",
 		description = "링크의 토큰과 새 비밀번호로 비밀번호를 바꾼다. 같은 링크로 동시에 요청해도 한 번만 성공한다. 성공하면 그 계정의 다른 재설정 링크가 모두 폐기되고 "
-			+ "변경 알림 메일이 간다. 자동 로그인은 하지 않는다. 비밀번호 확인이 다르면 400(AUTH005), 링크가 만료·사용됨이면 400(AUTH309)이다.")
+			+ "변경 알림 메일이 간다. 그 계정의 로그인은 모든 기기에서 끊긴다. 자동 로그인은 하지 않는다. 비밀번호 확인이 다르면 400(AUTH005), 링크가 만료·사용됨이면 400(AUTH309)이다.")
 	@PostMapping("/password-reset/confirm")
 	public ResponseEntity<ApiResponse<Void>> confirm(
-		@Valid @RequestBody PasswordResetRequest.Confirm request
+		@Valid @RequestBody PasswordResetRequest.Confirm request,
+		HttpServletRequest httpRequest,
+		HttpServletResponse httpResponse
 	) {
-		passwordResetFacade.confirm(request);
+		passwordResetFacade.confirm(request, httpRequest, httpResponse);
 		return ResponseEntity.ok(ApiResponse.noContentSuccess());
 	}
 }

@@ -13,8 +13,11 @@ import com.squirrel.tickting.domain.user.service.UserMemberService;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.AuthExceptionCode;
 import com.squirrel.tickting.global.security.AccountType;
+import com.squirrel.tickting.global.security.SessionAuthenticator;
 import com.squirrel.tickting.global.util.EmailUtil;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -29,7 +32,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>발송은 이메일 인증처럼 비동기다. 접수하면 바로 응답하고 메일은 발송 스레드가 뒤에서 보낸다. (스레드는 이메일 인증과 같이 쓴다)
  * 메일을 보내는 동안 DB 트랜잭션을 쥐지 않는다. (파사드는 트랜잭션을 열지 않고, 서비스가 각자 짧게 연다)
- * 세션을 끊는 일은 하지 않는다. (다른 기기 세션 끊기는 세션 저장 방식을 바꾸는 별도 PR 에서 맡는다. doc/seller-progress.md 의 후속 TODO 참고)
+ * 비밀번호를 바꾸면 그 계정의 로그인 세션을 모두 끊는다.
  */
 @Slf4j
 @Component
@@ -43,6 +46,7 @@ public class PasswordResetFacade {
 	private final EmailSendExecutor sendExecutor;
 	private final PasswordResetProperties properties;
 	private final PasswordChangedNotifier passwordChangedNotifier;
+	private final SessionAuthenticator sessionAuthenticator;
 	private final MeterRegistry meterRegistry;
 	private final Clock clock;
 
@@ -72,10 +76,11 @@ public class PasswordResetFacade {
 
 	/**
 	 * 새 비밀번호를 정한다. 확인 순서: 비밀번호 확인(400) → 링크(400).
-	 * 링크를 먼저 쓰고(같은 링크로 동시에 요청해도 하나만 성공) 비밀번호를 바꾼 뒤, 그 계정의 다른 링크를 모두 폐기한다.
+	 * 링크를 먼저 쓰고(같은 링크로 동시에 요청해도 하나만 성공) 비밀번호를 바꾼 뒤, 그 계정의 세션을 모두 끊고 다른 링크를 모두 폐기한다.
 	 * 링크를 쓴 뒤 비밀번호 변경이 실패하면 사용자는 링크를 다시 받아야 한다. (드문 경우라 받아들인다)
 	 */
-	public void confirm(PasswordResetRequest.Confirm request) {
+	public void confirm(PasswordResetRequest.Confirm request, HttpServletRequest httpRequest,
+		HttpServletResponse httpResponse) {
 		// Redis 를 보기 전에 끝낼 수 있는 검사라 링크 확인보다 먼저 한다
 		if (!request.password().equals(request.passwordConfirm())) {
 			throw new BusinessException(AuthExceptionCode.PASSWORD_CONFIRM_MISMATCH);
@@ -89,6 +94,7 @@ public class PasswordResetFacade {
 			case ADMIN -> throw new BusinessException(AuthExceptionCode.PASSWORD_RESET_TOKEN_INVALID);
 		};
 
+		sessionAuthenticator.revokeAllSessions(target.type(), target.id(), httpRequest, httpResponse);
 		passwordChangedNotifier.passwordChanged(target, email);
 	}
 

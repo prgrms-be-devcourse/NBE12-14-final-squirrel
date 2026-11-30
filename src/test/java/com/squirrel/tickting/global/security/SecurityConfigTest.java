@@ -12,6 +12,7 @@ import com.squirrel.tickting.domain.queue.service.QueueService;
 import com.squirrel.tickting.domain.seller.service.SellerMemberService;
 import com.squirrel.tickting.global.exception.GlobalExceptionHandler;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -47,6 +48,18 @@ class SecurityConfigTest {
 	/** @WebMvcTest 는 대기열·캡챠 인터셉터도 만든다. 이 테스트는 경로 규칙만 보므로 꺼진(enabled=false) 대기열을 넣어 통과시킨다. */
 	@TestConfiguration
 	static class QueueStub {
+
+		/** SecurityConfig 의 세션 최대 수명 검사가 쓴다. */
+		@Bean
+		Clock clock() {
+			return Clock.systemUTC();
+		}
+
+		/** 같은 필터가 로그인 시각이 없는 세션을 넘긴다. 이 테스트는 경로 규칙만 보므로 아무 일도 하지 않게 한다. */
+		@Bean
+		SessionAuthenticator sessionAuthenticator() {
+			return Mockito.mock(SessionAuthenticator.class);
+		}
 
 		@Bean
 		QueueProperties queueProperties() {

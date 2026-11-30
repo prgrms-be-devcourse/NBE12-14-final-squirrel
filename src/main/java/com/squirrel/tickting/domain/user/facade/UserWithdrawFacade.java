@@ -26,7 +26,7 @@ public class UserWithdrawFacade {
 
 	/**
 	 * 진행 중인 예매가 있으면 막는다. 결제했거나 결제 중인 예매가 주인 없이 남으면 환불·문의를 받을 수 없기 때문이다.
-	 * 탈퇴가 커밋된 뒤에 지금 세션을 지운다. 다른 기기의 세션은 회원 번호로 찾을 수 없어서 지우지 못하고,
+	 * 탈퇴가 커밋된 뒤에 지금 세션을 지운다. 다른 기기의 세션은 지우지 않아서,
 	 * 그 세션으로 내 정보를 부르면 USER_NOT_FOUND 가 난다.
 	 */
 	public void withdraw(Long userId, HttpServletRequest request, HttpServletResponse response) {

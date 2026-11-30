@@ -189,6 +189,9 @@ app:
       max-failures: 5
       # 잠그는 시간. 실패 횟수도 첫 실패부터 이 시간 안의 것만 센다 (임시 정책)
       lock-duration: 5m
+    session:
+      # 로그인한 지 이 시간이 지나면 요청이 이어져도 세션을 끝낸다. 유휴 만료(spring.session.timeout)와 별개다.
+      max-lifetime: 24h
     email-verification:
       # 이메일 인증번호 (모두 임시 정책)
       # 인증번호 유효 시간
