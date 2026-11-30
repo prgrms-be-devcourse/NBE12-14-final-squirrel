@@ -1,0 +1,33 @@
+# 서버(EC2) 부하 테스트용 덧씌우기 파일. compose.prod.yaml 에 얹어서 "앱 컨테이너"만 시험용으로 바꾼다.
+#   시험 시작: ./mode.sh test    (docker compose -f compose.prod.yaml -f compose.loadtest.yaml up -d app)
+#   시험 끝:   ./mode.sh prod    (docker compose -f compose.prod.yaml up -d app)
+#
+# 시험 설정의 대부분(Mock 결제·캡챠, 시연 시드, 세션 6시간, 지표 노출, 보정 주기)은 코드의 application-loadtest.yaml 프로필에 있다.
+# 여기에는 서버마다 다른 값(어떤 이미지, 어떤 DB·Redis 칸)만 둔다.
+# 바꾸지 않는 것: 메모리 한도(1200m), DB 연결 풀(30), Nginx, Redis 컨테이너, 서버 자체. (같은 하드웨어·같은 구성으로 재야 한다)
+#
+# 서버의 .env 에 필요한 값
+#   LOADTEST_IMAGE            시험용 이미지. deploy-loadtest.sh 가 배포할 때마다 채운다. (직접 적지 않는다)
+#   LOADTEST_DATASOURCE_URL   서비스용 SPRING_DATASOURCE_URL 에서 DB 이름만 loadtest 로 바꾼 주소. 처음 한 번 직접 적는다. (비밀 값이 아니다)
+#   시험용 DB 사용자·비밀번호는 서비스용(SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD)을 그대로 쓴다.
+
+services:
+  app:
+    # 서비스 이미지(APP_IMAGE)가 아니라 loadtest 브랜치에서 만든 이미지. (태그가 loadtest- 로 시작한다)
+    image: ${LOADTEST_IMAGE:?서버 .env 에 LOADTEST_IMAGE 가 없습니다. deploy-loadtest.sh 로 배포하세요}
+    environment:
+      # 시험 전용 프로필. (Mock 결제·Mock 캡챠는 prod 프로필에서는 등록되지 않는다)
+      SPRING_PROFILES_ACTIVE: loadtest
+
+      # 서비스 DB 가 아니라 같은 RDS 안의 별도 DB. 서비스 데이터에 시험 유저·예매가 섞이지 않게 한다.
+      SPRING_DATASOURCE_URL: ${LOADTEST_DATASOURCE_URL:?서버 .env 에 LOADTEST_DATASOURCE_URL 을 설정하세요}
+
+      # 같은 Redis 컨테이너의 1번 칸. 서비스는 0번 칸을 쓰므로 키가 섞이지 않는다. 시험 뒤에는 이 칸만 비운다. (FLUSHDB. FLUSHALL 은 금지)
+      SPRING_DATA_REDIS_DATABASE: "1"
+
+      # 대기열 입장 정원. 서버 .env 에 LOADTEST_QUEUE_MAX 를 적으면 바뀐다. (예: 1000, 5000)
+      APP_QUEUE_ENABLED: "true"
+      APP_QUEUE_MAX_ACTIVE: ${LOADTEST_QUEUE_MAX:-1000}
+
+      # 힙 비율과 시간대는 서비스와 같게 두고, GC 로그만 더한다. (표준 출력으로 나가서 docker logs 로 읽는다)
+      JAVA_OPTS: "-XX:MaxRAMPercentage=60 -Duser.timezone=Asia/Seoul -Xlog:gc,gc+init:stdout:time,uptime"

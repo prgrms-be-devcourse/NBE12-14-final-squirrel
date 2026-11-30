@@ -1,0 +1,87 @@
+# 서버 부하 테스트용 배포. loadtest 브랜치에 push 하면 자동으로 돌고, Actions 탭에서 "Run workflow" 로 직접 실행할 수도 있다.
+#   jar 빌드 → 이미지 빌드 → Docker Hub 에 올리기(태그 loadtest-<커밋>) → 서버에 SSH 로 deploy-loadtest.sh 호출(태그만 전달) → 바깥에서 헬스 확인
+# 서비스 배포(deploy.yml, main 브랜치)와 다르다. 이 배포는 서버의 서비스 앱을 멈추고 시험용 앱(Mock 결제, 별도 DB)을 띄운다.
+# 그래서 서버가 서비스 시간(09~18시)이면 서버 스크립트가 거절한다. 꼭 필요하면 "Run workflow"에서 force 를 켠다.
+#
+# 필요한 설정 (GitHub 저장소 Settings → Secrets and variables → Actions)
+#   Secrets:   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, DEPLOY_KNOWN_HOSTS 는 서비스 배포와 같은 것을 쓴다.
+#              DEPLOY_LOADTEST_SSH_KEY  시험 전용 SSH 개인 키. 서비스 배포 키(DEPLOY_SSH_KEY)와 다른 키여야 한다. (서버에서 deploy-loadtest.sh 하나만 실행하도록 제한)
+#   Variables: DOCKERHUB_REPOSITORY, DEPLOY_HOST 는 서비스 배포와 같은 것을 쓴다.
+name: Deploy loadtest
+
+on:
+  push:
+    branches: [loadtest]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "서비스 시간(09~18시)에도 시험 배포를 한다 (서비스 앱이 멈춘다)"
+        type: boolean
+        default: false
+
+# 서비스 배포(deploy.yml)와 같은 그룹이다. 둘이 동시에 서버를 바꾸지 않게 한다. 진행 중인 배포를 취소하지 않고 기다린다.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # 서버에서 Gradle 빌드를 하지 않는다. 여기서 jar 만 만들고 Dockerfile 이 그 jar 로 이미지를 만든다.
+      - run: ./gradlew bootJar -x test
+
+      # 태그는 loadtest- 와 커밋 해시 앞 12자리다. 서비스 이미지 태그(해시만)와 같은 저장소에서 섞이지 않는다.
+      - name: Set image tag
+        run: echo "TAG=loadtest-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ vars.DOCKERHUB_REPOSITORY }}:${{ env.TAG }}
+
+      # 서버에 시험 배포를 시킨다. 이 SSH 키는 서버에서 deploy-loadtest.sh 하나만 실행하도록 제한돼 있어서 넘기는 것은 태그(와 force)뿐이다.
+      - name: Deploy loadtest to server
+        env:
+          DEPLOY_LOADTEST_SSH_KEY: ${{ secrets.DEPLOY_LOADTEST_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          FORCE: ${{ inputs.force && 'force' || '' }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_LOADTEST_SSH_KEY" > ~/.ssh/loadtest_key
+          chmod 600 ~/.ssh/loadtest_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/loadtest_key -o StrictHostKeyChecking=yes -o BatchMode=yes "ubuntu@${DEPLOY_HOST}" "$TAG $FORCE"
+
+      # 서버 안에서 건강하다고 끝난 뒤, 인터넷에서 HTTPS 로도 실제로 닿는지 확인한다. (지금 api 주소는 시험용 앱이 받는다)
+      - name: Check from outside
+        run: |
+          for _ in $(seq 1 12); do
+            if curl -fsS https://api.noresell.store/actuator/health | grep -q '"status":"UP"'; then
+              echo "OK"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "바깥에서 헬스 확인에 실패했습니다."
+          exit 1

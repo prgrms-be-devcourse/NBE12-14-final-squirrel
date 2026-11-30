@@ -1,0 +1,46 @@
+# 서버(EC2)에서 부하 테스트를 할 때 쓰는 설정. 프로필 이름: loadtest
+#   SPRING_PROFILES_ACTIVE=loadtest 로 띄운다. 운영(prod)과 로컬(local) 사이의 세 번째 환경이다.
+#
+# 운영과 같은 것: 서버·컨테이너·Nginx·HTTPS·Redis 와 DB 연결 방식(SPRING_DATASOURCE_*, SPRING_DATA_REDIS_* 환경변수), 쿠키 Secure, 메일·S3 설정.
+# 다른 것(아래): 토스·reCAPTCHA 를 Mock 으로 바꾸고, 시연 시드를 더하고, 풀·스레드 지표를 연다.
+#
+# 반드시 운영 DB 와 다른 DB(예: 같은 RDS 안의 loadtest)에만 쓴다.
+#   - 이 프로필은 시연 시드(db/seed-demo)를 적용한다. 운영 DB 에 판매자·공연·시연 예매가 들어가면 안 된다.
+#   - Mock 결제는 누가 요청하든 승인한다. 운영 DB 와 섞이면 돈 없이 결제가 승인된 기록이 남는다.
+# DB 주소는 이 파일이 아니라 환경변수(SPRING_DATASOURCE_URL)로 넣는다. (deploy/mode.sh 가 DB 이름이 loadtest 가 아니면 거절한다)
+spring:
+  flyway:
+    # 운영 위치(db/migration, db/seed)에 시연 시드를 더한다. local 프로필과 같다.
+    locations: classpath:db/migration,classpath:db/seed,classpath:db/seed-demo
+  session:
+    # 미리 만들어 둔 로그인 세션이 시험 도중 만료되지 않게 한다. (기본 30분이면 1시간 뒤 시험이 전부 401 로 무효가 된다)
+    timeout: 6h
+
+app:
+  payment:
+    # 토스에 부하를 줄 수 없고, 결제창이 만드는 paymentKey 를 부하 도구가 만들 수 없다. Mock 결제는 prod 프로필에서는 등록되지 않는다.
+    gateway: mock
+    mock:
+      # 토스 승인·조회가 0.5초 걸리는 상황을 흉내 낸다. (로컬 부하 시험과 같은 값이라 결과를 비교할 수 있다)
+      confirm-delay: 500ms
+      lookup-delay: 500ms
+    reconcile:
+      # 결제 응답 유실 시험에서 보정 작업이 시험 시간 안에 돌도록 주기를 짧게 한다. (로컬 부하 시험과 같은 값)
+      interval: 60s
+      processing-after: 30s
+  captcha:
+    # 구글에 부하를 줄 수 없다. 키 없이 항상 통과한다.
+    verifier: mock
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # 풀·스레드·GC 지표를 읽는다. 로그인한 사용자만 읽을 수 있다.
+        include: health, info, metrics, prometheus
+
+server:
+  tomcat:
+    # 톰캣 스레드 지표(tomcat.threads.*)를 내보낸다.
+    mbeanregistry:
+      enabled: true
