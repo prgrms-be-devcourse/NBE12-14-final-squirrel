@@ -144,7 +144,7 @@ class QueueApiTest extends BookingTestSupport {
 	// ---------------------------------------------------------------- 입장 확인
 
 	@Test
-	@DisplayName("입장하지 않은 사람은 구역 요약·구역 좌석 조회와 좌석 점유가 403 QUEUE000 이고, 입장하면 모두 통과한다")
+	@DisplayName("입장하지 않은 사람은 구역 요약·구역 좌석 조회(하나·여러 개)와 좌석 점유가 403 QUEUE000 이고, 입장하면 모두 통과한다")
 	void onlyAdmittedUserCanViewZonesAndBook() throws Exception {
 		Show show = show(2);
 		// 구역 좌석 조회는 판매 좌석을 만든 회차만 볼 수 있다
@@ -153,7 +153,7 @@ class QueueApiTest extends BookingTestSupport {
 		User outsider = signup("outsider");
 		enter(admitted, show).andExpect(jsonPath("$.data.status").value("ADMITTED"));
 
-		for (String path : List.of("/zones", "/zones/" + zoneId + "/seats")) {
+		for (String path : List.of("/zones", "/zones/" + zoneId + "/seats", "/zones/seats?zoneIds=" + zoneId)) {
 			mockMvc.perform(get("/api/v1/schedules/" + show.scheduleId() + path).cookie(outsider.session()))
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("QUEUE000"));

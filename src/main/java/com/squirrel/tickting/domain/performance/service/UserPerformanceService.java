@@ -15,6 +15,7 @@ import com.squirrel.tickting.domain.performance.infra.repository.UserPerformance
 import com.squirrel.tickting.domain.performance.infra.repository.UserPerformanceRepository.PublishedRow;
 import com.squirrel.tickting.domain.performance.infra.repository.UserPerformanceRepository.ZoneName;
 import com.squirrel.tickting.domain.performance.infra.repository.UserPerformanceRepository.ZoneRemaining;
+import com.squirrel.tickting.domain.performance.infra.repository.UserPerformanceRepository.ZoneSeatRow;
 import com.squirrel.tickting.domain.performance.type.Genre;
 import com.squirrel.tickting.domain.performance.type.SaleStatus;
 import com.squirrel.tickting.domain.performance.type.ScheduleStatus;
@@ -149,15 +150,45 @@ public class UserPerformanceService {
 	 */
 	@Transactional(readOnly = true)
 	public UserPerformanceResponse.ZoneSeats getZoneSeats(Long scheduleId, Long zoneId) {
+		PerformanceSchedule schedule = findSeatSelectableSchedule(scheduleId);
+		// 공연장의 구역 전체를 읽어서 찾지 않고 그 공연장의 구역 한 건만 읽는다. (구역마다 좌석 수를 세는 서브쿼리가 같이 나가서 비쌌다)
+		ZoneName zone = userPerformanceRepository.findZoneName(zoneId, schedule.getPerformance().getVenueId())
+			.orElseThrow(() -> new BusinessException(PerformanceExceptionCode.USER_ZONE_NOT_FOUND));
+		return UserPerformanceResponse.ZoneSeats.from(zone, userPerformanceRepository.findScheduleSeats(scheduleId, zoneId));
+	}
+
+	/**
+	 * 회차의 여러 구역 판매 좌석(PFM-05). 볼 수 있는 회차와 구역의 기준은 구역 하나 조회(PFM-04)와 같다.
+	 * 구역 하나라도 그 회차 공연장의 구역이 아니면 404 다. (일부만 주면 화면이 빠진 구역을 알 수 없다)
+	 * 구역은 보낸 순서대로, 같은 번호는 한 번만 준다. 좌석 쿼리는 구역 수와 상관없이 한 번이다.
+	 */
+	@Transactional(readOnly = true)
+	public List<UserPerformanceResponse.ZoneSeats> getZonesSeats(Long scheduleId, List<Long> zoneIds) {
+		PerformanceSchedule schedule = findSeatSelectableSchedule(scheduleId);
+		List<Long> ids = zoneIds.stream().distinct().toList();
+		List<ZoneName> zones = userPerformanceRepository.findZoneNames(ids, schedule.getPerformance().getVenueId());
+		if (zones.size() != ids.size()) {
+			throw new BusinessException(PerformanceExceptionCode.USER_ZONE_NOT_FOUND);
+		}
+		List<ZoneSeatRow> seats = userPerformanceRepository.findScheduleSeatsByZones(scheduleId, ids);
+		// 구역은 최대 4개라서 번호로 찾는 표를 만들지 않고 목록에서 고른다.
+		return ids.stream()
+			.map(id -> zones.stream().filter(zone -> zone.getId().equals(id)).findFirst().orElseThrow())
+			.map(zone -> UserPerformanceResponse.ZoneSeats.from(zone, seats.stream()
+				.filter(seat -> seat.zoneId().equals(zone.getId()))
+				.map(ZoneSeatRow::toZoneSeat)
+				.toList()))
+			.toList();
+	}
+
+	/** 예매자가 좌석을 볼 수 있는 회차: 공개 공연의 취소되지 않은 회차이고 판매 좌석을 만들었다. */
+	private PerformanceSchedule findSeatSelectableSchedule(Long scheduleId) {
 		PerformanceSchedule schedule = userPerformanceRepository.findVisibleSchedule(scheduleId)
 			.orElseThrow(() -> new BusinessException(PerformanceExceptionCode.USER_SCHEDULE_NOT_FOUND));
 		if (schedule.getSeatsGeneratedAt() == null) {
 			throw new BusinessException(PerformanceExceptionCode.USER_SEATS_NOT_GENERATED);
 		}
-		// 공연장의 구역 전체를 읽어서 찾지 않고 그 공연장의 구역 한 건만 읽는다. (구역마다 좌석 수를 세는 서브쿼리가 같이 나가서 비쌌다)
-		ZoneName zone = userPerformanceRepository.findZoneName(zoneId, schedule.getPerformance().getVenueId())
-			.orElseThrow(() -> new BusinessException(PerformanceExceptionCode.USER_ZONE_NOT_FOUND));
-		return UserPerformanceResponse.ZoneSeats.from(zone, userPerformanceRepository.findScheduleSeats(scheduleId, zoneId));
+		return schedule;
 	}
 
 	/** 공연 상세의 재료. 공연장·사업체는 공연의 읽기 전용 연관에서 꺼내므로 담지 않는다. */

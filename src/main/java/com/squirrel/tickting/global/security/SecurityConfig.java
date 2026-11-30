@@ -50,7 +50,8 @@ public class SecurityConfig {
 		"/api/v1/performances",
 		"/api/v1/performances/*",
 		"/api/v1/schedules/*/zones",
-		"/api/v1/schedules/*/zones/*/seats"
+		"/api/v1/schedules/*/zones/*/seats",
+		"/api/v1/schedules/*/zones/seats"
 	};
 
 	/**

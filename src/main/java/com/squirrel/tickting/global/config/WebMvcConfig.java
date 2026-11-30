@@ -25,10 +25,11 @@ public class WebMvcConfig implements WebMvcConfigurer {
 		// 가입 전 이메일 인증번호 발송(예매자·판매자) 앞에서 캡챠를 확인한다. 확인(/confirm)은 경로가 달라 걸리지 않는다
 		registry.addInterceptor(captchaInterceptor.forAction(CaptchaInterceptor.EMAIL_VERIFY_SEND_ACTION))
 			.addPathPatterns("/api/v1/auth/users/email-verification", "/api/v1/auth/sellers/email-verification");
-		// 대기열에 입장한 사람만 쓸 수 있는 API: 구역 요약, 구역 좌석 조회, 좌석 점유
+		// 대기열에 입장한 사람만 쓸 수 있는 API: 구역 요약, 구역 좌석 조회(하나·여러 개), 좌석 점유
 		registry.addInterceptor(queueAdmissionInterceptor).addPathPatterns(
 			"/api/v1/schedules/*/zones",
 			"/api/v1/schedules/*/zones/*/seats",
+			"/api/v1/schedules/*/zones/seats",
 			"/api/v1/schedules/*/bookings");
 		// 비활성화된 판매자 계정의 남은 세션을 막는다. 로그인·로그아웃 같은 인증 API 는 세션 상태와 상관없이 부를 수 있게 뺀다
 		registry.addInterceptor(sellerAccountStatusInterceptor)
