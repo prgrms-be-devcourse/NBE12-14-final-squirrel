@@ -13,7 +13,12 @@ import { Loading } from "@/components/ui";
 // 대기열 입구. 서버는 회차마다 정원만큼만 들여보내고, 입장하지 않으면 구역·좌석 조회와 좌석 점유가 403(QUEUE000)이다.
 // 줄을 서 있는 동안은 2~3초마다 상태를 불러야 한다. 부르는 것이 "아직 기다린다"는 표시이고
 // 30초 동안 부르지 않으면 서버가 떠난 것으로 보고 건너뛴다. (doc/queue-design.md)
+// 서버가 순번에 맞춰 다음 확인 시간(nextPollMs)을 알려 주고, 없으면 이 값을 쓴다. 한꺼번에 몰려 부르지 않도록 ±10% 흩뜨린다.
 const POLL_MS = 2500;
+
+function pollDelay(nextPollMs: number | null | undefined): number {
+  return (nextPollMs ?? POLL_MS) * (0.9 + Math.random() * 0.2);
+}
 
 type Phase =
   | { kind: "entering" }
@@ -64,7 +69,7 @@ export function QueueGate({
           waitingCount: status.waitingCount ?? 0,
           paused: status.paused,
         });
-        timer = window.setTimeout(poll, POLL_MS);
+        timer = window.setTimeout(poll, pollDelay(status.nextPollMs));
         return;
       }
       // NONE: 줄에도 입장 목록에도 없다. 시간이 지났거나 오래 확인하지 않아 밀려난 것이라 다시 입장한다.

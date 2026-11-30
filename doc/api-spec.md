@@ -1267,10 +1267,11 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 **응답 200** (`data`, 세 API 공통)
 
 ```json
-{ "status": "WAITING", "position": 3, "waitingCount": 120, "expiresAt": null }
+{ "status": "WAITING", "position": 3, "waitingCount": 120, "expiresAt": null, "nextPollMs": 2500 }
 ```
 
-- `status`: `WAITING`(대기, `position`·`waitingCount`) / `ADMITTED`(입장, `expiresAt`까지 좌석을 고를 수 있음) / `NONE`(줄에도 입장 목록에도 없음. 다시 입장)
+- `status`: `WAITING`(대기, `position`·`waitingCount`·`nextPollMs`) / `ADMITTED`(입장, `expiresAt`까지 좌석을 고를 수 있음) / `NONE`(줄에도 입장 목록에도 없음. 다시 입장)
+- `nextPollMs`: 대기 중일 때만 있다. 다음 상태 확인(GET)까지 기다릴 시간(ms). 순번이 뒤일수록 길다(2,500~10,000). 이 값 뒤에 다시 부른다.
 
 **에러** (QUE-01): 401 `AUTH200` · 403 `AUTH100` 예매자가 아님 · 403 `CAPTCHA000` · 503 `CAPTCHA001` · 400 `BOOKING002` 지금 예매할 수 없는 회차 · 409 `BOOKING012` 판매 일시 중지 · 404 `BOOKING004` 없는 회차
 

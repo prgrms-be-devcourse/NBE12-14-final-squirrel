@@ -9,6 +9,7 @@ import { useApi } from "@/lib/api";
 import { GENRE_LABEL, SALE_LABEL, dateTimeText, gradeColor, gradeLabel, scheduleText, won } from "@/lib/format";
 import type { CancelRule, PerformanceDetail } from "@/lib/types";
 import { ErrorBox, Loading, Poster } from "@/components/ui";
+import { PreOpenLogin } from "@/components/pre-open-login";
 
 const RECEIVE_LABEL = { ONSITE: "현장 수령", DELIVERY: "배송", BOTH: "현장 수령 또는 배송" };
 
@@ -68,6 +69,8 @@ export default function PerformanceDetailPage() {
             </dl>
           </div>
         </section>
+
+        <PreOpenLogin saleOpenAt={p.sale.saleOpenAt} />
 
         {(p.notice || p.guide || p.commonGuide) && (
           <section>
