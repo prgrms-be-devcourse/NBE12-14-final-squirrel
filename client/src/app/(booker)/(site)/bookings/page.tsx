@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApi } from "@/lib/api";
+import { loginHrefHere } from "@/lib/auth";
 import { BOOKING_BADGE, BOOKING_LABEL, scheduleText, won } from "@/lib/format";
 import type { BookingStatus, BookingSummary, Page } from "@/lib/types";
 import { Empty, ErrorBox, ListSkeleton, PageTitle, Pagination, Poster } from "@/components/ui";
@@ -35,7 +36,7 @@ export default function BookingsPage() {
   // 화면을 그리는 도중에 이동하면 React 가 경고한다. 로그인이 풀렸으면 그린 뒤에 이동한다.
   const unauthorized = error?.status === 401;
   useEffect(() => {
-    if (unauthorized) router.push("/login");
+    if (unauthorized) router.push(loginHrefHere());
   }, [unauthorized, router]);
   if (unauthorized) return null;
 

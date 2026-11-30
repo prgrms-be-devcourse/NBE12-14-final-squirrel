@@ -98,3 +98,21 @@ export function useAccountEpoch(): number {
     () => 0,
   );
 }
+
+// 로그인 화면 주소. 로그인 뒤 돌아올 곳(next)을 함께 보낸다. 예매하기 → 로그인 → 다시 그 공연으로 오게 하려는 것이다.
+export function loginHref(next?: string): string {
+  const back = safeNext(next ?? null);
+  return back && back !== "/" ? `/login?next=${encodeURIComponent(back)}` : "/login";
+}
+
+// 지금 보고 있는 화면으로 돌아오는 로그인 주소. 브라우저에서만 부른다.
+export function loginHrefHere(): string {
+  return loginHref(`${window.location.pathname}${window.location.search}`);
+}
+
+// 돌아올 곳은 우리 사이트 안의 경로만 받는다. "//다른사이트" 나 "https://" 를 넣어 다른 사이트로 보내는 데 쓰이지 않게 한다.
+export function safeNext(value: string | null): string | null {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return null;
+  if (value.startsWith("/login") || value.startsWith("/signup")) return null;
+  return value;
+}

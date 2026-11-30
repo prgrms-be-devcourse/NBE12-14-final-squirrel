@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
+import { loginHrefHere } from "@/lib/auth";
 import { ApiError, api } from "@/lib/api";
 import { clearBooking, loadBooking } from "@/lib/booking-cache";
 import { dateTimeText, won } from "@/lib/format";
@@ -49,7 +50,7 @@ export default function PaySuccessPage() {
       })
       .catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 401) {
-          router.push("/login");
+          router.push(loginHrefHere());
           return;
         }
         if (error instanceof ApiError && (error.code === SALE_PAUSED_CODE || error.code === SCHEDULE_POSTPONED_CODE)) {

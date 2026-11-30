@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets } from "@tosspayments/tosspayments-sdk";
 import { useEffect, useRef, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
+import { loginHrefHere } from "@/lib/auth";
 import { ApiError, PUBLIC_DETAIL_STALE_MS, api, errorText, useApi } from "@/lib/api";
 import { clearBooking, useCachedBooking } from "@/lib/booking-cache";
 import { gradeLabel, scheduleText, timeText, won } from "@/lib/format";
@@ -177,7 +178,7 @@ export default function PayPage() {
   // 화면을 그리는 도중에 이동하면 React 가 경고한다. 로그인이 풀렸으면 그린 뒤에 이동한다.
   const unauthorized = detail.error?.status === 401;
   useEffect(() => {
-    if (unauthorized) router.push("/login");
+    if (unauthorized) router.push(loginHrefHere());
   }, [unauthorized, router]);
 
   if (cache.state === "unknown" || (cache.state === "none" && detail.loading)) return <Loading />;

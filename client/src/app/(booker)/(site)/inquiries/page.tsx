@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApi } from "@/lib/api";
+import { loginHrefHere } from "@/lib/auth";
 import { dateTimeText } from "@/lib/format";
 import type { Page, UserInquirySummary } from "@/lib/types";
 import { InquiryStatusBadge } from "@/components/inquiry";
@@ -22,7 +23,7 @@ export default function MyInquiriesPage() {
 
   const unauthorized = error?.status === 401;
   useEffect(() => {
-    if (unauthorized) router.push("/login");
+    if (unauthorized) router.push(loginHrefHere());
   }, [unauthorized, router]);
   if (unauthorized) return null;
 

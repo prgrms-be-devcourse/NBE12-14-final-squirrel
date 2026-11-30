@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
 import { ApiError, PUBLIC_DETAIL_STALE_MS, api, errorText, useApi } from "@/lib/api";
-import { useAccount } from "@/lib/auth";
+import { loginHref, useAccount } from "@/lib/auth";
 import { getVenueLayout } from "@/lib/venue-layouts";
 import { saveBooking } from "@/lib/booking-cache";
 import { gradeColor, gradeLabel, scheduleText, won } from "@/lib/format";
@@ -41,7 +41,8 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
   const { id, scheduleId } = useRouteParams<{ id: string; scheduleId: string }>("/performances/[id]/schedules/[scheduleId]");
   const router = useRouter();
   const account = useAccount();
-  const toLogin = () => router.push("/login");
+  // 로그인하면 공연 상세로 돌아오게 한다. (좌석 화면은 대기열 입장이 필요해서 그 자리로 바로 돌아오지 않는다)
+  const toLogin = () => router.push(loginHref(`/performances/${id}`));
 
   const performance = useApi<PerformanceDetail>(`/api/v1/performances/${id}`, undefined, { staleMs: PUBLIC_DETAIL_STALE_MS });
   const zones = useApi<ZoneSummary>(`/api/v1/schedules/${scheduleId}/zones`);
