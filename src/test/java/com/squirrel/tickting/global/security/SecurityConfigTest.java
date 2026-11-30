@@ -63,7 +63,8 @@ class SecurityConfigTest {
 
 		@Bean
 		QueueProperties queueProperties() {
-			return new QueueProperties(false, 1, Duration.ofMinutes(1), Duration.ofSeconds(30), Duration.ofMinutes(5));
+			return new QueueProperties(false, 1, Duration.ofMinutes(1), Duration.ofSeconds(30), Duration.ofMinutes(5),
+				Duration.ofMillis(2500), Duration.ofSeconds(10), Duration.ofMillis(10));
 		}
 
 		@Bean

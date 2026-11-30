@@ -563,4 +563,6 @@ export type QueueStatus = {
   expiresAt: string | null;
   // 판매가 일시 중지되어 새로 입장시키지 않는 중이다
   paused: boolean;
+  // 대기 중일 때 다음 상태 확인까지 기다릴 시간(ms). 순번이 뒤일수록 길다. 없으면 2.5초로 한다.
+  nextPollMs?: number | null;
 };
