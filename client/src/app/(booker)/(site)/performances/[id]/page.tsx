@@ -3,12 +3,12 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
-import { useApi } from "@/lib/api";
+import { PUBLIC_DETAIL_STALE_MS, useApi } from "@/lib/api";
 import { GENRE_LABEL, SALE_LABEL, dateTimeText, gradeColor, gradeLabel, scheduleText, won } from "@/lib/format";
 import type { CancelRule, PerformanceDetail } from "@/lib/types";
-import { ErrorBox, Loading, Poster } from "@/components/ui";
+import { ErrorBox, Poster } from "@/components/ui";
 import { PreOpenLogin } from "@/components/pre-open-login";
 
 const RECEIVE_LABEL = { ONSITE: "현장 수령", DELIVERY: "배송", BOTH: "현장 수령 또는 배송" };
@@ -19,12 +19,43 @@ function ruleLabel(rule: CancelRule): string {
   return `${rule.daysTo}일 전 ~ ${rule.daysFrom}일 전`;
 }
 
+// 상세를 불러오는 동안 포스터·제목·예매 패널 자리를 잡아 둔다.
+function DetailSkeleton() {
+  return (
+    <div className="grid gap-12 lg:grid-cols-[1fr_380px]" aria-label="불러오는 중">
+      <div className="flex flex-col gap-8 sm:flex-row">
+        <div className="skeleton aspect-[3/4] w-48 shrink-0 rounded-2xl sm:w-56" />
+        <div className="flex-1 space-y-4">
+          <div className="skeleton h-6 w-32 rounded-full" />
+          <div className="skeleton h-10 w-3/4 rounded" />
+          <div className="skeleton h-4 w-1/2 rounded" />
+          <div className="skeleton h-4 w-2/3 rounded" />
+        </div>
+      </div>
+      <div className="skeleton h-80 rounded-2xl" />
+    </div>
+  );
+}
+
 export default function PerformanceDetailPage() {
   const { id } = useRouteParams<{ id: string }>("/performances/[id]");
-  const { data: p, error, loading, reload } = useApi<PerformanceDetail>(`/api/v1/performances/${id}`);
+  const { data: p, error, loading, reload } = useApi<PerformanceDetail>(`/api/v1/performances/${id}`, undefined, {
+    staleMs: PUBLIC_DETAIL_STALE_MS,
+  });
   const [chosen, setChosen] = useState<number | null>(null);
+  const saleOpenAt = p?.sale.saleOpenAt;
 
-  if (loading) return <Loading />;
+  // 오픈 전부터 화면을 열어 둔 사람은 오픈 시각에 회차 버튼이 저절로 열려야 한다. 그렇지 않으면 새로고침을 거듭하게 된다.
+  // 모두가 같은 순간에 부르지 않도록 0~3초 흩뜨려서 한 번만 다시 읽는다. (서버 캐시 5초 안에서 대부분 흡수된다)
+  useEffect(() => {
+    if (!saleOpenAt) return;
+    const wait = new Date(saleOpenAt).getTime() - Date.now();
+    if (wait <= 0 || wait > 24 * 3_600_000) return;
+    const timer = window.setTimeout(reload, wait + Math.random() * 3000);
+    return () => window.clearTimeout(timer);
+  }, [saleOpenAt, reload]);
+
+  if (loading) return <DetailSkeleton />;
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!p) return null;
 
@@ -75,12 +106,45 @@ export default function PerformanceDetailPage() {
         {(p.notice || p.guide || p.commonGuide) && (
           <section>
             <h2 className="text-2xl font-semibold">관람 안내</h2>
-            <ul className="mt-6 space-y-3 leading-7 text-secondary">
+            {/* 판매자·관리자가 줄을 바꿔 쓴 안내는 그대로 줄을 바꿔 보여 준다 */}
+            <ul className="mt-6 space-y-3 leading-7 whitespace-pre-line text-secondary">
               {p.notice && <li>{p.notice}</li>}
               {p.guide && <li>{p.guide}</li>}
-              {p.commonGuide?.bookingGuide && <li>{p.commonGuide.bookingGuide}</li>}
-              {p.commonGuide?.refundGuide && <li>{p.commonGuide.refundGuide}</li>}
+              {p.commonGuide?.bookingGuide && (
+                <li>
+                  <span className="block text-sm font-medium text-foreground">예매 안내</span>
+                  {p.commonGuide.bookingGuide}
+                </li>
+              )}
+              {p.commonGuide?.refundGuide && (
+                <li>
+                  <span className="block text-sm font-medium text-foreground">환불 안내</span>
+                  {p.commonGuide.refundGuide}
+                </li>
+              )}
             </ul>
+          </section>
+        )}
+
+        {p.images.length > 0 && (
+          <section>
+            <h2 className="text-2xl font-semibold">공연 소개</h2>
+            <div className="mt-6 space-y-4">
+              {[...p.images]
+                .sort((a, b) => a.sortOrder - b.sortOrder)
+                .map((image) => (
+                  // 상세 이미지는 세로로 긴 경우가 많아서 화면 밖 이미지는 스크롤해 다가갈 때 읽는다.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={image.url}
+                    src={image.url}
+                    alt={`${p.title} 소개 이미지 ${image.sortOrder}`}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full rounded-2xl border border-line"
+                  />
+                ))}
+            </div>
           </section>
         )}
 
@@ -195,7 +259,9 @@ export default function PerformanceDetailPage() {
             </Link>
           ) : (
             <button type="button" disabled className="btn btn-lg mt-8 w-full">
-              지금은 예매할 수 없습니다
+              {p.schedules.some((s) => s.saleStatus === "UPCOMING")
+                ? `${dateTimeText(p.sale.saleOpenAt)} 오픈`
+                : "지금은 예매할 수 없습니다"}
             </button>
           )}
         </div>

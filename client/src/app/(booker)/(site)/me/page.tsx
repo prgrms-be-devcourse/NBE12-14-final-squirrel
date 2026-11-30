@@ -176,9 +176,14 @@ export default function MePage() {
               </div>
             ))}
           </dl>
-          <Link href="/bookings" className="btn btn-lg mt-6 w-full">
-            내 예매 보기
-          </Link>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            <Link href="/bookings" className="btn btn-lg w-full">
+              내 예매 보기
+            </Link>
+            <Link href="/inquiries" className="btn btn-lg w-full">
+              1:1 문의
+            </Link>
+          </div>
 
           <section className="mt-12 border-t border-line pt-6">
             <h2 className="mb-3 font-semibold">비밀번호 변경</h2>

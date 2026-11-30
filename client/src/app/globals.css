@@ -86,8 +86,30 @@ body {
   animation-delay: 120ms;
 }
 
+/* 불러오는 동안 자리만 잡아 두는 회색 틀. 내용이 들어와도 화면이 밀리지 않게 한다 */
+@keyframes shimmer {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+.skeleton {
+  background: var(--raised);
+  animation: shimmer 900ms ease-in-out infinite alternate;
+}
+
+/* 이전 결과를 보여 주며 새로 읽는 중인 목록 */
+.refreshing {
+  opacity: 0.55;
+  transition: opacity 150ms;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rise {
+  .rise,
+  .skeleton {
     animation: none;
   }
 }

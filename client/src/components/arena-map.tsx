@@ -12,7 +12,9 @@ import { Loading } from "@/components/ui";
 // 도면이 있는 공연장의 구역 지도. 두 화면이 한 자리를 번갈아 쓴다.
 //  1. 전체 지도: 구역을 등급 색으로 칠해 보여 준다. 구역을 누르면
 //  2. 그 구역이 속한 묶음의 좌석 화면으로 바뀐다. 묶음의 구역들이 지도 위치 그대로 함께 보이고 좌석 점이 찍힌다.
-// 좌석은 묶음을 열 때 그 묶음의 구역만 불러온다. (구역 좌석 API 는 구역 하나씩이라 묶음 크기만큼 동시에 부른다)
+// 좌석은 누른 구역 것만 바로 불러오고, 묶음의 다른 구역은 그 구역을 눌렀을 때 불러온다.
+// 구역 좌석 조회는 서버 캐시가 없고 DB 부담이 큰 API 라서(부하 시험 보고서), 묶음을 열 때마다 최대 10개 구역을
+// 한꺼번에 부르던 것을 한 개로 줄였다. 오픈 순간 수천 명이 같은 묶음을 열면 이 차이가 그대로 DB 부하가 된다.
 
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 4;
@@ -58,6 +60,8 @@ type Props = {
 
 export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, pickedIds, onToggle, version }: Props) {
   const [view, setView] = useState<string[] | null>(null);
+  // 묶음 화면에서 좌석을 불러온 구역들. 처음에는 누른 구역 하나뿐이다.
+  const [opened, setOpened] = useState<string[]>([]);
   const [zoom, setZoom] = useState(1);
 
   const zoneByName = useMemo(() => new Map(zones.map((z) => [z.name, z])), [zones]);
@@ -70,6 +74,7 @@ export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, picked
     const names = (group ?? [name]).filter((n) => zoneByName.has(n));
     setZoom(1);
     setView(names.length > 0 ? names : [name]);
+    setOpened([name]);
   }
 
   if (view) {
@@ -124,6 +129,8 @@ export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, picked
                 name={name}
                 shape={shape}
                 zone={zoneByName.get(name)}
+                active={opened.includes(name)}
+                onActivate={() => setOpened((names) => (names.includes(name) ? names : [...names, name]))}
                 scheduleId={scheduleId}
                 mode={mode}
                 venueCenterX={layout.viewBox[0] + layout.viewBox[2] / 2}
@@ -134,7 +141,9 @@ export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, picked
             ))}
           </svg>
         </div>
-        <p className="mt-2 text-xs text-muted">확대하면 좌석을 누르기 쉽습니다</p>
+        <p className="mt-2 text-xs text-muted">
+          {view.length > opened.length ? "옆 구역은 눌러야 좌석이 보입니다. " : ""}확대하면 좌석을 누르기 쉽습니다
+        </p>
         {mode.legend}
       </section>
     );
@@ -249,11 +258,13 @@ function Legend() {
   );
 }
 
-// 구역 하나: 모양 위에 좌석 점을 찍는다. 좌석은 이 구역 것만 따로 불러온다.
+// 구역 하나: 모양 위에 좌석 점을 찍는다. 좌석은 이 구역 것만 따로, 구역이 열렸을 때(active) 불러온다.
 function ZoneLayer({
   name,
   shape,
   zone,
+  active,
+  onActivate,
   scheduleId,
   mode,
   venueCenterX,
@@ -264,6 +275,8 @@ function ZoneLayer({
   name: string;
   shape: ZoneShape;
   zone: Zone | undefined;
+  active: boolean;
+  onActivate: () => void;
   scheduleId: string;
   mode: ArenaMapMode;
   venueCenterX: number;
@@ -271,12 +284,15 @@ function ZoneLayer({
   onToggle: (seat: Seat, zone: Zone) => void;
   version: number;
 }) {
-  const path = zone ? mode.seatsPath(scheduleId, zone.zoneId) : null;
+  const path = zone && active ? mode.seatsPath(scheduleId, zone.zoneId) : null;
   const seats = useApi<ZoneSeats>(path, version > 0 ? { v: version } : undefined);
   const laid = useMemo(
     () => (seats.data ? layoutZoneSeats(shape, seats.data.seats, venueCenterX) : null),
     [seats.data, shape, venueCenterX],
   );
+  if (!active) {
+    return <ClosedZone name={name} shape={shape} zone={zone} mode={mode} onActivate={onActivate} />;
+  }
   const points = shape.points.map((p) => p.join(",")).join(" ");
   const { x0, y0, width } = boundsOf(shape.points);
   const hasBackdrop = laid !== null && laid.backdrop.length > 0;
@@ -328,6 +344,51 @@ function ZoneLayer({
           );
         })}
       </g>
+    </g>
+  );
+}
+
+// 아직 좌석을 부르지 않은 옆 구역. 구역 모양에 남은 좌석 수를 보여 주고, 누르면 그때 좌석을 불러온다.
+// 판매 제외 구역은 누를 수 없다.
+function ClosedZone({
+  name,
+  shape,
+  zone,
+  mode,
+  onActivate,
+}: {
+  name: string;
+  shape: ZoneShape;
+  zone: Zone | undefined;
+  mode: ArenaMapMode;
+  onActivate: () => void;
+}) {
+  const points = shape.points.map((p) => p.join(",")).join(" ");
+  const [cx, cy] = centroid(shape.points);
+  const unsold = !zone || zone.price === null;
+  const status = zone && !unsold ? mode.zoneStatus(zone) : null;
+  return (
+    <g
+      role="button"
+      tabIndex={unsold ? -1 : 0}
+      aria-label={`${name} ${unsold ? "판매 제외" : `${status?.text ?? ""}, 눌러서 좌석 보기`}`}
+      className="arena-zone"
+      data-disabled={unsold || undefined}
+      onClick={() => !unsold && onActivate()}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && !unsold) {
+          e.preventDefault();
+          onActivate();
+        }
+      }}
+    >
+      <polygon points={points} fill={unsold ? "#aab0bf" : gradeMapColor(zone.grade)} opacity={status?.dimmed ? 0.35 : 0.55} />
+      <text x={cx} y={cy - 2} textAnchor="middle" fontSize={10} fontWeight={600} fill="#ffffff">
+        {shape.label}
+      </text>
+      <text x={cx} y={cy + 10} textAnchor="middle" fontSize={7} fill="#ffffff">
+        {unsold ? "판매 제외" : status?.dimmed ? status.text : "눌러서 좌석 보기"}
+      </text>
     </g>
   );
 }

@@ -2,11 +2,11 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { useApi } from "@/lib/api";
+import { PUBLIC_LIST_STALE_MS, useApi } from "@/lib/api";
 import { GENRE_LABEL } from "@/lib/format";
 import type { Genre, Page, PerformanceSummary } from "@/lib/types";
 import { PerformanceCard } from "@/components/performance-card";
-import { Empty, ErrorBox, Loading, PageTitle, Pagination } from "@/components/ui";
+import { Empty, ErrorBox, PageTitle, Pagination, PosterGridSkeleton } from "@/components/ui";
 
 // 서버에 지역 목록 API 가 없어서 공연장이 있는 지역을 적어 둔다. (시드의 인스파이어 아레나는 인천)
 // 공연장 지역은 정확히 같은 값으로만 걸러지므로, 새 지역의 공연장을 등록하면 여기에도 더해야 한다.
@@ -23,13 +23,11 @@ export default function PerformancesPage() {
   const [region, setRegion] = useState("");
   const [page, setPage] = useState(0);
 
-  const { data, error, loading, reload } = useApi<Page<PerformanceSummary>>("/api/v1/performances", {
-    genre,
-    region,
-    keyword,
-    page,
-    size: 12,
-  });
+  const { data, error, loading, refreshing, reload } = useApi<Page<PerformanceSummary>>(
+    "/api/v1/performances",
+    { genre, region, keyword, page, size: 12 },
+    { staleMs: PUBLIC_LIST_STALE_MS, keepPrevious: true },
+  );
 
   function chooseGenre(value: string) {
     setPage(0);
@@ -78,13 +76,16 @@ export default function PerformancesPage() {
         </select>
       </div>
 
-      {loading && <Loading />}
+      {loading && <PosterGridSkeleton />}
       {error && <ErrorBox error={error} onRetry={reload} />}
       {data && data.content.length === 0 && <Empty>조건에 맞는 공연이 없습니다</Empty>}
 
       {data && data.content.length > 0 && (
         <>
-          <ul className="grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 lg:grid-cols-4">
+          <ul
+            className={`grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 lg:grid-cols-4 ${refreshing ? "refreshing" : ""}`}
+            aria-busy={refreshing}
+          >
             {data.content.map((p) => (
               <li key={p.performanceId}>
                 <PerformanceCard p={p} />

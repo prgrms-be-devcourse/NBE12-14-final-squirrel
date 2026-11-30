@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
-import { ApiError, api, errorText, useApi } from "@/lib/api";
+import { ApiError, PUBLIC_DETAIL_STALE_MS, api, errorText, useApi } from "@/lib/api";
 import { useAccount } from "@/lib/auth";
 import { getVenueLayout } from "@/lib/venue-layouts";
 import { saveBooking } from "@/lib/booking-cache";
@@ -43,7 +43,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
   const account = useAccount();
   const toLogin = () => router.push("/login");
 
-  const performance = useApi<PerformanceDetail>(`/api/v1/performances/${id}`);
+  const performance = useApi<PerformanceDetail>(`/api/v1/performances/${id}`, undefined, { staleMs: PUBLIC_DETAIL_STALE_MS });
   const zones = useApi<ZoneSummary>(`/api/v1/schedules/${scheduleId}/zones`);
 
   // 도면이 있는 공연장은 구역 지도(묶음 단위 좌석 화면)로, 없으면 층별 구역 격자로 그린다.
@@ -109,7 +109,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
         method: "POST",
         body: { seatIds: picked.map((s) => s.seatId) },
       });
-      // 결제 화면이 같은 정보를 바로 쓰도록 둔다. (예매 상세 API 가 없어도 결제까지 가야 한다)
+      // 결제 화면이 같은 정보를 바로 쓰도록 둔다. (결제 화면이 예매 상세를 다시 부르지 않게 한다)
       saveBooking({
         ...booking,
         performanceId: Number(id),
@@ -206,8 +206,8 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
                               onClick={() => setZoneId(zone.zoneId)}
                               aria-pressed={active}
                               style={{
-                                backgroundColor: tint(gradeColor(zone.grade, zone.color), active ? "40" : "1f"),
-                                borderColor: active ? (gradeColor(zone.grade, zone.color) ?? undefined) : "transparent",
+                                backgroundColor: tint(gradeColor(zone.grade), active ? "40" : "1f"),
+                                borderColor: active ? (gradeColor(zone.grade) ?? undefined) : "transparent",
                               }}
                               className="h-full w-full rounded-lg border-2 px-3 py-4 text-left transition-colors duration-150 disabled:opacity-40"
                             >
@@ -256,8 +256,8 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
                               ? undefined
                               : available
                                 ? {
-                                    backgroundColor: tint(gradeColor(activeZone?.grade, activeZone?.color), "26"),
-                                    borderColor: tint(gradeColor(activeZone?.grade, activeZone?.color), "80"),
+                                    backgroundColor: tint(gradeColor(activeZone?.grade), "26"),
+                                    borderColor: tint(gradeColor(activeZone?.grade), "80"),
                                   }
                                 : undefined
                           }

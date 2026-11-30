@@ -1,8 +1,8 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { BookingCreated } from "@/lib/types";
 
-// 예매 상세 API(BKG-05)가 서버에 생기기 전에도 결제 화면이 예매 정보를 읽도록,
-// 예매를 만든 직후의 응답을 이 탭의 sessionStorage 에 잠깐 둔다.
+// 예매를 만든 직후의 응답을 이 탭의 sessionStorage 에 잠깐 둔다. 결제 화면이 같은 내용을 예매 상세 API 로 다시 읽지 않게 해서
+// 오픈 순간 예매 한 건마다 나가던 조회 한 번을 줄인다. 저장된 값이 없으면(새 탭·새로고침 뒤) 예매 상세 API 로 읽는다.
 // 서버의 값을 대신하는 게 아니라 같은 응답을 다시 쓰는 것이라, 금액은 승인 때 서버가 다시 검증한다.
 // 탭을 닫으면 사라지고, 결제를 마치면 지운다.
 

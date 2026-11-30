@@ -123,7 +123,6 @@ export type Zone = {
   name: string;
   floor: string;
   grade: string | null;
-  color?: string | null;
   price: number | null;
   remaining: number;
   total: number;
@@ -541,19 +540,128 @@ export type RefundRetryResult = {
   completedAt: string | null;
 };
 
-export type VenueRow = {
-  label: string;
-  from: number;
-  to: number;
+// 내 사업체 예매 검색(SLR-17). 회차별 목록과 같은 모양에 공연·회차를 더했다.
+export type SellerBookingSummary = ScheduleBooking & {
+  performanceId: number;
+  performanceTitle: string;
+  scheduleId: number;
+  scheduleStartAt: string;
 };
 
-export type VenueForm = {
-  name: string;
-  address: string;
-  region: string;
-  layoutKey: string;
-  zones: { name: string; floor: string; rows: VenueRow[] }[];
+// 관리자 전체 예매 (ADM-07·08). 상세는 예매자 상세와 같은 모양에 예매자·사업체 번호를 더했다.
+export type AdminBookingSummary = {
+  bookingId: number;
+  bookingNo: string;
+  status: BookingStatus;
+  userId: number;
+  ordererName: string;
+  businessId: number;
+  performanceId: number;
+  performanceTitle: string;
+  scheduleStartAt: string;
+  seatCount: number;
+  totalAmount: number;
+  createdAt: string;
 };
+
+export type AdminBookingDetail = { userId: number; businessId: number; booking: BookingDetail };
+
+// 공통 안내(ADM-17·18). 아직 넣지 않은 유형은 content 가 null 이다.
+export type GuideType = "BOOKING_GUIDE" | "REFUND_GUIDE";
+export type CommonGuide = {
+  type: GuideType;
+  typeName: string;
+  content: string | null;
+  updatedBy: number | null;
+  updatedAt: string | null;
+};
+
+// ---------- 문의 ----------
+
+export type InquiryStatus = "WAITING" | "ANSWERED";
+// 유형 코드는 서버의 유형 목록 API 가 계정 종류별로 준다. 화면에 고정해 두지 않는다.
+export type InquiryCategory = { code: string; name: string };
+export type InquiryBooking = { bookingId: number; bookingNo: string; performanceTitle: string };
+
+export type UserInquirySummary = {
+  inquiryId: number;
+  category: InquiryCategory;
+  title: string;
+  status: InquiryStatus;
+  bookingNo: string | null;
+  createdAt: string;
+  answeredAt: string | null;
+};
+
+export type UserInquiryDetail = {
+  inquiryId: number;
+  category: InquiryCategory;
+  title: string;
+  content: string;
+  imageUrls: string[];
+  status: InquiryStatus;
+  booking: InquiryBooking | null;
+  answer: string | null;
+  answeredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SellerInquirySummary = Omit<UserInquirySummary, "bookingNo"> & { authorId: number; authorName: string };
+export type SellerInquiryDetail = Omit<UserInquiryDetail, "booking"> & { authorId: number; authorName: string };
+
+export type InquiryHistory = {
+  action: "CREATED" | "UPDATED" | "DELETED" | "ANSWERED";
+  actorType: AccountType;
+  actorId: number;
+  title: string;
+  content: string;
+  imageUrls: string[];
+  answer: string | null;
+  createdAt: string;
+};
+
+export type AdminInquirySummary = {
+  inquiryId: number;
+  authorType: "USER" | "SELLER";
+  authorName: string;
+  authorEmail: string;
+  category: string;
+  categoryName: string;
+  title: string;
+  status: InquiryStatus;
+  createdAt: string;
+  answeredAt: string | null;
+  deletedAt: string | null;
+};
+
+export type AdminInquiryDetail = AdminInquirySummary & {
+  authorId: number;
+  businessId: number | null;
+  content: string;
+  imageUrls: string[];
+  booking: InquiryBooking | null;
+  answer: string | null;
+  answeredBy: number | null;
+  updatedAt: string;
+  histories: InquiryHistory[];
+};
+
+// ---------- 판매자 계정 ----------
+
+export type SellerMember = {
+  memberId: number;
+  email: string;
+  name: string;
+  phone: string;
+  role: "OWNER" | "STAFF";
+  status: "ACTIVE" | "INACTIVE";
+  createdAt: string;
+};
+
+export type SellerInvited = { invitationId: number; email: string; expiresAt: string };
+export type SellerInvitationValidity = { valid: boolean; email: string | null; companyName: string | null };
+export type SellerInvitationAccepted = { memberId: number; email: string; companyName: string; reactivated: boolean };
 
 // 회차 대기열. 입장(ADMITTED)해야 구역·좌석 조회와 좌석 점유를 할 수 있다. (doc/queue-design.md)
 export type QueueStatus = {
