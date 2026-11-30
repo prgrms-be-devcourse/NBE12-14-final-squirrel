@@ -41,7 +41,11 @@ public enum BookingExceptionCode implements ExceptionCode {
 	 * 일정 미정으로 연기된 회차를 점유하거나 대기열에 서려 함(대기 중이던 사람 포함). 결제는 미정인 회차와,
 	 * 연기하기 전에 만든 결제 대기 예매를 막고 메시지를 바꿔 쓴다
 	 */
-	SCHEDULE_POSTPONED("BOOKING013", HttpStatus.CONFLICT, "연기된 회차라 지금은 예매할 수 없습니다.");
+	SCHEDULE_POSTPONED("BOOKING013", HttpStatus.CONFLICT, "연기된 회차라 지금은 예매할 수 없습니다."),
+	/** 현장 수령 예매에 송장을 넣으려 함 */
+	NOT_DELIVERY_BOOKING("BOOKING014", HttpStatus.CONFLICT, "배송 예매가 아닙니다."),
+	/** 결제 완료(PAID)·일부 취소(PARTIAL_CANCELED)가 아니라 발송할 수 없음. 읽은 뒤 그사이 취소돼 UPDATE 가 0행일 때도 같다 */
+	BOOKING_NOT_SHIPPABLE("BOOKING015", HttpStatus.CONFLICT, "발송할 수 없는 예매입니다.");
 
 	private final String code;
 	private final HttpStatus status;

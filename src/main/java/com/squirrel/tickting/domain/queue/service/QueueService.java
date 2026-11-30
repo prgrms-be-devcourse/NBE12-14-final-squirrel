@@ -153,9 +153,19 @@ public class QueueService {
 				halted);
 		}
 		if (state == 2) {
-			return QueueResponse.waiting((int) first, second, halted);
+			return QueueResponse.waiting((int) first, second, halted, nextPollMs(first));
 		}
 		return QueueResponse.none();
+	}
+
+	/**
+	 * 대기 중인 사람이 다음에 상태를 확인할 때까지의 시간. 순번이 앞이면 짧고(곧 입장하니 빨리 알아야 한다), 뒤면 길다.
+	 * 입장은 누가 확인하든 앞에서부터 이뤄지므로 뒤쪽 사람이 천천히 확인해도 입장이 늦어지지 않는다.
+	 */
+	private int nextPollMs(long position) {
+		long min = properties.pollMin().toMillis();
+		long max = properties.pollMax().toMillis();
+		return (int) Math.min(max, Math.max(min, position * properties.pollPerPosition().toMillis()));
 	}
 
 	private static String member(Long userId) {

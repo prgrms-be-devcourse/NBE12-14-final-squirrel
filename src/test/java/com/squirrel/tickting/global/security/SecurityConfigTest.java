@@ -12,6 +12,7 @@ import com.squirrel.tickting.domain.queue.service.QueueService;
 import com.squirrel.tickting.domain.seller.service.SellerMemberService;
 import com.squirrel.tickting.global.exception.GlobalExceptionHandler;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -48,9 +49,22 @@ class SecurityConfigTest {
 	@TestConfiguration
 	static class QueueStub {
 
+		/** SecurityConfig 의 세션 최대 수명 검사가 쓴다. */
+		@Bean
+		Clock clock() {
+			return Clock.systemUTC();
+		}
+
+		/** 같은 필터가 로그인 시각이 없는 세션을 넘긴다. 이 테스트는 경로 규칙만 보므로 아무 일도 하지 않게 한다. */
+		@Bean
+		SessionAuthenticator sessionAuthenticator() {
+			return Mockito.mock(SessionAuthenticator.class);
+		}
+
 		@Bean
 		QueueProperties queueProperties() {
-			return new QueueProperties(false, 1, Duration.ofMinutes(1), Duration.ofSeconds(30), Duration.ofMinutes(5));
+			return new QueueProperties(false, 1, Duration.ofMinutes(1), Duration.ofSeconds(30), Duration.ofMinutes(5),
+				Duration.ofMillis(2500), Duration.ofSeconds(10), Duration.ofMillis(10));
 		}
 
 		@Bean

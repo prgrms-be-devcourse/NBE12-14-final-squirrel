@@ -1,5 +1,6 @@
 package com.squirrel.tickting.global.security;
 
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -12,6 +13,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
@@ -19,6 +21,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * /api/v2/auth/** 로 로그인하면 SESSION 쿠키가 내려가고, 이후 요청에서 쿠키로 세션을 찾아 로그인 상태를 복원한다.
  *
  * 세션은 로그인 API 가 직접 만들 때만 생긴다. 로그인 안 한 요청이 세션을 만들지 않는다.
+ * 끝난 세션과 로그인한 지 최대 수명(app.auth.session.max-lifetime)이 지난 세션은 SessionLifetimeFilter 가 로그인하지 않은 요청으로 만든다.
  *
  * 경로별 접근 규칙
  *  - /api/v1/auth/**, /api/v2/auth/**   누구나 (로그인, 가입, 로그아웃, 이메일 인증, 비밀번호 재설정)
@@ -38,7 +41,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@EnableConfigurationProperties(AuthCookieProperties.class)
+@EnableConfigurationProperties({AuthCookieProperties.class, AuthSessionProperties.class})
 public class SecurityConfig {
 
 	/** 로그인 없이 볼 수 있는 조회 API. 경로 변수는 * 로 적는다. */
@@ -66,7 +69,10 @@ public class SecurityConfig {
 	@Bean
 	public SecurityFilterChain securityFilterChain(
 		HttpSecurity http,
-		@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver
+		@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver,
+		Clock clock,
+		AuthSessionProperties sessionProperties,
+		SessionAuthenticator sessionAuthenticator
 	) throws Exception {
 		http
 			.csrf(AbstractHttpConfigurer::disable)
@@ -76,6 +82,13 @@ public class SecurityConfig {
 			// IF_REQUIRED 로 두면 로그인 안 한 요청마다 세션이 생겨 Redis 가 쌓이므로, 아래 requestCache 도 끈다.
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.NEVER))
 			.requestCache(RequestCacheConfigurer::disable)
+			// 기본 로그아웃(/logout)도 세션을 지우지 않고 우리 방식으로 끝낸다. 이유는 SessionAuthenticator 참고.
+			.logout(logout -> logout
+				.invalidateHttpSession(false)
+				.addLogoutHandler((request, response, authentication) -> sessionAuthenticator.logout(request, response)))
+			// 로그인 정보를 쓰기 전에 끝난 세션과 오래된 세션을 걸러낸다.
+			.addFilterAfter(new SessionLifetimeFilter(clock, sessionProperties.maxLifetime(), sessionAuthenticator),
+				SecurityContextHolderFilter.class)
 			.exceptionHandling(handling -> handling
 				.authenticationEntryPoint(new ApiAuthenticationEntryPoint(exceptionResolver))
 				.accessDeniedHandler(new ApiAccessDeniedHandler(exceptionResolver)))

@@ -25,7 +25,7 @@
 공통 응답 `ApiResponse<T>`. `data`는 아래와 같다.
 
 ```json
-{ "status": "WAITING", "position": 3, "waitingCount": 120, "expiresAt": null }
+{ "status": "WAITING", "position": 3, "waitingCount": 120, "expiresAt": null, "nextPollMs": 2500 }
 { "status": "ADMITTED", "position": null, "waitingCount": null, "expiresAt": "2026-11-19T10:30:00" }
 { "status": "NONE", "position": null, "waitingCount": null, "expiresAt": null }
 ```
@@ -33,11 +33,12 @@
 | 메서드·경로 | 설명 |
 |---|---|
 | `POST /api/v1/schedules/{scheduleId}/queue` | 줄을 선다. 자리가 있으면 바로 `ADMITTED`. 이미 줄에 있거나 입장해 있으면 순번·입장 상태를 바꾸지 않고 현재 상태를 준다. 지금 예매할 수 없는 회차는 `BOOKING002`(400), 일시 중지한 회차는 `BOOKING012`(409), 일정 미정으로 연기한 회차는 `BOOKING013`(409), 없는 회차는 `BOOKING004`(404) |
-| `GET /api/v1/schedules/{scheduleId}/queue` | 내 상태. 대기 중이면 2~3초마다 부른다. 부르는 것이 "아직 기다린다"는 표시다 |
+| `GET /api/v1/schedules/{scheduleId}/queue` | 내 상태. 대기 중이면 응답의 `nextPollMs` 뒤에 다시 부른다(순번에 따라 2.5~10초). 부르는 것이 "아직 기다린다"는 표시다 |
 | `DELETE /api/v1/schedules/{scheduleId}/queue` | 줄에서 나가거나 입장 자리를 반납한다. 줄에 없어도 성공 |
 
 - 입장하지 않은 사람이 구역 요약·구역 좌석 조회·좌석 점유를 부르면 **403 `QUEUE000`**이다. 구역 요약·좌석 조회는 로그인하지 않으면 401, 예매자가 아니면 403(`AUTH100`)이다.
 - `status`가 `NONE`이면 줄에도 입장 목록에도 없다. 입장 시간이 지났거나, 나갔거나, 오래 확인하지 않아 밀려났다. 다시 입장한다.
+- **확인 간격은 서버가 정한다.** `nextPollMs = clamp(순번 × poll-per-position(10ms), poll-min(2.5초), poll-max(10초))`. 순번 250번 안쪽은 2.5초, 500번은 5초, 1,000번 이상은 10초다. 줄이 길면 뒤쪽 사람까지 2.5초마다 부르는 요청이 서버 CPU의 절반을 먹어서(부하 테스트 27절) 뒤쪽은 천천히 부르게 했다. 입장은 누가 부르든 앞에서부터 이뤄지고 앞쪽은 빠르게 부르므로 입장이 늦어지지 않는다. 확인 표시(`seen`)는 `waiting-timeout`(30초) 동안 남으므로 `poll-max`는 그보다 충분히 짧아야 한다. 프론트는 이 값에 ±10%를 흩뜨려 쓴다.
 - 프론트 흐름: 예매하기 → `POST` → `ADMITTED`면 구역 요약 화면, `WAITING`이면 대기 화면에서 `GET`을 반복 → `ADMITTED`가 되면 구역 요약 화면으로.
 
 ## 3. 동작 (Redis)
