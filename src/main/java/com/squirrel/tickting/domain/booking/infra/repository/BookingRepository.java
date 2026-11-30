@@ -193,11 +193,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		@Param("trackingNo") String trackingNo, @Param("now") LocalDateTime now);
 
 	/**
-	 * 일괄 입력할 예매들의 수령 방법·상태를 한 번에 읽는다. 보낸 번호마다 한 행을 보낸 순서대로 돌려주고,
-	 * 없는 번호·이 공연의 예매가 아니면 두 값이 null 이다.
+	 * 일괄 입력할 예매들의 수령 방법·상태와 지금 송장(감사 로그의 변경 전 값)을 한 번에 읽는다. 보낸 번호마다 한 행을 보낸 순서대로 돌려주고,
+	 * 없는 번호·이 공연의 예매가 아니면 모든 값이 null 이다.
 	 */
 	@Query(value = """
-		SELECT b.receive_type AS receiveType, b.status AS status
+		SELECT b.id AS bookingId, b.receive_type AS receiveType, b.status AS status, b.carrier AS carrier,
+		       b.tracking_no AS trackingNo
 		  FROM unnest(:bookingNos) WITH ORDINALITY AS t(booking_no, ord)
 		  LEFT JOIN booking b ON b.booking_no = t.booking_no
 		   AND b.performance_id = :performanceId AND b.business_id = :businessId
@@ -289,9 +290,15 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 	}
 
 	interface ShipmentCandidateRow {
+		Long getBookingId();
+
 		ReceiveMethod getReceiveType();
 
 		BookingStatus getStatus();
+
+		String getCarrier();
+
+		String getTrackingNo();
 	}
 
 	interface PerformanceBookingCount {

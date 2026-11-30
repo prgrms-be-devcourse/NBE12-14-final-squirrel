@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * 담당자 목록·비활성화·복구 (AUTH-26~28), 판매자 내 정보(AUTH-31·32), 비활성화된 계정의 남은 세션 차단.
+ * 담당자 목록·비활성화·복구 (AUTH-26~28), 판매자 내 정보(AUTH-31·32), 담당자 휴대폰 변경(AUTH-33), 비활성화된 계정의 남은 세션 차단.
  * 시드 사업체를 믿는 다른 테스트가 있어서 테이블을 비우지 않는다. 시드에 없는 사업자번호로 승인된 사업체 두 개(담당자가 옮겨 다니는 A·B)를 넣고,
  * 끝나면 그 사업체들의 계정·사업체만 지운다.
  */
@@ -85,6 +85,16 @@ class SellerMemberApiTest extends IntegrationTestSupport {
 		return mockMvc.perform(post(MEMBERS_URL + "/{memberId}/reactivate", memberId).cookie(session));
 	}
 
+	private ResultActions changePhone(Cookie session, String url, String phone) throws Exception {
+		return mockMvc.perform(patch(url).cookie(session)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"phone\": \"" + phone + "\"}"));
+	}
+
+	private String phoneOf(Long memberId) {
+		return jdbc.queryForObject("SELECT phone FROM seller_member WHERE id = ?", String.class, memberId);
+	}
+
 	private MvcResult login(String email) throws Exception {
 		return mockMvc.perform(post("/api/v2/auth/sellers/login")
 				.contentType(MediaType.APPLICATION_JSON)
@@ -136,13 +146,16 @@ class SellerMemberApiTest extends IntegrationTestSupport {
 		reactivate(ownerA(), staffA)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.status").value("ACTIVE"));
+		// 거절된 복구는 남지 않고, 성공한 비활성화·복구만 남는다
+		assertThat(jdbc.queryForList("SELECT action FROM audit_log ORDER BY id", String.class))
+			.containsExactly("DEACTIVATE", "REACTIVATE");
 
 		assertThat(statusOf(staffA)).isEqualTo("ACTIVE");
 		assertThat(login(STAFF_EMAIL).getResponse().getStatus()).isEqualTo(200);
 	}
 
 	@Test
-	@DisplayName("다른 회사 계정은 비활성화·복구 모두 404 SELLER009 이고, 목록에도 나오지 않는다")
+	@DisplayName("다른 회사 계정은 비활성화·복구·휴대폰 변경 모두 404 SELLER009 이고, 목록에도 나오지 않는다")
 	void otherBusinessMemberIsNotFound() throws Exception {
 		Long otherStaff = insertMember(businessB, STAFF_EMAIL, "STAFF", "ACTIVE");
 
@@ -152,7 +165,11 @@ class SellerMemberApiTest extends IntegrationTestSupport {
 		reactivate(ownerA(), otherStaff)
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("SELLER009"));
+		changePhone(ownerA(), MEMBERS_URL + "/" + otherStaff, "01055556666")
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("SELLER009"));
 		assertThat(statusOf(otherStaff)).isEqualTo("ACTIVE");
+		assertThat(phoneOf(otherStaff)).isEqualTo("01033334444");
 		mockMvc.perform(get(MEMBERS_URL).cookie(ownerA()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.length()").value(1))
@@ -177,29 +194,49 @@ class SellerMemberApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	@DisplayName("담당자가 내 정보를 수정하면 자기 이름·휴대폰만 바뀌고, 대표 계정과 사업체 대표자명은 그대로다")
-	void staffUpdatesOnlyOwnInfo() throws Exception {
+	@DisplayName("대표는 담당자와 자기 휴대폰을 바꿀 수 있고, 바꾼 계정만 바뀌며 감사 로그에는 가운데를 가린 번호가 남는다")
+	void ownerChangesPhones() throws Exception {
+		Long staffId = insertMember(businessA, STAFF_EMAIL, "STAFF", "ACTIVE");
+
+		changePhone(ownerA(), MEMBERS_URL + "/" + staffId, "01055556666")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.memberId").value(staffId))
+			.andExpect(jsonPath("$.data.phone").value("01055556666"));
+		assertThat(phoneOf(ownerA)).isEqualTo("01033334444");
+		// 같은 번호로 다시 보내면 로그가 늘지 않는다
+		changePhone(ownerA(), MEMBERS_URL + "/" + staffId, "01055556666").andExpect(status().isOk());
+		assertThat(jdbc.queryForMap("""
+			SELECT actor_id, business_id, target_id, action, before_value ->> 'phone' AS before_phone,
+			       after_value ->> 'phone' AS after_phone
+			FROM audit_log
+			""")).containsEntry("actor_id", ownerA).containsEntry("business_id", businessA)
+			.containsEntry("target_id", staffId).containsEntry("action", "UPDATE")
+			.containsEntry("before_phone", "010****4444").containsEntry("after_phone", "010****6666");
+
+		changePhone(ownerA(), ME_URL, "01077778888").andExpect(status().isOk());
+		mockMvc.perform(get(ME_URL).cookie(ownerA()))
+			.andExpect(jsonPath("$.data.phone").value("01077778888"))
+			.andExpect(jsonPath("$.data.password").doesNotExist());
+		assertThat(phoneOf(staffId)).isEqualTo("01055556666");
+		assertThat(jdbc.queryForObject("SELECT name FROM seller_member WHERE id = ?", String.class, ownerA))
+			.isEqualTo("테스트");
+	}
+
+	@Test
+	@DisplayName("담당자는 내 정보는 조회하지만, 자기 휴대폰도 다른 계정 휴대폰도 바꿀 수 없다 (403 AUTH100)")
+	void staffCannotChangePhone() throws Exception {
 		Long staffId = insertMember(businessA, STAFF_EMAIL, "STAFF", "ACTIVE");
 		Cookie staff = sessionCookie(new CustomUserDetails(staffId, AccountType.SELLER, "STAFF", businessA));
 
-		mockMvc.perform(patch(ME_URL).cookie(staff)
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\": \"이담당\", \"phone\": \"01055556666\"}"))
-			.andExpect(status().isOk());
-
 		mockMvc.perform(get(ME_URL).cookie(staff))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.data.memberId").value(staffId))
-			.andExpect(jsonPath("$.data.email").value(STAFF_EMAIL))
-			.andExpect(jsonPath("$.data.name").value("이담당"))
-			.andExpect(jsonPath("$.data.phone").value("01055556666"))
-			.andExpect(jsonPath("$.data.role").value("STAFF"))
-			.andExpect(jsonPath("$.data.password").doesNotExist());
-		assertThat(jdbc.queryForMap("SELECT name, phone FROM seller_member WHERE id = ?", ownerA))
-			.containsEntry("name", "테스트")
-			.containsEntry("phone", "01033334444");
-		assertThat(jdbc.queryForObject("SELECT representative_name FROM seller_business WHERE id = ?", String.class,
-			businessA)).isEqualTo("김대표");
+			.andExpect(jsonPath("$.data.memberId").value(staffId));
+		changePhone(staff, ME_URL, "01055556666")
+			.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH100"));
+		changePhone(staff, MEMBERS_URL + "/" + ownerA, "01055556666")
+			.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH100"));
+
+		assertThat(List.of(phoneOf(staffId), phoneOf(ownerA))).containsOnly("01033334444");
 	}
 
 	@Test
@@ -212,19 +249,15 @@ class SellerMemberApiTest extends IntegrationTestSupport {
 		mockMvc.perform(get(ME_URL).cookie(sessionCookie(staff)))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("AUTH003"));
-		mockMvc.perform(patch(ME_URL).cookie(sessionCookie(staff))
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\": \"이담당\", \"phone\": \"01055556666\"}"))
+		changePhone(sessionCookie(staff), ME_URL, "01055556666")
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("AUTH003"));
 
-		assertThat(jdbc.queryForMap("SELECT name, phone FROM seller_member WHERE id = ?", staffId))
-			.containsEntry("name", "테스트")
-			.containsEntry("phone", "01033334444");
+		assertThat(phoneOf(staffId)).isEqualTo("01033334444");
 	}
 
 	@Test
-	@DisplayName("대표 계정은 비활성화할 수 없고(400 SELLER010), 이미 비활성인 담당자는 409 SELLER011, 이미 활성인 담당자 복구는 409 SELLER012 이다")
+	@DisplayName("대표 계정은 비활성화할 수 없고(400 SELLER010), 이미 비활성인 담당자는 409 SELLER011, 이미 활성인 담당자 복구는 409 SELLER012, 비활성 담당자 휴대폰 변경은 409 SELLER011 이다")
 	void invalidTransitions() throws Exception {
 		Long inactive = insertMember(businessA, STAFF_EMAIL, "STAFF", "INACTIVE");
 		Long active = insertMember(businessA, "staff-active@example.com", "STAFF", "ACTIVE");
@@ -235,6 +268,10 @@ class SellerMemberApiTest extends IntegrationTestSupport {
 			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SELLER011"));
 		reactivate(ownerA(), active)
 			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SELLER012"));
+		changePhone(ownerA(), MEMBERS_URL + "/" + inactive, "01055556666")
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SELLER011"));
 		assertThat(statusOf(ownerA)).isEqualTo("ACTIVE");
+		assertThat(phoneOf(inactive)).isEqualTo("01033334444");
+		assertThat(count("audit_log")).isZero();
 	}
 }

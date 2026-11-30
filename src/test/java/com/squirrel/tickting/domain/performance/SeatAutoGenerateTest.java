@@ -2,6 +2,7 @@ package com.squirrel.tickting.domain.performance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.squirrel.tickting.domain.performance.facade.SellerPerformanceFacade;
 import com.squirrel.tickting.domain.performance.service.SellerPerformanceService;
 import com.squirrel.tickting.support.IntegrationTestSupport;
 import java.sql.Timestamp;
@@ -23,6 +24,9 @@ class SeatAutoGenerateTest extends IntegrationTestSupport {
 
 	@Autowired
 	private SellerPerformanceService sellerPerformanceService;
+
+	@Autowired
+	private SellerPerformanceFacade sellerPerformanceFacade;
 
 	@AfterEach
 	void deleteInsertedRows() {
@@ -189,7 +193,7 @@ class SeatAutoGenerateTest extends IntegrationTestSupport {
 		assertThat(sellerPerformanceService.generateSeatsBySystem(draftId, draftSchedule)).isEmpty();
 		assertNotGenerated(draftSchedule);
 
-		sellerPerformanceService.generateSeats(MY_BUSINESS, scheduleId);
+		sellerPerformanceFacade.generateSeats(MY_BUSINESS, 1L, scheduleId);
 		assertGenerated(scheduleId);
 	}
 }

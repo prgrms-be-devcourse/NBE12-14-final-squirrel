@@ -902,16 +902,13 @@ public class SellerPerformanceService {
 
 	/**
 	 * 판매자가 "좌석 지금 생성"을 눌러 한 회차의 판매 좌석을 만든다. 만든 순간부터 그 공연의 등급·가격·구역을 고칠 수 없고 되돌릴 수 없다.
-	 * 남의 회차는 락을 잡기 전에 404 로 끝내서 남의 회차 상태를 드러내지 않는다.
-	 * 락은 커밋 뒤에 풀려야 해서 이 메서드에는 @Transactional 을 붙이지 않는다.
+	 * 내 회차인지 확인하고 공연 락과 트랜잭션을 연 파사드가 부른다.
 	 */
-	public SellerPerformanceResponse.SeatsGenerated generateSeats(Long businessId, Long scheduleId) {
-		PerformanceSchedule schedule = getMySchedule(businessId, scheduleId);
-		return inPerformanceLock(schedule.getPerformance().getId(), () -> {
-			// 현재 시각은 한 번만 읽어 모든 비교·UPDATE·응답에 같은 값을 쓴다.
-			LocalDateTime now = LocalDateTime.now();
-			return generateSeatsInTransaction(getScheduleWithPerformance(scheduleId), now);
-		});
+	@Transactional
+	public SellerPerformanceResponse.SeatsGenerated generateSeats(Long scheduleId) {
+		// 현재 시각은 한 번만 읽어 모든 비교·UPDATE·응답에 같은 값을 쓴다.
+		LocalDateTime now = LocalDateTime.now();
+		return generateSeatsInTransaction(getScheduleWithPerformance(scheduleId), now);
 	}
 
 	/**

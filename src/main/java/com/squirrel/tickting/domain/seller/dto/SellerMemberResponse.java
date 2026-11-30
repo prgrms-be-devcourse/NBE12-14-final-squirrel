@@ -6,7 +6,7 @@ import com.squirrel.tickting.domain.seller.type.SellerRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 
-/** 담당자 관리(AUTH-26~28)와 판매자 내 정보(AUTH-31·32) 응답 */
+/** 담당자 관리(AUTH-26~28·33)와 판매자 내 정보(AUTH-31·32) 응답 */
 public final class SellerMemberResponse {
 
 	private SellerMemberResponse() {

@@ -36,7 +36,7 @@ public enum SellerExceptionCode implements ExceptionCode {
 	MEMBER_NOT_FOUND("SELLER009", HttpStatus.NOT_FOUND, "존재하지 않는 담당자입니다."),
 	/** 대표 계정을 비활성화하려 함 */
 	OWNER_NOT_DEACTIVATABLE("SELLER010", HttpStatus.BAD_REQUEST, "대표 계정은 비활성화할 수 없습니다."),
-	/** 이미 비활성인 담당자를 비활성화하려 함 */
+	/** 이미 비활성인 담당자를 비활성화하거나 휴대폰을 바꾸려 함 */
 	MEMBER_ALREADY_INACTIVE("SELLER011", HttpStatus.CONFLICT, "이미 비활성화된 담당자입니다."),
 	/** 이미 활성인 담당자를 복구하려 함 */
 	MEMBER_ALREADY_ACTIVE("SELLER012", HttpStatus.CONFLICT, "이미 사용 중인 담당자입니다."),

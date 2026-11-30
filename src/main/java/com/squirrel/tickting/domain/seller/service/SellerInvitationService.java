@@ -54,6 +54,14 @@ public class SellerInvitationService {
 	}
 
 	/**
+	 * 담당자 가입 결과와 감사 로그에 쓸 값.
+	 *
+	 * @param previousPhone 비활성 계정을 되살렸을 때 바꾸기 전 번호. 새로 만들었으면 null
+	 */
+	public record Joined(SellerInvitationResponse.Accepted accepted, Long businessId, String previousPhone) {
+	}
+
+	/**
 	 * 초대를 만든다. 그 이메일의 사용 중(활성) 판매자 계정이 있으면(어느 회사든) EMAIL_DUPLICATED.
 	 * 활성 계정은 이메일당 하나라서 가입 단계까지 가도 실패하므로, 담당자가 헤매지 않게 초대할 때 막는다.
 	 * 비활성 계정만 있으면 초대할 수 있다. 같은 회사의 비활성 계정이면 가입할 때 그 계정을 되살린다.
@@ -101,7 +109,7 @@ public class SellerInvitationService {
 	 * 확인을 함께 통과해도 uq_seller_email_active 가 막고 SELLER000 으로 바뀐다. (UniqueConstraintCodes)
 	 */
 	@Transactional
-	public SellerInvitationResponse.Accepted accept(SellerInvitationRequest.Accept request) {
+	public Joined accept(SellerInvitationRequest.Accept request) {
 		// DB 를 보지 않고 끝낼 수 있는 검사라 링크 확인보다 먼저 한다
 		if (!request.password().equals(request.passwordConfirm())) {
 			throw new BusinessException(AuthExceptionCode.PASSWORD_CONFIRM_MISMATCH);
@@ -121,11 +129,15 @@ public class SellerInvitationService {
 		Optional<SellerMember> sameBusiness = sellerMemberRepository.findByBusinessIdAndEmailAndDeletedAtIsNull(businessId, email);
 		if (sameBusiness.isPresent()) {
 			Long memberId = sameBusiness.get().getId();
+			// 아래 UPDATE 가 덮어쓰기 전에 읽어 둔다
+			String previousPhone = sameBusiness.get().getPhone();
 			// 활성 계정이 없다고 확인했으니 이 계정은 비활성이다. 0행이면 그 사이 대표가 복구해서 이미 활성이 된 것이다
 			if (sellerMemberRepository.reactivateWithProfile(memberId, password, request.name(), request.phone(), now) == 0) {
 				throw new BusinessException(SellerExceptionCode.EMAIL_DUPLICATED);
 			}
-			return SellerInvitationResponse.Accepted.from(sellerMemberRepository.findById(memberId).orElseThrow(), true);
+			return new Joined(
+				SellerInvitationResponse.Accepted.from(sellerMemberRepository.findById(memberId).orElseThrow(), true),
+				businessId, previousPhone);
 		}
 		SellerMember member = sellerMemberRepository.save(SellerMember.builder()
 			.business(sellerBusinessRepository.getReferenceById(businessId))
@@ -136,7 +148,7 @@ public class SellerInvitationService {
 			.role(SellerRole.STAFF)
 			.status(SellerMemberStatus.ACTIVE)
 			.build());
-		return SellerInvitationResponse.Accepted.from(member, false);
+		return new Joined(SellerInvitationResponse.Accepted.from(member, false), businessId, null);
 	}
 
 	private LocalDateTime now() {

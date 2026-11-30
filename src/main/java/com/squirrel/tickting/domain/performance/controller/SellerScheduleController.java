@@ -161,7 +161,7 @@ public class SellerScheduleController {
 		return ResponseEntity.ok(ApiResponse.success(response));
 	}
 
-	/** 공연 도메인 안에서 끝나 파사드 없이 서비스를 바로 부른다. 대표·담당자 모두 만들 수 있다. */
+	/** 대표·담당자 모두 만들 수 있다. */
 	@Operation(summary = "판매 좌석 생성",
 		description = "한 회차의 판매 좌석을 공연장 좌석에서 복사해 만든다. 작성 중(DRAFT) 공연은 판매 오픈·종료·1인 최대 매수·수령 방법·예매 수수료가 "
 			+ "모두 설정되어 있어야 하고(아니면 400), 공개(PUBLISHED) 공연은 언제든 가능하다. 판매할 구역은 AVAILABLE, 의도적 미판매 구역은 BLOCKED 로 만든다. "
@@ -174,8 +174,8 @@ public class SellerScheduleController {
 		@AuthenticationPrincipal CustomUserDetails account,
 		@PathVariable Long scheduleId
 	) {
-		SellerPerformanceResponse.SeatsGenerated response = sellerPerformanceService.generateSeats(account.getBusinessId(),
-			scheduleId);
+		SellerPerformanceResponse.SeatsGenerated response = sellerPerformanceFacade.generateSeats(account.getBusinessId(),
+			account.getId(), scheduleId);
 		return ResponseEntity.ok(ApiResponse.success(response));
 	}
 

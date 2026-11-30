@@ -18,7 +18,6 @@ export default function MePage() {
   const { data, error, loading, reload } = useApi<UserMe>("/api/v1/users/me");
 
   const [editing, setEditing] = useState(false);
-  const [name, setName] = useState("");
   const [nickname, setNickname] = useState("");
   const [phone, setPhone] = useState("");
   const [profileImg, setProfileImg] = useState("");
@@ -34,7 +33,6 @@ export default function MePage() {
   if (unauthorized) return null;
 
   function startEdit(me: UserMe) {
-    setName(me.name);
     setNickname(me.nickname);
     setPhone(me.phone);
     setProfileImg(me.profileImg ?? "");
@@ -47,10 +45,10 @@ export default function MePage() {
     setBusy(true);
     setMessage(null);
     try {
-      // 이름·닉네임·휴대폰·사진을 보낸 값으로 통째로 바꾼다. 사진을 비우면(null) 사진이 지워진다.
+      // 닉네임·휴대폰·사진을 보낸 값으로 통째로 바꾼다. 사진을 비우면(null) 사진이 지워진다.
       await api("/api/v1/users/me", {
         method: "PATCH",
-        body: { name: name.trim(), nickname: nickname.trim(), phone, profileImg: profileImg || null },
+        body: { nickname: nickname.trim(), phone, profileImg: profileImg || null },
       });
       setEditing(false);
       setMessage({ text: "내 정보를 저장했습니다", error: false });
@@ -115,12 +113,6 @@ export default function MePage() {
 
           {editing && (
             <form onSubmit={save} className="card mb-5 space-y-5 p-6">
-              <div>
-                <label className="label" htmlFor="name">
-                  이름
-                </label>
-                <input id="name" className="input" value={name} maxLength={50} onChange={(e) => setName(e.target.value)} required />
-              </div>
               <div>
                 <label className="label" htmlFor="nickname">
                   닉네임

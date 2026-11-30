@@ -83,7 +83,7 @@ public class UserMemberService {
 	}
 
 	/**
-	 * 내 정보 수정. 이름·닉네임·휴대폰·프로필 이미지를 받은 값으로 통째로 바꾼다. 탈퇴한 회원이면 USER_NOT_FOUND.
+	 * 내 정보 수정. 닉네임·휴대폰·프로필 이미지를 받은 값으로 통째로 바꾼다. 탈퇴한 회원이면 USER_NOT_FOUND.
 	 * 바뀐 값은 변경 감지로 저장되고, 수정 일시(updated_at)는 Auditing 이 커밋할 때 채운다.
 	 * 정지된 회원도 막지 않는다. 모두 다시 고칠 수 있는 값이고, 로그인과 재발급에서 이미 막힌다.
 	 * 지난 예매의 주문자 이름·연락처는 예매할 때 따로 저장한 값이라 바뀌지 않는다.
@@ -91,7 +91,7 @@ public class UserMemberService {
 	@Transactional
 	public UserMember updateMe(Long userId, UserRequest.UpdateMe request) {
 		UserMember user = getMe(userId);
-		user.updateProfile(request.name(), request.nickname(), request.phone(), request.profileImg());
+		user.updateProfile(request.nickname(), request.phone(), request.profileImg());
 		return user;
 	}
 

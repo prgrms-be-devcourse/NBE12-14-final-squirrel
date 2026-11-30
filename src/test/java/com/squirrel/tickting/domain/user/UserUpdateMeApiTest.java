@@ -41,9 +41,9 @@ class UserUpdateMeApiTest extends IntegrationTestSupport {
 			.content(objectMapper.writeValueAsString(body)));
 	}
 
-	/** 필수 값(이름·휴대폰)은 가입 때와 같게 채우고, 테스트가 보려는 값만 덮어쓴다. */
+	/** 필수 값(휴대폰)은 가입 때와 같게 채우고, 테스트가 보려는 값만 덮어쓴다. */
 	private Map<String, Object> updateBody(Map<String, Object> changes) {
-		Map<String, Object> body = new LinkedHashMap<>(Map.of("name", "홍길동", "phone", "01012345678"));
+		Map<String, Object> body = new LinkedHashMap<>(Map.of("phone", "01012345678"));
 		body.putAll(changes);
 		return body;
 	}
@@ -78,28 +78,28 @@ class UserUpdateMeApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	@DisplayName("이름과 휴대폰을 보내면 앞뒤 공백을 지운 값으로 바뀌고, 내 정보 조회에도 반영된다")
-	void updateNameAndPhone() throws Exception {
+	@DisplayName("휴대폰은 바뀌어 내 정보 조회에도 반영되고, 이름은 보내도 바뀌지 않는다")
+	void updatesPhoneButNotName() throws Exception {
 		Cookie token = signupAndGetSession();
 
-		patchMe(token, updateBody(Map.of("nickname", "tester", "name", "  김철수 ", "phone", "01099998888")))
+		patchMe(token, updateBody(Map.of("nickname", "tester", "name", "김철수", "phone", "01099998888")))
 			.andExpect(status().isOk());
 
 		assertThat(savedContact("user@example.com"))
-			.containsEntry("name", "김철수")
+			.containsEntry("name", "홍길동")
 			.containsEntry("phone", "01099998888");
 		mockMvc.perform(get(URL).cookie(token))
-			.andExpect(jsonPath("$.data.name").value("김철수"))
+			.andExpect(jsonPath("$.data.name").value("홍길동"))
 			.andExpect(jsonPath("$.data.phone").value("01099998888"));
 	}
 
 	@Test
-	@DisplayName("내 정보를 수정해도 다른 예매자의 이름·휴대폰은 바뀌지 않는다")
+	@DisplayName("내 정보를 수정해도 다른 예매자의 휴대폰은 바뀌지 않는다")
 	void otherUserIsUntouched() throws Exception {
 		Cookie token = signupAndGetSession();
 		postJson(SIGNUP, userSignupBody("other@example.com")).andExpect(status().isCreated());
 
-		patchMe(token, updateBody(Map.of("nickname", "tester", "name", "김철수", "phone", "01099998888")))
+		patchMe(token, updateBody(Map.of("nickname", "tester", "phone", "01099998888")))
 			.andExpect(status().isOk());
 
 		assertThat(savedContact("other@example.com"))

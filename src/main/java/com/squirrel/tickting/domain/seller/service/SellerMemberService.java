@@ -29,6 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SellerMemberService {
 
+	/** 휴대폰 변경 결과. 바꾸기 전 번호는 감사 로그에만 쓰고 응답에는 넣지 않는다. */
+	public record PhoneChange(SellerMemberResponse.Member member, String previousPhone) {
+	}
+
 	private final SellerBusinessRepository sellerBusinessRepository;
 	private final SellerMemberRepository sellerMemberRepository;
 	private final PasswordEncoder passwordEncoder;
@@ -120,12 +124,19 @@ public class SellerMemberService {
 		return SellerMemberResponse.Member.from(getActive(memberId));
 	}
 
-	/** 본인의 이름·휴대폰을 받은 값으로 통째로 바꾼다. (AUTH-32) 휴대폰 중복은 막지 않는다. */
+	/**
+	 * 내 회사 계정의 휴대폰을 바꾼다. 대표가 자기 것(AUTH-32)이나 담당자 것(AUTH-33)을 바꿀 때 쓴다. 휴대폰 중복은 막지 않는다.
+	 * 확인 순서: 없거나 다른 회사 계정(404) → 비활성 계정(409). 퇴사한 사람의 정보는 고치지 않고, 필요하면 복구한 뒤 바꾼다.
+	 */
 	@Transactional
-	public SellerMemberResponse.Member updateMe(Long memberId, SellerMemberRequest.UpdateMe request) {
-		SellerMember member = getActive(memberId);
-		member.updateProfile(request.name(), request.phone());
-		return SellerMemberResponse.Member.from(member);
+	public PhoneChange changePhone(Long businessId, Long memberId, SellerMemberRequest.UpdatePhone request) {
+		SellerMember member = getMine(businessId, memberId);
+		if (member.getStatus() == SellerMemberStatus.INACTIVE) {
+			throw new BusinessException(SellerExceptionCode.MEMBER_ALREADY_INACTIVE);
+		}
+		String before = member.getPhone();
+		member.changePhone(request.phone());
+		return new PhoneChange(SellerMemberResponse.Member.from(member), before);
 	}
 
 	/**
