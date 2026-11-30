@@ -23,21 +23,26 @@ import org.springframework.data.repository.query.Param;
  */
 public interface BookingQueryRepository extends Repository<Booking, Long> {
 
-	/** 예매자의 예매 목록. idx_booking_user (user_id, created_at DESC) 를 탄다. */
+	/**
+	 * 예매자의 예매 목록. idx_booking_user (user_id, created_at DESC) 를 탄다.
+	 * 공연은 조인하지 않고 제목을 줄 때만 EXISTS 로 본다. 조인하면 제목이 없어도 예매마다 공연을 찾는다. (부하 테스트 S1: 블록 103 → 40)
+	 */
 	@Query(value = """
-		SELECT b FROM Booking b JOIN b.performance p
+		SELECT b FROM Booking b
 		 WHERE b.userId = :userId
 		   AND b.status IN :statuses
 		   AND b.createdAt >= :from AND b.createdAt < :to
-		   AND (:title = '' OR LOWER(p.title) LIKE :title ESCAPE '!')
+		   AND (:title = '' OR EXISTS (SELECT 1 FROM Performance p
+		                                WHERE p.id = b.performanceId AND LOWER(p.title) LIKE :title ESCAPE '!'))
 		 ORDER BY b.createdAt DESC, b.id DESC
 		""",
 		countQuery = """
-			SELECT COUNT(b) FROM Booking b JOIN b.performance p
+			SELECT COUNT(b) FROM Booking b
 			 WHERE b.userId = :userId
 			   AND b.status IN :statuses
 			   AND b.createdAt >= :from AND b.createdAt < :to
-			   AND (:title = '' OR LOWER(p.title) LIKE :title ESCAPE '!')
+			   AND (:title = '' OR EXISTS (SELECT 1 FROM Performance p
+			                                WHERE p.id = b.performanceId AND LOWER(p.title) LIKE :title ESCAPE '!'))
 			""")
 	Page<Booking> searchOfUser(@Param("userId") Long userId, @Param("statuses") Collection<BookingStatus> statuses,
 		@Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("title") String title,
@@ -80,8 +85,18 @@ public interface BookingQueryRepository extends Repository<Booking, Long> {
 	Page<Booking> searchAll(@Param("statuses") Collection<BookingStatus> statuses, @Param("from") LocalDateTime from,
 		@Param("to") LocalDateTime to, @Param("title") String title, Pageable pageable);
 
-	/** 예매자의 예매 하나. 남의 예매는 비어서 돌아온다. */
-	Optional<Booking> findByIdAndUserId(Long id, Long userId);
+	/**
+	 * 예매자의 예매 하나. 남의 예매는 비어서 돌아온다.
+	 * 상세는 공연·회차를 늘 읽어서 같이 가져와 왕복 2번을 줄인다. 좌석·결제·환불 목록은 둘 이상 묶으면 Hibernate 가 막아서 지연 로딩으로 둔다.
+	 * @EntityGraph 로 붙이면 호출마다 쿼리를 다시 해석해서(부하 테스트 S1 JFR) JPQL JOIN FETCH 로 쓴다.
+	 */
+	@Query("""
+		SELECT b FROM Booking b
+		  LEFT JOIN FETCH b.performance
+		  LEFT JOIN FETCH b.schedule
+		 WHERE b.id = :id AND b.userId = :userId
+		""")
+	Optional<Booking> findByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
 
 	/** 판매자의 예매 하나. 다른 사업체 공연의 예매는 비어서 돌아온다. */
 	Optional<Booking> findByIdAndBusinessId(Long id, Long businessId);
