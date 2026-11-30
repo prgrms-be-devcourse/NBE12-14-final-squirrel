@@ -1,6 +1,5 @@
 "use client";
 
-import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ApiError, api, useApi } from "@/lib/api";
@@ -58,13 +57,7 @@ export default function AdminVenuesPage() {
     <>
       <ConsoleTitle
         title="공연장"
-        sub="공연장을 사용 중지하거나 다시 사용합니다"
-        actions={
-          <Link href="/admin/venues/new" className="btn btn-primary">
-            <Plus size={16} strokeWidth={1.5} />
-            공연장 등록
-          </Link>
-        }
+        sub="공연장을 사용 중지하거나 다시 사용합니다. 새 공연장은 화면이 아니라 시드 파일(db/seed)로 추가합니다"
       />
 
       {message && (

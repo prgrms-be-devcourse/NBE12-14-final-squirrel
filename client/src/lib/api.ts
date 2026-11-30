@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { clearAccount } from "@/lib/auth";
 import { ROUTE_PLACEHOLDER } from "@/lib/route-params";
 import type { ApiEnvelope } from "@/lib/types";
@@ -41,7 +41,8 @@ function trace(method: string, path: string, status: number, request: unknown, r
   else console.warn(line, detail);
 }
 
-type Query = Record<string, string | number | null | undefined>;
+// 배열은 같은 이름으로 여러 번 붙인다. (status=PAID&status=CANCELED)
+type Query = Record<string, string | number | string[] | null | undefined>;
 
 type Options = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -54,7 +55,8 @@ function toQueryString(query?: Query): string {
   if (!query) return "";
   const params = new URLSearchParams();
   Object.entries(query).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+    if (Array.isArray(value)) value.filter(Boolean).forEach((item) => params.append(key, item));
+    else if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
   });
   const text = params.toString();
   return text ? `?${text}` : "";
@@ -102,17 +104,62 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 
 type Loaded<T> = { key: string; data?: T; error?: ApiError };
 
+// 공개 조회(공연 목록·상세)를 브라우저 메모리에 잠깐 둔다. 부하 시험에서 읽기 요청의 대부분이 목록·상세였고,
+// 같은 화면을 오가거나(목록 ↔ 상세) 한 흐름에서 같은 상세를 여러 번 읽는(상세 → 좌석 → 결제) 요청이 많았다.
+// 서버도 5초 캐시를 두지만 요청 자체가 Nginx·앱을 거치므로, 브라우저에서 먼저 줄인다.
+// 로그인한 사람의 데이터(예매·문의 등)에는 쓰지 않는다. 계정이 바뀌어도 남기 때문이다.
+const responseCache = new Map<string, { data: unknown; at: number }>();
+// 같은 주소를 동시에 여러 화면(조각)이 부르면 요청 하나를 나눠 쓴다.
+const inflight = new Map<string, Promise<unknown>>();
+const CACHE_LIMIT = 100;
+
+// 목록은 30초, 상세는 15초. 상세에는 회차의 판매 중지·연기 상태가 있어서 더 짧게 둔다.
+// 상태가 조금 늦게 보여도 대기열·좌석 점유·결제에서 서버가 다시 막고 화면이 안내한다.
+export const PUBLIC_LIST_STALE_MS = 30_000;
+export const PUBLIC_DETAIL_STALE_MS = 15_000;
+
+function remember(key: string, data: unknown) {
+  if (responseCache.size >= CACHE_LIMIT) {
+    const oldest = responseCache.keys().next().value;
+    if (oldest !== undefined) responseCache.delete(oldest);
+  }
+  responseCache.set(key, { data, at: Date.now() });
+}
+
+function fetchShared<T>(key: string, path: string, query?: Query): Promise<T> {
+  const running = inflight.get(key);
+  if (running) return running as Promise<T>;
+  const request = api<T>(path, { query }).finally(() => inflight.delete(key));
+  inflight.set(key, request);
+  return request;
+}
+
+type UseApiOptions = {
+  // 이 시간(ms) 안에 읽은 값이 있으면 다시 부르지 않는다. 지났으면 가진 값을 먼저 보여 주고 뒤에서 새로 읽는다.
+  staleMs?: number;
+  // 조건(페이지·필터)이 바뀌어 새로 읽는 동안 이전 결과를 그대로 보여 준다. 목록이 깜빡이며 비지 않게 한다.
+  keepPrevious?: boolean;
+};
+
 // 조회용 훅. 경로나 쿼리가 바뀌면 다시 읽고, path 가 null 이면 읽지 않는다.
-export function useApi<T>(path: string | null, query?: Query) {
+export function useApi<T>(path: string | null, query?: Query, options: UseApiOptions = {}) {
+  const { staleMs, keepPrevious = false } = options;
   const key = path === null ? "" : `${path}${toQueryString(query)}`;
   const [state, setState] = useState<Loaded<T>>({ key: "" });
   const [version, setVersion] = useState(0);
+  // 다시 시도(reload)는 저장해 둔 값이 새것이어도 서버에서 읽는다.
+  const forced = useRef(false);
 
   useEffect(() => {
     if (path === null) return;
     let ignore = false;
-    api<T>(path, { query })
+    const cached = staleMs ? responseCache.get(key) : undefined;
+    if (cached && !forced.current && Date.now() - cached.at < staleMs!) return;
+    forced.current = false;
+    const request = staleMs ? fetchShared<T>(key, path, query) : api<T>(path, { query });
+    request
       .then((data) => {
+        if (staleMs) remember(key, data);
         if (!ignore) setState({ key, data });
       })
       .catch((error: unknown) => {
@@ -130,18 +177,29 @@ export function useApi<T>(path: string | null, query?: Query) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, version]);
 
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const loading = path !== null && (state.key !== key || (state.data === undefined && !state.error));
+  const reload = useCallback(() => {
+    forced.current = true;
+    setVersion((v) => v + 1);
+  }, []);
+
+  const own = state.key === key;
+  const cached = staleMs && path !== null ? (responseCache.get(key)?.data as T | undefined) : undefined;
+  const previous = keepPrevious && !own ? state.data : undefined;
+  const data = own && state.data !== undefined ? state.data : (cached ?? previous);
+  const error = own ? state.error : undefined;
+  const loading = path !== null && data === undefined && !error;
 
   return {
-    data: state.key === key ? state.data : undefined,
-    error: state.key === key ? state.error : undefined,
+    data,
+    error,
     loading,
+    // 이전 결과나 저장해 둔 값을 보여 주면서 새로 읽는 중이다. 목록을 흐리게 보여 줄 때 쓴다.
+    refreshing: path !== null && !own && data !== undefined,
     reload,
   };
 }
 
-export type ImagePurpose = "POSTER" | "DETAIL" | "PROFILE";
+export type ImagePurpose = "POSTER" | "DETAIL" | "PROFILE" | "USER_INQUIRY" | "SELLER_INQUIRY";
 
 // 서버는 10MB 까지 받지만, 브라우저는 Next 서버(BFF)를 거쳐 올리고 Vercel 함수는 요청 본문이 4.5MB 를 넘으면 거절한다.
 // 그래서 화면에서는 4MB 로 막는다.

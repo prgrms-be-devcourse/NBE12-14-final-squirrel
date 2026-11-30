@@ -1,6 +1,19 @@
 "use client";
 
-import { Briefcase, Building, FileText, LayoutDashboard, MapPin, RotateCcw, Ticket, UserRound, X } from "lucide-react";
+import {
+  Briefcase,
+  Building,
+  FileText,
+  LayoutDashboard,
+  MapPin,
+  MessageCircle,
+  ReceiptText,
+  RotateCcw,
+  Ticket,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -14,8 +27,11 @@ type NavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean 
 const SELLER_NAV: NavItem[] = [
   { href: "/seller", label: "대시보드", icon: LayoutDashboard, exact: true },
   { href: "/seller/performances", label: "공연", icon: Ticket },
+  { href: "/seller/bookings", label: "예매 조회", icon: ReceiptText },
   { href: "/seller/cancel-policies", label: "취소 규정", icon: FileText },
   { href: "/seller/venues", label: "공연장", icon: MapPin },
+  { href: "/seller/inquiries", label: "1:1 문의", icon: MessageCircle },
+  { href: "/seller/members", label: "담당자", icon: Users },
   { href: "/seller/account", label: "내 계정", icon: UserRound },
 ];
 
@@ -23,7 +39,10 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "개요", icon: LayoutDashboard, exact: true },
   { href: "/admin/businesses", label: "사업체 심사", icon: Briefcase },
   { href: "/admin/venues", label: "공연장", icon: Building },
+  { href: "/admin/bookings", label: "예매 조회", icon: ReceiptText },
   { href: "/admin/refunds", label: "환불 처리", icon: RotateCcw },
+  { href: "/admin/inquiries", label: "문의 답변", icon: MessageCircle },
+  { href: "/admin/guides", label: "공통 안내", icon: FileText },
 ];
 
 // 판매자·관리자 화면의 공통 틀. 계정 종류가 맞지 않으면 내용을 보여 주지 않는다.

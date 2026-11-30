@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets } from "@tosspayments/tosspayments-sdk";
 import { useEffect, useRef, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
-import { ApiError, api, errorText, useApi } from "@/lib/api";
+import { ApiError, PUBLIC_DETAIL_STALE_MS, api, errorText, useApi } from "@/lib/api";
 import { clearBooking, useCachedBooking } from "@/lib/booking-cache";
 import { gradeLabel, scheduleText, timeText, won } from "@/lib/format";
 import type { BookingDetail, BookingStatus, PaymentConfirmed, PaymentReady, PerformanceDetail } from "@/lib/types";
@@ -113,7 +113,9 @@ export default function PayPage() {
     : detail.data
       ? fromDetail(detail.data)
       : null;
-  const performance = useApi<PerformanceDetail>(view ? `/api/v1/performances/${view.performanceId}` : null);
+  const performance = useApi<PerformanceDetail>(view ? `/api/v1/performances/${view.performanceId}` : null, undefined, {
+    staleMs: PUBLIC_DETAIL_STALE_MS,
+  });
   // 중지·연기된 회차의 결제 화면에 들어왔거나, 결제를 눌러 서버가 거절하면 알린다. 막는 것은 서버다.
   // 날짜만 바꾼 연기는 이 화면이 연기 전에 만든 예매인지 알 수 없어서 결제를 눌렀을 때 서버가 알려 준다.
   const [rejected, setRejected] = useState<string | null>(null);

@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, Ticket, User } from "lucide-react";
+import { MessageCircle, Search, Ticket, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -79,6 +79,10 @@ export function Header() {
             <>
               <Link href="/bookings" className={iconLink}>
                 <Ticket size={20} strokeWidth={1.5} />내 예매
+              </Link>
+              <Link href="/inquiries" className={iconLink}>
+                <MessageCircle size={20} strokeWidth={1.5} />
+                문의
               </Link>
               <Link href="/me" className={iconLink}>
                 <User size={20} strokeWidth={1.5} />

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
 import { ApiError, api, useApi } from "@/lib/api";
+import { carrierName } from "@/lib/delivery";
 import { BOOKING_BADGE, BOOKING_LABEL, dateTimeText, gradeLabel, won, scheduleText } from "@/lib/format";
 import type { BookingDetail, CancelResult } from "@/lib/types";
 import { Ticket } from "@/components/ticket";
@@ -160,9 +161,18 @@ export default function BookingDetailPage() {
           {b.receiveType === "DELIVERY" ? "배송" : "현장 수령"}
         </p>
         {b.delivery && (
-          <p className="text-muted">
-            {b.delivery.recipientName} · {b.delivery.recipientPhone} · {b.delivery.recipientAddress}
-          </p>
+          <>
+            <p className="text-muted">
+              {b.delivery.recipientName} · {b.delivery.recipientPhone} · {b.delivery.recipientAddress}
+            </p>
+            {/* 판매자가 송장을 넣으면 보인다 (SLR-41·42) */}
+            <p>
+              <span className="text-muted">배송 </span>
+              {b.delivery.trackingNo
+                ? `${carrierName(b.delivery.carrier ?? "")} ${b.delivery.trackingNo}`
+                : "발송 준비 중입니다. 판매자가 발송하면 송장번호가 여기에 보입니다"}
+            </p>
+          </>
         )}
         {b.payment && b.payment.status === "DONE" && (
           <p>
@@ -213,6 +223,13 @@ export default function BookingDetailPage() {
       )}
 
       {message && <p className="text-sm text-accent-strong">{message}</p>}
+
+      <p className="text-center text-sm text-secondary">
+        이 예매에 대해 궁금한 점이 있나요?{" "}
+        <Link href={`/inquiries/new?bookingId=${b.bookingId}`} className="font-medium underline underline-offset-4">
+          문의하기
+        </Link>
+      </p>
     </div>
   );
 }

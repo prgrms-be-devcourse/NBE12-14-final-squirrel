@@ -14,6 +14,7 @@ import {
   RECEIVE_LABEL,
   SCHEDULE_BADGE,
   SCHEDULE_LABEL,
+  toInputDateTime,
   toServerDateTime,
 } from "@/lib/console";
 import type {
@@ -32,6 +33,7 @@ import { ErrorBox, Loading } from "@/components/ui";
 
 type ModalState =
   | { kind: "schedule" }
+  | { kind: "edit-schedule"; schedule: SellerSchedule }
   | { kind: "grade"; grade?: Grade }
   | { kind: "cancel-performance" }
   | { kind: "cancel-schedule"; scheduleId: number }
@@ -373,6 +375,20 @@ export default function SellerPerformanceDetailPage() {
                         좌석 생성
                       </button>
                     )}
+                    {/* 회차 수정(SLR-13): 판매 중·일시 중지이고 시작 전인 회차만. 공개 공연은 예매가 있으면 서버가 409 로 막는다 */}
+                    {!canceled && isSwitchable(s, openedAt) && (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() => {
+                          setMessage(null);
+                          setModal({ kind: "edit-schedule", schedule: s });
+                        }}
+                      >
+                        일시 변경
+                      </button>
+                    )}
                     {switchable.some((x) => x.scheduleId === s.scheduleId) && (
                       <button type="button" className="btn" disabled={busy} onClick={() => openPostpone("postpone", s.scheduleId)}>
                         연기
@@ -518,6 +534,23 @@ export default function SellerPerformanceDetailPage() {
           onSubmit={(startAt) => run(() => api(`${base}/schedules`, { method: "POST", body: { startAt } }), "회차를 추가했습니다")}
         />
       )}
+      {modal?.kind === "edit-schedule" && (
+        <ScheduleModal
+          title="회차 일시 변경"
+          hint="공개한 공연은 이 회차에 예매가 있으면 바꿀 수 없습니다. 일정이 바뀌면 연기를 쓰세요. 같은 공연장의 다른 회차와 시간이 겹치면 안 됩니다"
+          initial={toInputDateTime(modal.schedule.startAt)}
+          submitLabel="변경"
+          error={message?.error ? message.text : null}
+          busy={busy}
+          onClose={() => setModal(null)}
+          onSubmit={(startAt) =>
+            run(
+              () => api(`/api/v1/seller/schedules/${modal.schedule.scheduleId}`, { method: "PUT", body: { startAt } }),
+              "회차 일시를 바꿨습니다",
+            )
+          }
+        />
+      )}
       {(modal?.kind === "postpone" || modal?.kind === "confirm-postpone") && (
         <PostponeModal
           confirming={modal.kind === "confirm-postpone"}
@@ -642,18 +675,30 @@ export default function SellerPerformanceDetailPage() {
   );
 }
 
+// 회차 추가(SLR-12)와 회차 일시 변경(SLR-13)이 같이 쓴다.
 function ScheduleModal({
+  title = "회차 추가",
+  hint = "같은 공연장의 다른 회차와 시간이 겹치면 추가할 수 없습니다",
+  initial = "",
+  submitLabel = "추가",
+  error = null,
   busy,
   onClose,
   onSubmit,
 }: {
+  title?: string;
+  hint?: string;
+  initial?: string;
+  submitLabel?: string;
+  // 거절 사유를 창 안에서 보여 준다 (창 뒤의 안내는 가려진다)
+  error?: string | null;
   busy: boolean;
   onClose: () => void;
   onSubmit: (startAt: string) => void;
 }) {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initial);
   return (
-    <Modal title="회차 추가" onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -662,15 +707,20 @@ function ScheduleModal({
         }}
         className="space-y-5"
       >
-        <Field label="공연 일시" hint="같은 공연장의 다른 회차와 시간이 겹치면 추가할 수 없습니다">
+        <Field label="공연 일시" hint={hint}>
           <input className="input" type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} required />
         </Field>
+        {error && (
+          <p role="alert" className="text-sm text-accent-strong">
+            {error}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={onClose}>
             닫기
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            추가
+            {submitLabel}
           </button>
         </div>
       </form>

@@ -114,9 +114,8 @@ export function gradeLabel(code: string | null | undefined): string {
   return GRADE_LABEL[code] ?? code;
 }
 
-// 서버가 색을 주면 그것을, 아니면 등급 코드로 정한다.
-export function gradeColor(code: string | null | undefined, given?: string | null): string | null {
-  if (given) return given;
+// 서버는 색을 주지 않으므로 등급 코드로 정한다.
+export function gradeColor(code: string | null | undefined): string | null {
   if (!code) return null;
   return GRADE_COLOR[code] ?? "#4b5060";
 }

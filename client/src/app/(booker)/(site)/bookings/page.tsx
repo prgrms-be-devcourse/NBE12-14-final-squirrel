@@ -6,24 +6,31 @@ import { useEffect, useState } from "react";
 import { useApi } from "@/lib/api";
 import { BOOKING_BADGE, BOOKING_LABEL, scheduleText, won } from "@/lib/format";
 import type { BookingStatus, BookingSummary, Page } from "@/lib/types";
-import { Empty, ErrorBox, Loading, PageTitle, Pagination, Poster } from "@/components/ui";
+import { Empty, ErrorBox, ListSkeleton, PageTitle, Pagination, Poster } from "@/components/ui";
 
 const FILTERS: { value: BookingStatus | ""; label: string }[] = [
   { value: "", label: "전체" },
   { value: "PENDING", label: "결제 대기" },
   { value: "PAID", label: "예매 완료" },
+  { value: "PARTIAL_CANCELED", label: "부분 취소" },
   { value: "CANCELED", label: "취소" },
 ];
+
+// 검색 조건은 "검색"을 눌렀을 때만 바꾼다. 글자를 칠 때마다 부르면 한 글자마다 요청이 나간다.
+type Search = { title: string; from: string; to: string };
+const EMPTY: Search = { title: "", from: "", to: "" };
 
 export default function BookingsPage() {
   const router = useRouter();
   const [status, setStatus] = useState<BookingStatus | "">("");
   const [page, setPage] = useState(0);
-  const { data, error, loading, reload } = useApi<Page<BookingSummary>>("/api/v1/bookings", {
-    status,
-    page,
-    size: 10,
-  });
+  const [draft, setDraft] = useState<Search>(EMPTY);
+  const [search, setSearch] = useState<Search>(EMPTY);
+  const { data, error, loading, refreshing, reload } = useApi<Page<BookingSummary>>(
+    "/api/v1/bookings",
+    { status, ...search, page, size: 10 },
+    { keepPrevious: true },
+  );
 
   // 화면을 그리는 도중에 이동하면 React 가 경고한다. 로그인이 풀렸으면 그린 뒤에 이동한다.
   const unauthorized = error?.status === 401;
@@ -35,6 +42,60 @@ export default function BookingsPage() {
   return (
     <>
       <PageTitle title="내 예매" />
+      <form
+        className="mb-4 flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setPage(0);
+          setSearch({ ...draft, title: draft.title.trim() });
+        }}
+      >
+        <input
+          className="input min-w-0 flex-1 basis-48 rounded-full"
+          placeholder="공연 제목"
+          aria-label="공연 제목"
+          value={draft.title}
+          maxLength={100}
+          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+        />
+        {/* 폰에서는 두 날짜가 한 줄에 반씩 들어가게 묶는다 */}
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <input
+            className="input min-w-0 flex-1 sm:w-40 sm:flex-none"
+            type="date"
+            aria-label="예매한 날짜 시작"
+            value={draft.from}
+            max={draft.to || undefined}
+            onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+          />
+          <span className="text-muted">~</span>
+          <input
+            className="input min-w-0 flex-1 sm:w-40 sm:flex-none"
+            type="date"
+            aria-label="예매한 날짜 끝"
+            value={draft.to}
+            min={draft.from || undefined}
+            onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+          />
+        </div>
+        <button type="submit" className="btn btn-dark">
+          검색
+        </button>
+        {(search.title || search.from || search.to) && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setDraft(EMPTY);
+              setSearch(EMPTY);
+              setPage(0);
+            }}
+          >
+            초기화
+          </button>
+        )}
+      </form>
+
       <div className="mb-5 flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <button
@@ -51,12 +112,12 @@ export default function BookingsPage() {
         ))}
       </div>
 
-      {loading && <Loading />}
+      {loading && <ListSkeleton />}
       {error && <ErrorBox error={error} onRetry={reload} />}
       {data && data.content.length === 0 && <Empty>예매 내역이 없습니다</Empty>}
       {data && data.content.length > 0 && (
         <>
-          <ul className="space-y-3">
+          <ul className={`space-y-3 ${refreshing ? "refreshing" : ""}`} aria-busy={refreshing}>
             {data.content.map((b) => {
               // 전체 취소된 예매에는 붙이지 않는다. 환불을 기다리거나 결제할 수 없다는 것을 알려야 하는 예매만 표시한다.
               const scheduleCanceled = b.scheduleStatus === "CANCELED" && b.status !== "CANCELED";

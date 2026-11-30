@@ -43,7 +43,7 @@ export default function PaySuccessPage() {
       body: { paymentKey, orderId, amount },
     })
       .then((confirmed) => {
-        // 결제가 끝났으니 결제 화면에 쓰던 예매 정보는 지운다. 예매 상세 API 가 없어도 이 화면이 결과를 보여 준다.
+        // 결제가 끝났으니 결제 화면에 쓰던 예매 정보는 지운다. 결과는 승인 응답으로 보여 준다.
         clearBooking(id);
         setDone(confirmed);
       })

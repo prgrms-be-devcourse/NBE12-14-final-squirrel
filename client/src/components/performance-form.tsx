@@ -16,6 +16,7 @@ import type {
 import { Field, Panel } from "@/components/console";
 import { ImageUpload } from "@/components/image-upload";
 import { Loading } from "@/components/ui";
+import { VenueRequestNotice } from "@/components/venue-request-notice";
 
 const GENRES: Genre[] = ["CONCERT", "MUSICAL", "PLAY", "CLASSIC", "ETC"];
 
@@ -158,6 +159,7 @@ export function PerformanceFormView({
               ))}
             </select>
           </Field>
+          {!locked && <VenueRequestNotice className="sm:col-span-2" />}
           <Field label="관람 연령" hint="0이면 전체 관람가">
             <input className="input" type="number" min={0} max={100} value={v.ageLimit} onChange={set("ageLimit")} required />
           </Field>
