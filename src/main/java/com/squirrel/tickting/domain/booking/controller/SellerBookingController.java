@@ -6,7 +6,6 @@ import com.squirrel.tickting.domain.booking.facade.SellerBookingFacade;
 import com.squirrel.tickting.domain.booking.facade.SellerDeliveryFacade;
 import com.squirrel.tickting.domain.booking.service.BookingQueryService;
 import com.squirrel.tickting.domain.booking.service.BookingScope;
-import com.squirrel.tickting.domain.booking.service.SellerDeliveryService;
 import com.squirrel.tickting.domain.booking.type.BookingStatus;
 import com.squirrel.tickting.domain.booking.type.ReceiveMethod;
 import com.squirrel.tickting.global.response.ApiResponse;
@@ -47,7 +46,6 @@ public class SellerBookingController {
 	private final SellerBookingFacade sellerBookingFacade;
 	private final BookingQueryService bookingQueryService;
 	private final SellerDeliveryFacade sellerDeliveryFacade;
-	private final SellerDeliveryService sellerDeliveryService;
 
 	/** 범위는 토큰의 사업체 번호로만 만든다. 요청으로 사업체 번호를 받으면 남의 사업체 예매를 볼 수 있다. */
 	@Operation(summary = "내 사업체 예매 목록",
@@ -109,7 +107,7 @@ public class SellerBookingController {
 		@Valid @RequestBody BookingRequest.TrackingBulk request
 	) {
 		SellerBookingResponse.ShipmentResult response = sellerDeliveryFacade.shipAll(account.getBusinessId(),
-			performanceId, request);
+			account.getId(), performanceId, request);
 		return ResponseEntity.ok(ApiResponse.success(response));
 	}
 
@@ -122,8 +120,8 @@ public class SellerBookingController {
 		@PathVariable Long bookingId,
 		@Valid @RequestBody BookingRequest.Tracking request
 	) {
-		SellerBookingResponse.Summary response = sellerDeliveryService.ship(account.getBusinessId(), bookingId,
-			request);
+		SellerBookingResponse.Summary response = sellerDeliveryFacade.ship(account.getBusinessId(), account.getId(),
+			bookingId, request);
 		return ResponseEntity.ok(ApiResponse.success(response));
 	}
 

@@ -1,5 +1,6 @@
 package com.squirrel.tickting.domain.seller.service;
 
+import com.squirrel.tickting.domain.seller.dto.SellerMemberRequest;
 import com.squirrel.tickting.domain.seller.dto.SellerMemberResponse;
 import com.squirrel.tickting.domain.seller.infra.entity.SellerBusiness;
 import com.squirrel.tickting.domain.seller.infra.entity.SellerMember;
@@ -27,6 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class SellerMemberService {
+
+	/** 휴대폰 변경 결과. 바꾸기 전 번호는 감사 로그에만 쓰고 응답에는 넣지 않는다. */
+	public record PhoneChange(SellerMemberResponse.Member member, String previousPhone) {
+	}
 
 	private final SellerBusinessRepository sellerBusinessRepository;
 	private final SellerMemberRepository sellerMemberRepository;
@@ -113,6 +118,27 @@ public class SellerMemberService {
 			.toList();
 	}
 
+	/** 로그인한 판매자 본인의 정보. (AUTH-31) */
+	@Transactional(readOnly = true)
+	public SellerMemberResponse.Member getMe(Long memberId) {
+		return SellerMemberResponse.Member.from(getActive(memberId));
+	}
+
+	/**
+	 * 내 회사 계정의 휴대폰을 바꾼다. 대표가 자기 것(AUTH-32)이나 담당자 것(AUTH-33)을 바꿀 때 쓴다. 휴대폰 중복은 막지 않는다.
+	 * 확인 순서: 없거나 다른 회사 계정(404) → 비활성 계정(409). 퇴사한 사람의 정보는 고치지 않고, 필요하면 복구한 뒤 바꾼다.
+	 */
+	@Transactional
+	public PhoneChange changePhone(Long businessId, Long memberId, SellerMemberRequest.UpdatePhone request) {
+		SellerMember member = getMine(businessId, memberId);
+		if (member.getStatus() == SellerMemberStatus.INACTIVE) {
+			throw new BusinessException(SellerExceptionCode.MEMBER_ALREADY_INACTIVE);
+		}
+		String before = member.getPhone();
+		member.changePhone(request.phone());
+		return new PhoneChange(SellerMemberResponse.Member.from(member), before);
+	}
+
 	/**
 	 * 담당자를 비활성화한다. (AUTH-27) 확인 순서: 없거나 다른 회사 계정(404) → 대표 계정(400) → 이미 비활성(409).
 	 * 계정은 지우지 않아서 그 사람이 한 작업 이력이 남는다. 이미 로그인해 있던 세션은 SellerAccountStatusInterceptor 가 다음 요청에서 막는다.
@@ -169,6 +195,14 @@ public class SellerMemberService {
 	@Transactional(readOnly = true)
 	public SellerMember getMine(Long businessId, Long memberId) {
 		return sellerMemberRepository.findByIdAndBusinessIdAndDeletedAtIsNull(memberId, businessId)
+			.orElseThrow(() -> new BusinessException(SellerExceptionCode.MEMBER_NOT_FOUND));
+	}
+
+	/** 사용 중이고 삭제되지 않은 계정 하나. 아니면 MEMBER_NOT_FOUND. */
+	// 비활성·삭제 계정은 SellerAccountStatusInterceptor 가 먼저 401 로 막지만, 그 확인 직후 바뀌거나 인터셉터 대상이 달라져도 내주지 않으려고 한 번 더 본다
+	private SellerMember getActive(Long memberId) {
+		return sellerMemberRepository.findByIdAndDeletedAtIsNull(memberId)
+			.filter(member -> member.getStatus() == SellerMemberStatus.ACTIVE)
 			.orElseThrow(() -> new BusinessException(SellerExceptionCode.MEMBER_NOT_FOUND));
 	}
 

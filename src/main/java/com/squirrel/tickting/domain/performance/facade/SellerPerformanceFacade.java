@@ -89,6 +89,8 @@ public class SellerPerformanceFacade {
 				Performance created = sellerPerformanceService.create(businessId, createdBy, request.venueId(),
 					cancelPolicy, request);
 				gradeService.initializeZones(created, zoneIds);
+				saveHistory(businessId, createdBy, TARGET_PERFORMANCE, created.getId(), ACTION_CREATE, null,
+					performanceValues(created));
 				return created;
 			}));
 		return SellerPerformanceResponse.Created.from(performance);
@@ -325,6 +327,22 @@ public class SellerPerformanceFacade {
 					Map.of("performanceId", performanceId, "startAt", created.startAt(),
 						"seatsGenerated", created.seatsGeneratedAt() != null));
 				return created;
+			}));
+	}
+
+	/**
+	 * 판매자가 "좌석 지금 생성"을 눌러 한 회차의 판매 좌석을 만들고 감사 로그를 남긴다. 스케줄러의 자동 생성은 사람의 행동이 아니라 남기지 않는다.
+	 * 남의 회차는 락을 잡기 전에 404 로 끝내서 남의 회차 상태를 드러내지 않는다. 공연 락은 등급·구역 수정, 공개와 같은 이름이다.
+	 */
+	public SellerPerformanceResponse.SeatsGenerated generateSeats(Long businessId, Long actorId, Long scheduleId) {
+		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		return lockExecutor.execute(List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
+			() -> transactionTemplate.execute(status -> {
+				SellerPerformanceResponse.SeatsGenerated generated = sellerPerformanceService.generateSeats(scheduleId);
+				saveHistory(businessId, actorId, TARGET_SCHEDULE, scheduleId, "SEAT_GENERATE", null,
+					Map.of("performanceId", performanceId, "totalSeats", generated.totalSeats(),
+						"availableSeats", generated.availableSeats(), "blockedSeats", generated.blockedSeats()));
+				return generated;
 			}));
 	}
 

@@ -44,14 +44,14 @@ public class UserController {
 	}
 
 	@Operation(summary = "내 정보 수정",
-		description = "닉네임·프로필 이미지를 통째로 바꾼다. 닉네임은 필수이고, profileImg 를 생략하거나 null 로 보내면 사진이 지워진다.")
+		description = "닉네임·휴대폰·프로필 이미지를 통째로 바꾼다. 이름은 바꾸지 않는다. 닉네임·휴대폰은 필수이고, profileImg 를 생략하거나 null 로 보내면 사진이 지워진다.")
 	@PatchMapping("/me")
 	public ResponseEntity<ApiResponse<UserResponse.UpdatedMe>> updateMe(
 		@AuthenticationPrincipal CustomUserDetails account,
 		@Valid @RequestBody UserRequest.UpdateMe request
 	) {
 		UserResponse.UpdatedMe updated = UserResponse.UpdatedMe.from(
-			userMemberService.updateMe(account.getId(), request.nickname(), request.profileImg()));
+			userMemberService.updateMe(account.getId(), request));
 		return ResponseEntity.ok(ApiResponse.success(updated));
 	}
 

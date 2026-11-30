@@ -1,5 +1,8 @@
 package com.squirrel.tickting.domain.seller.facade;
 
+import com.squirrel.tickting.domain.audit.service.AuditLogCommand;
+import com.squirrel.tickting.domain.audit.service.AuditLogService;
+import com.squirrel.tickting.domain.audit.type.ActorType;
 import com.squirrel.tickting.domain.auth.mail.EmailSendExecutor;
 import com.squirrel.tickting.domain.auth.mail.EmailSender;
 import com.squirrel.tickting.domain.seller.dto.SellerInvitationRequest;
@@ -11,17 +14,19 @@ import com.squirrel.tickting.global.exception.code.AuthExceptionCode;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.concurrent.RejectedExecutionException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 담당자 초대 보내기. 초대(seller 도메인)와 메일 발송(auth 도메인의 발송기)을 엮는다.
+ * 담당자 초대 보내기. 초대(seller 도메인), 감사 로그, 메일 발송(auth 도메인의 발송기)을 엮는다.
  *
  * <p>발송은 비밀번호 재설정처럼 비동기다. 초대를 저장(커밋)한 뒤 발송을 접수하고 바로 응답한다.
- * 메일을 보내는 동안 DB 트랜잭션을 쥐지 않는다. (파사드는 트랜잭션을 열지 않고, 서비스가 짧게 연다)
+ * 메일을 보내는 동안 DB 트랜잭션을 쥐지 않는다. (트랜잭션은 초대 저장과 감사 로그를 묶는 짧은 것 하나다)
  */
 @Slf4j
 @Component
@@ -30,6 +35,8 @@ import org.springframework.stereotype.Component;
 public class SellerInvitationFacade {
 
 	private final SellerInvitationService sellerInvitationService;
+	private final AuditLogService auditLogService;
+	private final TransactionTemplate transactionTemplate;
 	private final EmailSender emailSender;
 	private final EmailSendExecutor sendExecutor;
 	private final SellerInvitationProperties properties;
@@ -42,7 +49,20 @@ public class SellerInvitationFacade {
 	 */
 	public SellerInvitationResponse.Invited invite(Long businessId, Long inviterId, SellerInvitationRequest.Invite request) {
 		LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
-		Issued issued = sellerInvitationService.invite(businessId, inviterId, request.email(), now, properties.linkTtl());
+		// 감사 로그에는 이메일을 넣지 않는다. 초대 번호로 seller_invitation 에서 찾는다
+		Issued issued = transactionTemplate.execute(status -> {
+			Issued created = sellerInvitationService.invite(businessId, inviterId, request.email(), now, properties.linkTtl());
+			auditLogService.saveHistory(AuditLogCommand.builder()
+				.actorType(ActorType.SELLER)
+				.actorId(inviterId)
+				.businessId(businessId)
+				.targetType("SELLER_INVITATION")
+				.targetId(created.invitationId())
+				.action("INVITE")
+				.after(Map.of("expiresAt", created.expiresAt()))
+				.build());
+			return created;
+		});
 		String link = link(issued.token());
 		try {
 			sendExecutor.execute(() -> deliver(issued, link));

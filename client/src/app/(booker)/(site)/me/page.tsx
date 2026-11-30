@@ -19,6 +19,7 @@ export default function MePage() {
 
   const [editing, setEditing] = useState(false);
   const [nickname, setNickname] = useState("");
+  const [phone, setPhone] = useState("");
   const [profileImg, setProfileImg] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
@@ -33,6 +34,7 @@ export default function MePage() {
 
   function startEdit(me: UserMe) {
     setNickname(me.nickname);
+    setPhone(me.phone);
     setProfileImg(me.profileImg ?? "");
     setMessage(null);
     setEditing(true);
@@ -43,10 +45,10 @@ export default function MePage() {
     setBusy(true);
     setMessage(null);
     try {
-      // 닉네임과 사진을 보낸 값으로 통째로 바꾼다. 사진을 비우면(null) 사진이 지워진다.
+      // 닉네임·휴대폰·사진을 보낸 값으로 통째로 바꾼다. 사진을 비우면(null) 사진이 지워진다.
       await api("/api/v1/users/me", {
         method: "PATCH",
-        body: { nickname: nickname.trim(), profileImg: profileImg || null },
+        body: { nickname: nickname.trim(), phone, profileImg: profileImg || null },
       });
       setEditing(false);
       setMessage({ text: "내 정보를 저장했습니다", error: false });
@@ -125,6 +127,20 @@ export default function MePage() {
                   required
                 />
                 <p className="mt-1 text-xs text-muted">2~20자</p>
+              </div>
+              <div>
+                <label className="label" htmlFor="phone">
+                  휴대폰 (하이픈 없이)
+                </label>
+                <input
+                  id="phone"
+                  className="input"
+                  inputMode="tel"
+                  placeholder="01012345678"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  required
+                />
               </div>
               <div>
                 <span className="label">프로필 사진</span>

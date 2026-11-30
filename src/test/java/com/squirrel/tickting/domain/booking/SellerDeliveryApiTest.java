@@ -2,6 +2,7 @@ package com.squirrel.tickting.domain.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -154,6 +155,29 @@ class SellerDeliveryApiTest extends IntegrationTestSupport {
 
 		assertThat(trackingNo(bookingId)).isEqualTo("2222-A");
 		assertThat(shippedAt(bookingId)).isEqualTo(first);
+	}
+
+	@Test
+	@DisplayName("송장 감사 로그는 값이 바뀐 예매마다 전후 값과 함께 한 줄이고, 같은 값이나 실패한 행은 남기지 않는다")
+	void recordsTrackingChanges() throws Exception {
+		Show mine = show(MY_BUSINESS);
+		Long first = booking(mine, "D-1", "PAID", "DELIVERY");
+		Long second = booking(mine, "D-2", "PAID", "DELIVERY");
+		booking(mine, "D-CANCEL", "CANCELED", "DELIVERY");
+
+		ship(first, "CJ", "1111").andExpect(status().isOk());
+		ship(first, "CJ", "1111").andExpect(status().isOk());
+		shipAll(mine.performanceId(), List.of(item("D-1", "HANJIN", "2222"), item("D-2", "CJ", "3333"),
+			item("D-CANCEL", "CJ", "4444"))).andExpect(status().isOk());
+		shipAll(mine.performanceId(), List.of(item("D-2", "CJ", "3333"))).andExpect(status().isOk());
+
+		assertThat(jdbc.queryForList("""
+			SELECT target_id, before_value ->> 'trackingNo' AS before_no, after_value ->> 'trackingNo' AS after_no
+			FROM audit_log WHERE actor_id = 1 AND business_id = ? AND target_type = 'BOOKING' AND action = 'SHIP'
+			ORDER BY id
+			""", MY_BUSINESS))
+			.extracting(row -> row.get("target_id"), row -> row.get("before_no"), row -> row.get("after_no"))
+			.containsExactly(tuple(first, null, "1111"), tuple(first, "1111", "2222"), tuple(second, null, "3333"));
 	}
 
 	@Test

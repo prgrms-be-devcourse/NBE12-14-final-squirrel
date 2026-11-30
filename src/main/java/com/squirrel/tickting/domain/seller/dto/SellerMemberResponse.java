@@ -6,13 +6,13 @@ import com.squirrel.tickting.domain.seller.type.SellerRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 
-/** 담당자 관리 응답 (AUTH-26~28) */
+/** 담당자 관리(AUTH-26~28·33)와 판매자 내 정보(AUTH-31·32) 응답 */
 public final class SellerMemberResponse {
 
 	private SellerMemberResponse() {
 	}
 
-	@Schema(name = "SellerMemberItem", description = "내 회사의 계정 한 개")
+	@Schema(name = "SellerMemberItem", description = "내 회사의 계정 한 개 (내 정보도 같은 모양)")
 	public record Member(
 
 		@Schema(description = "계정 번호", example = "12")

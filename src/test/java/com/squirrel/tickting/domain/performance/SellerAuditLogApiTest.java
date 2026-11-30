@@ -30,7 +30,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 판매자 변경 행동의 감사 로그(SLR-03·04·09·10·11·12·13·21·22·26·27). 무엇이 남는지, 바뀐 것이 없으면 남지 않는지,
+ * 판매자 변경 행동의 감사 로그(SLR-02·03·04·09·10·11·12·13·21·22·26·27). 무엇이 남는지, 바뀐 것이 없으면 남지 않는지,
  * 로그를 남기지 못하면 변경도 취소되는지 본다.
  */
 @Import(SellerAuditLogApiTest.SwitchableAuditConfig.class)
@@ -94,19 +94,21 @@ class SellerAuditLogApiTest extends IntegrationTestSupport {
 	void recordsOnlyRealChanges() throws Exception {
 		Map<String, Object> body = performanceBody(venueId);
 		long performanceId = register(body);
-		assertThat(count("audit_log")).isZero();
+		assertLatest(1, "PERFORMANCE", performanceId, "CREATE");
+		assertThat(latest("before_value::text")).isNull();
+		assertThat(latest("after_value ->> 'title'")).isEqualTo("감사 로그 공연");
 
 		String grades = "/api/v1/seller/performances/" + performanceId + "/grades";
 		send(HttpMethod.POST, grades, Map.of("name", "R", "price", 1000)).andExpect(status().isCreated());
 		long gradeId = id("seat_grade", performanceId);
-		assertLatest(1, "SEAT_GRADE", gradeId, "CREATE");
+		assertLatest(2, "SEAT_GRADE", gradeId, "CREATE");
 		assertThat(latest("before_value::text")).isNull();
 		assertThat(latest("after_value ->> 'price'")).isEqualTo("1000");
 
 		send(HttpMethod.PUT, grades + "/" + gradeId, Map.of("name", "R", "price", 1000)).andExpect(status().isOk());
-		assertThat(count("audit_log")).isEqualTo(1);
+		assertThat(count("audit_log")).isEqualTo(2);
 		send(HttpMethod.PUT, grades + "/" + gradeId, Map.of("name", "R", "price", 2000)).andExpect(status().isOk());
-		assertLatest(2, "SEAT_GRADE", gradeId, "UPDATE");
+		assertLatest(3, "SEAT_GRADE", gradeId, "UPDATE");
 		assertThat(latest("before_value ->> 'price'")).isEqualTo("1000");
 		assertThat(latest("after_value ->> 'price'")).isEqualTo("2000");
 		assertThat(latest("after_value ->> 'performanceId'")).isEqualTo(String.valueOf(performanceId));
@@ -115,9 +117,9 @@ class SellerAuditLogApiTest extends IntegrationTestSupport {
 		Map<String, Object> assign = Map.of("assignments",
 			List.of(zone(zoneA, "ASSIGNED", gradeId), zone(zoneB, "INTENTIONALLY_UNSOLD", null)));
 		send(HttpMethod.PATCH, zones, assign).andExpect(status().isOk());
-		assertLatest(3, "PERFORMANCE", performanceId, "ZONE_ASSIGN");
+		assertLatest(4, "PERFORMANCE", performanceId, "ZONE_ASSIGN");
 		send(HttpMethod.PATCH, zones, assign).andExpect(status().isOk());
-		assertThat(count("audit_log")).isEqualTo(3);
+		assertThat(count("audit_log")).isEqualTo(4);
 		send(HttpMethod.PATCH, zones, Map.of("assignments",
 			List.of(zone(zoneA, "ASSIGNED", gradeId), zone(zoneB, "ASSIGNED", gradeId)))).andExpect(status().isOk());
 		assertThat(latest("jsonb_array_length(after_value -> 'zones')::text")).isEqualTo("1");
@@ -129,24 +131,24 @@ class SellerAuditLogApiTest extends IntegrationTestSupport {
 		send(HttpMethod.POST, "/api/v1/seller/performances/" + performanceId + "/schedules",
 			Map.of("startAt", FORMAT.format(startAt))).andExpect(status().isCreated());
 		long scheduleId = id("performance_schedule", performanceId);
-		assertLatest(5, "SCHEDULE", scheduleId, "CREATE");
+		assertLatest(6, "SCHEDULE", scheduleId, "CREATE");
 		assertThat(latest("after_value ->> 'startAt'")).isEqualTo(FORMAT.format(startAt));
 		assertThat(latest("after_value ->> 'seatsGenerated'")).isEqualTo("false");
 
 		String schedule = "/api/v1/seller/schedules/" + scheduleId;
 		send(HttpMethod.PUT, schedule, Map.of("startAt", FORMAT.format(startAt))).andExpect(status().isOk());
-		assertThat(count("audit_log")).isEqualTo(5);
+		assertThat(count("audit_log")).isEqualTo(6);
 		send(HttpMethod.PUT, schedule, Map.of("startAt", FORMAT.format(daysLater(31)))).andExpect(status().isOk());
-		assertLatest(6, "SCHEDULE", scheduleId, "UPDATE");
+		assertLatest(7, "SCHEDULE", scheduleId, "UPDATE");
 		assertThat(latest("before_value ->> 'startAt'")).isEqualTo(FORMAT.format(startAt));
 		assertThat(latest("after_value ->> 'startAt'")).isEqualTo(FORMAT.format(daysLater(31)));
 
 		String performance = "/api/v1/seller/performances/" + performanceId;
 		send(HttpMethod.PUT, performance, body).andExpect(status().isOk());
-		assertThat(count("audit_log")).isEqualTo(6);
+		assertThat(count("audit_log")).isEqualTo(7);
 		putSaleFields(body);
 		send(HttpMethod.PUT, performance, body).andExpect(status().isOk());
-		assertLatest(7, "PERFORMANCE", performanceId, "UPDATE");
+		assertLatest(8, "PERFORMANCE", performanceId, "UPDATE");
 		// 비어 있던 값은 변경 전에 null 로 남는다.
 		assertThat(latest("(before_value -> 'bookingFee')::text")).isEqualTo("null");
 		assertThat(latest("after_value ->> 'bookingFee'")).isEqualTo("1000");
@@ -156,11 +158,11 @@ class SellerAuditLogApiTest extends IntegrationTestSupport {
 		assertThat(latest("(SELECT string_agg(k, ',') FROM jsonb_object_keys(after_value) k)")).isEqualTo("images");
 
 		send(HttpMethod.POST, performance + "/publish", null).andExpect(status().isOk());
-		assertLatest(9, "PERFORMANCE", performanceId, "PUBLISH");
+		assertLatest(10, "PERFORMANCE", performanceId, "PUBLISH");
 		assertThat(latest("before_value ->> 'status'")).isEqualTo("DRAFT");
 		assertThat(latest("after_value ->> 'status'")).isEqualTo("PUBLISHED");
 		send(HttpMethod.POST, performance + "/publish", null).andExpect(status().isConflict());
-		assertThat(count("audit_log")).isEqualTo(9);
+		assertThat(count("audit_log")).isEqualTo(10);
 	}
 
 	@Test
@@ -178,7 +180,7 @@ class SellerAuditLogApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	@DisplayName("감사 로그를 남기지 못하면 일곱 가지 변경이 모두 취소된다")
+	@DisplayName("감사 로그를 남기지 못하면 공연 등록과 일곱 가지 변경이 모두 취소된다")
 	void auditFailureRollsBackEveryChange() throws Exception {
 		Map<String, Object> body = performanceBody(venueId);
 		putSaleFields(body);
@@ -206,8 +208,11 @@ class SellerAuditLogApiTest extends IntegrationTestSupport {
 		body.put("title", "바뀐 제목");
 		expectFailure(HttpMethod.PUT, performance, body);
 		expectFailure(HttpMethod.POST, performance + "/publish", null);
+		expectFailure(HttpMethod.POST, "/api/v1/seller/performances", performanceBody(venueId));
 
 		assertThat(state(performanceId)).isEqualTo(before);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM performance WHERE business_id = ?", Long.class,
+			MY_BUSINESS)).isEqualTo(1);
 	}
 
 	@Test
@@ -223,7 +228,7 @@ class SellerAuditLogApiTest extends IntegrationTestSupport {
 		send(HttpMethod.POST, schedules + "/pause", Map.of("all", true, "reason", "좌석 점검"))
 			.andExpect(status().isOk());
 
-		assertLatest(2, "SCHEDULE", second, "PAUSE");
+		assertLatest(3, "SCHEDULE", second, "PAUSE");
 		assertThat(latest("before_value ->> 'status'")).isEqualTo("ON_SALE");
 		assertThat(latest("after_value ->> 'status'")).isEqualTo("PAUSED");
 		assertThat(latest("after_value ->> 'reason'")).isEqualTo("좌석 점검");
@@ -232,7 +237,7 @@ class SellerAuditLogApiTest extends IntegrationTestSupport {
 		send(HttpMethod.POST, schedules + "/resume", Map.of("scheduleIds", List.of(first)))
 			.andExpect(status().isOk());
 
-		assertLatest(3, "SCHEDULE", first, "RESUME");
+		assertLatest(4, "SCHEDULE", first, "RESUME");
 		assertThat(latest("before_value ->> 'reason'")).isEqualTo("좌석 점검");
 		assertThat(latest("after_value ->> 'status'")).isEqualTo("ON_SALE");
 	}

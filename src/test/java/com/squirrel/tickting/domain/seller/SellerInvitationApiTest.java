@@ -1,6 +1,7 @@
 package com.squirrel.tickting.domain.seller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -229,6 +230,19 @@ class SellerInvitationApiTest extends IntegrationTestSupport {
 				.content("{\"email\": \"" + STAFF_EMAIL + "\", \"password\": \"" + PASSWORD + "\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.role").value("STAFF"));
+		Long staffId = jdbc.queryForObject("SELECT id FROM seller_member WHERE email = ?", Long.class, STAFF_EMAIL);
+		List<Map<String, Object>> logs = jdbc.queryForList("""
+			SELECT actor_id, business_id, target_type, action, CONCAT(before_value::text, after_value::text) AS body
+			FROM audit_log ORDER BY id
+			""");
+		assertThat(logs)
+			.extracting(row -> row.get("actor_id"), row -> row.get("target_type"), row -> row.get("action"))
+			.containsExactly(tuple(ownerId, "SELLER_INVITATION", "INVITE"), tuple(staffId, "SELLER_MEMBER", "CREATE"));
+		// 지울 수 없는 기록이라 이메일·이름·전체 번호는 남기지 않는다
+		assertThat(logs).allSatisfy(row -> {
+			assertThat(row).containsEntry("business_id", businessId);
+			assertThat((String) row.get("body")).doesNotContain(STAFF_EMAIL, "이담당", "01055556666");
+		});
 	}
 
 	@Test
@@ -315,6 +329,10 @@ class SellerInvitationApiTest extends IntegrationTestSupport {
 		assertThat(staffCount()).isOne();
 		assertThat(jdbc.queryForMap("SELECT status, name, phone FROM seller_member WHERE id = ?", inactiveId))
 			.containsEntry("status", "ACTIVE").containsEntry("name", "이담당").containsEntry("phone", "01055556666");
+		assertThat(jdbc.queryForMap("""
+			SELECT before_value ->> 'phone' AS before_phone, after_value ->> 'phone' AS after_phone
+			FROM audit_log WHERE target_id = ? AND action = 'REACTIVATE'
+			""", inactiveId)).containsEntry("before_phone", "010****4444").containsEntry("after_phone", "010****6666");
 		login(STAFF_EMAIL).andExpect(status().isOk()).andExpect(jsonPath("$.data.role").value("STAFF"));
 	}
 

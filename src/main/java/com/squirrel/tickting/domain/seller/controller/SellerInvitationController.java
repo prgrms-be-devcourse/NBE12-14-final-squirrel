@@ -3,6 +3,7 @@ package com.squirrel.tickting.domain.seller.controller;
 import com.squirrel.tickting.domain.seller.dto.SellerInvitationRequest;
 import com.squirrel.tickting.domain.seller.dto.SellerInvitationResponse;
 import com.squirrel.tickting.domain.seller.facade.SellerInvitationFacade;
+import com.squirrel.tickting.domain.seller.facade.SellerMemberFacade;
 import com.squirrel.tickting.domain.seller.service.SellerInvitationService;
 import com.squirrel.tickting.global.response.ApiResponse;
 import com.squirrel.tickting.global.security.CustomUserDetails;
@@ -29,6 +30,7 @@ public class SellerInvitationController {
 
 	private final SellerInvitationFacade sellerInvitationFacade;
 	private final SellerInvitationService sellerInvitationService;
+	private final SellerMemberFacade sellerMemberFacade;
 
 	@Operation(summary = "담당자 초대 (대표)",
 		description = "담당자 이메일로 초대 링크(72시간)를 보낸다. 발송을 접수하면 바로 응답하며 200 은 메일이 도착했다는 뜻이 아니다. "
@@ -62,6 +64,6 @@ public class SellerInvitationController {
 	public ResponseEntity<ApiResponse<SellerInvitationResponse.Accepted>> accept(
 		@Valid @RequestBody SellerInvitationRequest.Accept request
 	) {
-		return ResponseEntity.ok(ApiResponse.success(sellerInvitationService.accept(request)));
+		return ResponseEntity.ok(ApiResponse.success(sellerMemberFacade.accept(request)));
 	}
 }
