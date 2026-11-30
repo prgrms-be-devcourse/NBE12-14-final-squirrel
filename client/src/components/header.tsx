@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { clearAccount, useAccount } from "@/lib/auth";
+import { clearAccount, loginHref, useAccount } from "@/lib/auth";
 import { GENRE_LABEL } from "@/lib/format";
 import type { Genre } from "@/lib/types";
 
@@ -100,7 +100,10 @@ export function Header() {
             </button>
           ) : (
             <>
-              <Link href="/login" className="text-secondary transition-colors duration-150 hover:text-foreground">
+              <Link
+                href={loginHref(`${pathname}${searchParams.size ? `?${searchParams.toString()}` : ""}`)}
+                className="text-secondary transition-colors duration-150 hover:text-foreground"
+              >
                 로그인
               </Link>
               <Link href="/signup" className="btn btn-dark rounded-full">
