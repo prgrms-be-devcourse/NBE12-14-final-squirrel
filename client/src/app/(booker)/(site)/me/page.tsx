@@ -8,6 +8,7 @@ import { clearAccount } from "@/lib/auth";
 import { dateText } from "@/lib/format";
 import type { UserMe } from "@/lib/types";
 import { ImageUpload } from "@/components/image-upload";
+import { PasswordChangeForm } from "@/components/password-change-form";
 import { ErrorBox, Loading, PageTitle } from "@/components/ui";
 
 type Message = { text: string; error: boolean };
@@ -18,6 +19,7 @@ export default function MePage() {
 
   const [editing, setEditing] = useState(false);
   const [nickname, setNickname] = useState("");
+  const [phone, setPhone] = useState("");
   const [profileImg, setProfileImg] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
@@ -32,6 +34,7 @@ export default function MePage() {
 
   function startEdit(me: UserMe) {
     setNickname(me.nickname);
+    setPhone(me.phone);
     setProfileImg(me.profileImg ?? "");
     setMessage(null);
     setEditing(true);
@@ -42,10 +45,10 @@ export default function MePage() {
     setBusy(true);
     setMessage(null);
     try {
-      // 닉네임과 사진을 보낸 값으로 통째로 바꾼다. 사진을 비우면(null) 사진이 지워진다.
+      // 닉네임·휴대폰·사진을 보낸 값으로 통째로 바꾼다. 사진을 비우면(null) 사진이 지워진다.
       await api("/api/v1/users/me", {
         method: "PATCH",
-        body: { nickname: nickname.trim(), profileImg: profileImg || null },
+        body: { nickname: nickname.trim(), phone, profileImg: profileImg || null },
       });
       setEditing(false);
       setMessage({ text: "내 정보를 저장했습니다", error: false });
@@ -126,6 +129,20 @@ export default function MePage() {
                 <p className="mt-1 text-xs text-muted">2~20자</p>
               </div>
               <div>
+                <label className="label" htmlFor="phone">
+                  휴대폰 (하이픈 없이)
+                </label>
+                <input
+                  id="phone"
+                  className="input"
+                  inputMode="tel"
+                  placeholder="01012345678"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
                 <span className="label">프로필 사진</span>
                 <ImageUpload value={profileImg} purpose="PROFILE" label="사진" onChange={setProfileImg} />
                 {profileImg && (
@@ -159,14 +176,24 @@ export default function MePage() {
               </div>
             ))}
           </dl>
-          <Link href="/bookings" className="btn btn-lg mt-6 w-full">
-            내 예매 보기
-          </Link>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            <Link href="/bookings" className="btn btn-lg w-full">
+              내 예매 보기
+            </Link>
+            <Link href="/inquiries" className="btn btn-lg w-full">
+              1:1 문의
+            </Link>
+          </div>
+
+          <section className="mt-12 border-t border-line pt-6">
+            <h2 className="mb-3 font-semibold">비밀번호 변경</h2>
+            <PasswordChangeForm endpoint="/api/v1/users/me/password" />
+          </section>
 
           <section className="mt-12 border-t border-line pt-6">
             <h2 className="font-semibold">회원 탈퇴</h2>
             <p className="mt-2 text-sm text-secondary">
-              개인정보가 지워지고 되돌릴 수 없습니다. 결제 대기 중이거나 공연 전인 예매가 있으면 탈퇴할 수 없습니다.
+              개인정보가 지워지고 되돌릴 수 없습니다. 결제 대기 중이거나 공연 전인 예매, 취소되어 환불을 기다리는 예매가 있으면 탈퇴할 수 없습니다.
             </p>
             {confirmingWithdraw ? (
               <div className="mt-4 flex gap-2">

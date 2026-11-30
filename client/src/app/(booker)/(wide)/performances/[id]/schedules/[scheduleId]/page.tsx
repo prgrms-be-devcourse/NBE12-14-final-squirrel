@@ -5,14 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
-import { ApiError, api, errorText, useApi } from "@/lib/api";
+import { ApiError, PUBLIC_DETAIL_STALE_MS, api, errorText, useApi } from "@/lib/api";
 import { useAccount } from "@/lib/auth";
 import { getVenueLayout } from "@/lib/venue-layouts";
 import { saveBooking } from "@/lib/booking-cache";
-import { dateTimeText, gradeColor, gradeLabel, won } from "@/lib/format";
+import { gradeColor, gradeLabel, scheduleText, won } from "@/lib/format";
 import type { BookingCreated, PerformanceDetail, Seat, Zone, ZoneSeats, ZoneSummary } from "@/lib/types";
 import { ArenaMap } from "@/components/arena-map";
 import { QueueGate } from "@/components/queue-gate";
+import { SALE_PAUSED_CODE, SCHEDULE_POSTPONED_CODE, SalePausedModal } from "@/components/sale-paused-modal";
 import { ErrorBox, Loading } from "@/components/ui";
 
 type Picked = {
@@ -42,7 +43,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
   const account = useAccount();
   const toLogin = () => router.push("/login");
 
-  const performance = useApi<PerformanceDetail>(`/api/v1/performances/${id}`);
+  const performance = useApi<PerformanceDetail>(`/api/v1/performances/${id}`, undefined, { staleMs: PUBLIC_DETAIL_STALE_MS });
   const zones = useApi<ZoneSummary>(`/api/v1/schedules/${scheduleId}/zones`);
 
   // 도면이 있는 공연장은 구역 지도(묶음 단위 좌석 화면)로, 없으면 층별 구역 격자로 그린다.
@@ -68,6 +69,10 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
 
   const p = performance.data;
   const schedule = p?.schedules.find((s) => String(s.scheduleId) === scheduleId);
+  // 중지·연기된 회차에 다시 들어왔거나, 예매를 눌러 서버가 거절하면 알린다. 막는 것은 서버다.
+  const [rejected, setRejected] = useState<string | null>(null);
+  const postponed = rejected === SCHEDULE_POSTPONED_CODE || schedule?.status === "POSTPONED";
+  const paused = !postponed && (rejected === SALE_PAUSED_CODE || schedule?.status === "PAUSED");
   const maxPerPerson = p?.sale.maxPerPerson ?? 4;
   const activeZone = zones.data?.zones.find((z) => z.zoneId === activeZoneId);
 
@@ -104,7 +109,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
         method: "POST",
         body: { seatIds: picked.map((s) => s.seatId) },
       });
-      // 결제 화면이 같은 정보를 바로 쓰도록 둔다. (예매 상세 API 가 없어도 결제까지 가야 한다)
+      // 결제 화면이 같은 정보를 바로 쓰도록 둔다. (결제 화면이 예매 상세를 다시 부르지 않게 한다)
       saveBooking({
         ...booking,
         performanceId: Number(id),
@@ -120,6 +125,10 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
       }
       if (error instanceof ApiError && error.code === "QUEUE000") {
         onNotAdmitted();
+        return;
+      }
+      if (error instanceof ApiError && (error.code === SALE_PAUSED_CODE || error.code === SCHEDULE_POSTPONED_CODE)) {
+        setRejected(error.code);
         return;
       }
       setMessage(errorText(error, "예매에 실패했습니다"));
@@ -158,7 +167,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
         공연 상세
       </Link>
       <h1 className="mt-4 text-3xl leading-tight font-semibold">{p.title}</h1>
-      <p className="mt-2 text-secondary">{schedule ? dateTimeText(schedule.startAt) : "회차 정보 없음"}</p>
+      <p className="mt-2 text-secondary">{schedule ? scheduleText(schedule.startAt, schedule.status) : "회차 정보 없음"}</p>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_340px]">
         <div className="min-w-0 space-y-10">
@@ -197,8 +206,8 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
                               onClick={() => setZoneId(zone.zoneId)}
                               aria-pressed={active}
                               style={{
-                                backgroundColor: tint(gradeColor(zone.grade, zone.color), active ? "40" : "1f"),
-                                borderColor: active ? (gradeColor(zone.grade, zone.color) ?? undefined) : "transparent",
+                                backgroundColor: tint(gradeColor(zone.grade), active ? "40" : "1f"),
+                                borderColor: active ? (gradeColor(zone.grade) ?? undefined) : "transparent",
                               }}
                               className="h-full w-full rounded-lg border-2 px-3 py-4 text-left transition-colors duration-150 disabled:opacity-40"
                             >
@@ -247,8 +256,8 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
                               ? undefined
                               : available
                                 ? {
-                                    backgroundColor: tint(gradeColor(activeZone?.grade, activeZone?.color), "26"),
-                                    borderColor: tint(gradeColor(activeZone?.grade, activeZone?.color), "80"),
+                                    backgroundColor: tint(gradeColor(activeZone?.grade), "26"),
+                                    borderColor: tint(gradeColor(activeZone?.grade), "80"),
                                   }
                                 : undefined
                           }
@@ -328,6 +337,16 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
               <dd className="text-2xl font-medium">{won(ticketTotal + feeTotal)}</dd>
             </div>
           </dl>
+          {paused && (
+            <SalePausedModal href={`/performances/${id}`}>
+              지금은 예매할 수 없습니다. 재개되면 다시 예매할 수 있습니다
+            </SalePausedModal>
+          )}
+          {postponed && (
+            <SalePausedModal href={`/performances/${id}`} title="공연이 연기되었습니다">
+              일정이 정해지지 않아 지금은 예매할 수 없습니다
+            </SalePausedModal>
+          )}
           {message && <p className="text-sm text-accent-strong">{message}</p>}
           {account === null ? (
             <button type="button" className="btn btn-primary btn-lg w-full" onClick={toLogin}>
@@ -337,7 +356,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
             <button
               type="button"
               className="btn btn-primary btn-lg w-full"
-              disabled={picked.length === 0 || submitting}
+              disabled={paused || postponed || picked.length === 0 || submitting}
               onClick={book}
             >
               {submitting ? "좌석 확인 중" : "주문 확인으로"}

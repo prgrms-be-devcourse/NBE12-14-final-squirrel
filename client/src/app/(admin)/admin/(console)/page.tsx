@@ -3,19 +3,21 @@
 import Link from "next/link";
 import { useApi } from "@/lib/api";
 import { dateTimeText } from "@/lib/format";
-import type { BusinessSummary, Page, RefundItem } from "@/lib/types";
+import type { AdminInquirySummary, BusinessSummary, Page, RefundItem } from "@/lib/types";
 import { ConsoleTitle, Panel, StatCard } from "@/components/console";
 import { ErrorBox, Loading } from "@/components/ui";
 
 export default function AdminOverviewPage() {
   const pending = useApi<Page<BusinessSummary>>("/api/v1/admin/seller-businesses", { status: "PENDING", size: 5 });
   const refunds = useApi<Page<RefundItem>>("/api/v1/admin/refunds", { status: "FAILED", exhaustedOnly: "true", size: 5 });
+  // 건수만 필요해서 한 건만 받는다.
+  const inquiries = useApi<Page<AdminInquirySummary>>("/api/v1/admin/inquiries", { status: "WAITING", size: 1 });
 
   return (
     <>
       <ConsoleTitle title="개요" sub="지금 처리해야 할 일" />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
           label="승인 대기 사업체"
           value={pending.data?.totalElements ?? "-"}
@@ -28,6 +30,14 @@ export default function AdminOverviewPage() {
           tone={refunds.data?.totalElements ? "accent" : undefined}
           hint="자동 재시도를 다 쓰고도 실패한 환불"
         />
+        <Link href="/admin/inquiries" className="block transition-opacity hover:opacity-80">
+          <StatCard
+            label="답변 대기 문의"
+            value={inquiries.data?.totalElements ?? "-"}
+            tone={inquiries.data?.totalElements ? "accent" : undefined}
+            hint="예매자·판매자 1:1 문의"
+          />
+        </Link>
       </div>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-2">

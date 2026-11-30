@@ -19,10 +19,13 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** 판매자 계정. 사업체 1개에 대표(OWNER) 1명과 담당자(STAFF) 여러 명이 속한다. */
 @Entity
 @Table(name = "seller_member")
+// 바뀐 컬럼만 저장한다. 전체를 저장하면 휴대폰을 고치는 사이 바뀐 상태(비활성화)나 비밀번호(재설정·변경)를 읽을 때 값으로 되돌린다
+@DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
@@ -56,6 +59,11 @@ public class SellerMember extends SoftDeletableEntity {
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
 	private SellerMemberStatus status;
+
+	/** 휴대폰 변경. 이름은 가입한 뒤에는 바꾸지 않는다. */
+	public void changePhone(String phone) {
+		this.phone = phone;
+	}
 
 	public void deactivate() {
 		this.status = SellerMemberStatus.INACTIVE;

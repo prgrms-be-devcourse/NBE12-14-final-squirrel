@@ -20,7 +20,7 @@ export type AccountType = "USER" | "SELLER" | "ADMIN";
 export type LoginResult = { accountType: AccountType; role: string | null };
 
 export type Genre = "CONCERT" | "MUSICAL" | "PLAY" | "CLASSIC" | "ETC";
-export type SaleStatus = "UPCOMING" | "ON_SALE" | "SOLD_OUT" | "ENDED";
+export type SaleStatus = "POSTPONED" | "PAUSED" | "UPCOMING" | "ON_SALE" | "SOLD_OUT" | "ENDED";
 export type ReceiveType = "ONSITE" | "DELIVERY" | "BOTH";
 
 export type Term = {
@@ -70,6 +70,14 @@ export type CancelRule = {
   cancelable: boolean;
 };
 
+// 회차 연기 안내. newStartAt·freeCancelUntil 은 일정 미정이면 null 이다
+export type Postponement = {
+  oldStartAt: string;
+  newStartAt: string | null;
+  reason: string;
+  freeCancelUntil: string | null;
+};
+
 export type PerformanceDetail = {
   performanceId: number;
   title: string;
@@ -94,6 +102,9 @@ export type PerformanceDetail = {
     startAt: string;
     status: string;
     saleStatus: SaleStatus;
+    pauseReason: string | null;
+    // 일정 미정이면 늘, 날짜를 바꾼 연기면 무료 취소 마감 전까지 온다
+    postponement: Postponement | null;
   }[];
   grades: { gradeId: number; name: string; price: number }[];
   cancelPolicy: CancelRule[];
@@ -112,7 +123,6 @@ export type Zone = {
   name: string;
   floor: string;
   grade: string | null;
-  color?: string | null;
   price: number | null;
   remaining: number;
   total: number;
@@ -131,6 +141,33 @@ export type Seat = {
 };
 
 export type ZoneSeats = { zoneId: number; name: string; seats: Seat[] };
+
+// 판매자 보류석 (SLR-30). 판매 좌석을 만들지 않은 회차는 좌석 수가 null 이다.
+export type SellerScheduleZone = {
+  zoneId: number;
+  name: string;
+  floor: string | null;
+  grade: string | null;
+  price: number | null;
+  total: number;
+  availableSeats: number | null;
+  reservedSeats: number | null;
+};
+
+export type SellerScheduleZones = {
+  scheduleId: number;
+  layoutKey: string | null;
+  seatsGenerated: boolean;
+  zones: SellerScheduleZone[];
+};
+
+// 보류 지정·해제 결과 (SLR-32·33). 좌석으로 보내면 앞의 둘, 구역으로 보내면 zones 만 온다.
+export type SeatReservationChanged = {
+  scheduleId: number;
+  changedSeatIds?: number[];
+  skipped?: { seatId: number; status: SeatStatus }[];
+  zones?: { zoneId: number; changedSeats: number }[];
+};
 
 export type BookingStatus = "PENDING" | "PAID" | "PARTIAL_CANCELED" | "CANCELED" | "EXPIRED";
 
@@ -182,6 +219,7 @@ export type BookingSummary = {
   performanceTitle: string;
   posterUrl: string | null;
   scheduleStartAt: string;
+  scheduleStatus: ScheduleStatus;
   seatCount: number;
   totalAmount: number;
   createdAt: string;
@@ -192,7 +230,7 @@ export type BookingDetail = {
   bookingNo: string;
   status: BookingStatus;
   performance: { performanceId: number; title: string; posterUrl: string | null };
-  schedule: { scheduleId: number; startAt: string; status: string };
+  schedule: { scheduleId: number; startAt: string; status: ScheduleStatus };
   receiveType: "ONSITE" | "DELIVERY";
   orderer: { name: string; phone: string; email: string };
   delivery: {
@@ -222,6 +260,8 @@ export type BookingDetail = {
   cancelable: boolean;
   // 취소할 수 없으면 null
   currentFeeRate: number | null;
+  // 공연 연기로 지금 수수료 없이 취소할 수 있을 때만 있다. until 이 null 이면 일정 확정 전까지
+  postponeFreeCancel: { until: string | null } | null;
   expiresAt: string | null;
   createdAt: string;
   canceledAt: string | null;
@@ -267,6 +307,39 @@ export type BusinessSummary = {
 
 // ---------- 판매자 ----------
 
+export type VenueStatus = "ACTIVE" | "INACTIVE";
+
+export type VenueDeactivationMode = "BLOCK_NEW" | "CANCEL_ALL";
+
+export type AdminVenue = VenueItem & { status: VenueStatus; updatedAt: string };
+
+export type VenueImpact = {
+  venueId: number;
+  name: string;
+  status: VenueStatus;
+  upcomingScheduleCount: number;
+  refundTargetBookingCount: number;
+  pendingBookingCount: number;
+  draftPerformanceCount: number;
+  performances: {
+    performanceId: number;
+    title: string;
+    status: PerformanceStatus;
+    businessId: number;
+    businessName: string;
+    upcomingScheduleCount: number;
+    refundTargetBookingCount: number;
+  }[];
+};
+
+export type VenueDeactivated = {
+  canceledScheduleCount: number;
+  canceledPerformanceCount: number;
+  refundRequestedCount: number;
+  mode: VenueDeactivationMode;
+  name: string;
+};
+
 export type VenueItem = {
   venueId: number;
   name: string;
@@ -284,12 +357,25 @@ export type SellerSchedule = {
   startAt: string;
   status: ScheduleStatus;
   seatsGeneratedAt: string | null;
+  // 일시 중지 회차의 중지 사유. 판매자 응답에만 있다
+  pauseReason: string | null;
+  // 가장 최근 연기. 연기한 적이 없으면 null
+  postponement: (Postponement & { postponementId: number; createdAt: string }) | null;
 };
+
+// 회차 판매 일시 중지·재개(SLR-26·27) 결과
+export type ScheduleSaleChanged = {
+  performanceId: number;
+  changedScheduleIds: number[];
+  skipped: { scheduleId: number; reason: ScheduleSkipReason }[];
+};
+
+export type ScheduleSkipReason = "CANCELED" | "POSTPONED" | "STARTED" | "ALREADY_PAUSED" | "ALREADY_ON_SALE";
 
 export type SellerPerformanceDetail = {
   performanceId: number;
   status: PerformanceStatus;
-  venue: { venueId: number; name: string };
+  venue: { venueId: number; name: string; layoutKey: string | null; status: VenueStatus };
   title: string;
   genre: Genre;
   ageLimit: number;
@@ -368,13 +454,44 @@ export type ScheduleBooking = {
   ordererName: string;
   ordererPhone: string;
   receiveType: "ONSITE" | "DELIVERY";
-  delivery: { recipientName: string; recipientPhone: string; recipientAddress: string } | null;
+  delivery: {
+    recipientName: string;
+    recipientPhone: string;
+    recipientAddress: string;
+    carrier: string | null;
+    trackingNo: string | null;
+    shippedAt: string | null;
+  } | null;
   tickets: TicketGroup[];
   canceledTickets: TicketGroup[];
   seatCount: number;
   canceledSeatCount: number;
   ticketAmount: number;
   createdAt: string;
+};
+
+// 배송 대상(SLR-40). 발송 전이면 택배사·송장번호·발송 일시가 모두 null 이다.
+export type DeliveryTarget = {
+  bookingId: number;
+  bookingNo: string;
+  scheduleId: number;
+  scheduleStartAt: string;
+  recipientName: string;
+  recipientPhone: string;
+  recipientAddress: string;
+  seatCount: number;
+  carrier: string | null;
+  trackingNo: string | null;
+  shippedAt: string | null;
+};
+
+export type ShipmentItem = { bookingNo: string; carrier: string; trackingNo: string };
+
+// 송장 일괄 입력 결과(SLR-42). row 는 보낸 items 에서의 위치(0부터)
+export type ShipmentResult = {
+  total: number;
+  succeeded: number;
+  failed: { row: number; bookingNo: string; code: string; message: string }[];
 };
 
 export type PolicyDetail = {
@@ -423,19 +540,128 @@ export type RefundRetryResult = {
   completedAt: string | null;
 };
 
-export type VenueRow = {
-  label: string;
-  from: number;
-  to: number;
+// 내 사업체 예매 검색(SLR-17). 회차별 목록과 같은 모양에 공연·회차를 더했다.
+export type SellerBookingSummary = ScheduleBooking & {
+  performanceId: number;
+  performanceTitle: string;
+  scheduleId: number;
+  scheduleStartAt: string;
 };
 
-export type VenueForm = {
-  name: string;
-  address: string;
-  region: string;
-  layoutKey: string;
-  zones: { name: string; floor: string; rows: VenueRow[] }[];
+// 관리자 전체 예매 (ADM-07·08). 상세는 예매자 상세와 같은 모양에 예매자·사업체 번호를 더했다.
+export type AdminBookingSummary = {
+  bookingId: number;
+  bookingNo: string;
+  status: BookingStatus;
+  userId: number;
+  ordererName: string;
+  businessId: number;
+  performanceId: number;
+  performanceTitle: string;
+  scheduleStartAt: string;
+  seatCount: number;
+  totalAmount: number;
+  createdAt: string;
 };
+
+export type AdminBookingDetail = { userId: number; businessId: number; booking: BookingDetail };
+
+// 공통 안내(ADM-17·18). 아직 넣지 않은 유형은 content 가 null 이다.
+export type GuideType = "BOOKING_GUIDE" | "REFUND_GUIDE";
+export type CommonGuide = {
+  type: GuideType;
+  typeName: string;
+  content: string | null;
+  updatedBy: number | null;
+  updatedAt: string | null;
+};
+
+// ---------- 문의 ----------
+
+export type InquiryStatus = "WAITING" | "ANSWERED";
+// 유형 코드는 서버의 유형 목록 API 가 계정 종류별로 준다. 화면에 고정해 두지 않는다.
+export type InquiryCategory = { code: string; name: string };
+export type InquiryBooking = { bookingId: number; bookingNo: string; performanceTitle: string };
+
+export type UserInquirySummary = {
+  inquiryId: number;
+  category: InquiryCategory;
+  title: string;
+  status: InquiryStatus;
+  bookingNo: string | null;
+  createdAt: string;
+  answeredAt: string | null;
+};
+
+export type UserInquiryDetail = {
+  inquiryId: number;
+  category: InquiryCategory;
+  title: string;
+  content: string;
+  imageUrls: string[];
+  status: InquiryStatus;
+  booking: InquiryBooking | null;
+  answer: string | null;
+  answeredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SellerInquirySummary = Omit<UserInquirySummary, "bookingNo"> & { authorId: number; authorName: string };
+export type SellerInquiryDetail = Omit<UserInquiryDetail, "booking"> & { authorId: number; authorName: string };
+
+export type InquiryHistory = {
+  action: "CREATED" | "UPDATED" | "DELETED" | "ANSWERED";
+  actorType: AccountType;
+  actorId: number;
+  title: string;
+  content: string;
+  imageUrls: string[];
+  answer: string | null;
+  createdAt: string;
+};
+
+export type AdminInquirySummary = {
+  inquiryId: number;
+  authorType: "USER" | "SELLER";
+  authorName: string;
+  authorEmail: string;
+  category: string;
+  categoryName: string;
+  title: string;
+  status: InquiryStatus;
+  createdAt: string;
+  answeredAt: string | null;
+  deletedAt: string | null;
+};
+
+export type AdminInquiryDetail = AdminInquirySummary & {
+  authorId: number;
+  businessId: number | null;
+  content: string;
+  imageUrls: string[];
+  booking: InquiryBooking | null;
+  answer: string | null;
+  answeredBy: number | null;
+  updatedAt: string;
+  histories: InquiryHistory[];
+};
+
+// ---------- 판매자 계정 ----------
+
+export type SellerMember = {
+  memberId: number;
+  email: string;
+  name: string;
+  phone: string;
+  role: "OWNER" | "STAFF";
+  status: "ACTIVE" | "INACTIVE";
+  createdAt: string;
+};
+
+export type SellerInvited = { invitationId: number; email: string; expiresAt: string };
+export type SellerInvitationValidity = { valid: boolean; email: string | null; companyName: string | null };
+export type SellerInvitationAccepted = { memberId: number; email: string; companyName: string; reactivated: boolean };
 
 // 회차 대기열. 입장(ADMITTED)해야 구역·좌석 조회와 좌석 점유를 할 수 있다. (doc/queue-design.md)
 export type QueueStatus = {
@@ -443,4 +669,8 @@ export type QueueStatus = {
   position: number | null;
   waitingCount: number | null;
   expiresAt: string | null;
+  // 판매가 일시 중지되어 새로 입장시키지 않는 중이다
+  paused: boolean;
+  // 대기 중일 때 다음 상태 확인까지 기다릴 시간(ms). 순번이 뒤일수록 길다. 없으면 2.5초로 한다.
+  nextPollMs?: number | null;
 };

@@ -1,5 +1,6 @@
 package com.squirrel.tickting.domain.user.service;
 
+import com.squirrel.tickting.domain.user.dto.UserRequest;
 import com.squirrel.tickting.domain.user.infra.entity.UserMember;
 import com.squirrel.tickting.domain.user.infra.repository.UserMemberRepository;
 import com.squirrel.tickting.domain.user.type.UserStatus;
@@ -82,14 +83,15 @@ public class UserMemberService {
 	}
 
 	/**
-	 * 내 정보 수정. 닉네임·프로필 이미지를 받은 값으로 통째로 바꾼다. 탈퇴한 회원이면 USER_NOT_FOUND.
+	 * 내 정보 수정. 닉네임·휴대폰·프로필 이미지를 받은 값으로 통째로 바꾼다. 탈퇴한 회원이면 USER_NOT_FOUND.
 	 * 바뀐 값은 변경 감지로 저장되고, 수정 일시(updated_at)는 Auditing 이 커밋할 때 채운다.
-	 * 정지된 회원도 막지 않는다. 닉네임·사진은 되돌릴 수 있는 값이고, 로그인과 재발급에서 이미 막힌다.
+	 * 정지된 회원도 막지 않는다. 모두 다시 고칠 수 있는 값이고, 로그인과 재발급에서 이미 막힌다.
+	 * 지난 예매의 주문자 이름·연락처는 예매할 때 따로 저장한 값이라 바뀌지 않는다.
 	 */
 	@Transactional
-	public UserMember updateMe(Long userId, String nickname, String profileImg) {
+	public UserMember updateMe(Long userId, UserRequest.UpdateMe request) {
 		UserMember user = getMe(userId);
-		user.updateProfile(nickname, profileImg);
+		user.updateProfile(request.nickname(), request.phone(), request.profileImg());
 		return user;
 	}
 
@@ -132,6 +134,16 @@ public class UserMemberService {
 			throw new BusinessException(AuthExceptionCode.PASSWORD_RESET_TOKEN_INVALID);
 		}
 		return user.getEmail();
+	}
+
+	/**
+	 * 로그인한 회원의 비밀번호를 바꾼다. 현재 비밀번호 확인은 파사드가 먼저 하고, 그때 읽은 해시를 넘긴다.
+	 * 그 사이 비밀번호가 바뀌었거나 탈퇴했으면 CURRENT_PASSWORD_MISMATCH. 트랜잭션을 열지 않는 이유는 resetPassword 와 같다.
+	 */
+	public void changePassword(Long userId, String currentHash, String rawPassword, LocalDateTime now) {
+		if (userMemberRepository.updatePasswordIfUnchanged(userId, currentHash, passwordEncoder.encode(rawPassword), now) == 0) {
+			throw new BusinessException(AuthExceptionCode.CURRENT_PASSWORD_MISMATCH);
+		}
 	}
 
 	public CustomUserDetails toAccount(UserMember user) {

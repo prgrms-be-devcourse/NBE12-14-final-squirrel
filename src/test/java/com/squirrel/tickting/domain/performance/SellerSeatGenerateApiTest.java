@@ -201,6 +201,10 @@ class SellerSeatGenerateApiTest extends IntegrationTestSupport {
 			""", scheduleId);
 		assertThat(blocked.get("graded")).isEqualTo(0L);
 		assertThat(blocked.get("priced")).isEqualTo(0L);
+		assertThat(jdbc.queryForMap("""
+			SELECT target_type, target_id, action, after_value ->> 'totalSeats' AS total FROM audit_log
+			""")).containsEntry("target_type", "SCHEDULE").containsEntry("target_id", scheduleId)
+			.containsEntry("action", "SEAT_GENERATE").containsEntry("total", String.valueOf(venueSeats));
 	}
 
 	@Test

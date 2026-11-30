@@ -30,10 +30,10 @@
 | 그 밖 | 위에 없는 경로 | 로그인 (계정 종류는 가리지 않음) |
 
 - **권한은 두 단계**입니다. ① 계정 종류·역할은 시큐리티가 세션으로 검사하고(위 표), ② "이 데이터가 내 것인가"는 서비스가 세션의 번호(`account.getId()`, `account.getBusinessId()`)로 조회해서 확인합니다. 남의 것은 403이 아니라 **404**로 답합니다.
-- 세션의 역할은 로그인한 시점 값이라, 계정이 비활성화돼도 세션이 만료될 때(마지막 요청 후 30분)까지는 통합니다. 되돌리기 어려운 작업에서 최신 상태가 중요하면 서비스에서 DB로 한 번 더 확인합니다.
+- 세션의 역할은 로그인한 시점 값이라, 계정이 비활성화돼도 세션이 끝날 때(마지막 요청 후 30분, 요청이 이어지면 로그인 후 최대 24시간)까지는 통합니다. 되돌리기 어려운 작업에서 최신 상태가 중요하면 서비스에서 DB로 한 번 더 확인합니다.
 - 새 API를 만들면 위 표의 어느 줄에 들어가는지 확인하고, 공개 조회나 예매자 전용이면 `SecurityConfig`의 `PUBLIC_READ_PATHS`, `USER_ONLY_PATHS`에 경로를 추가합니다.
 
-- 인증: 로그인하면 `SESSION` 쿠키가 내려가고, 이후 요청은 그 쿠키만 보냅니다. (HttpOnly, SameSite=Lax, 마지막 요청 후 30분. JWT는 2026-11-26에 없앴고 `Authorization` 헤더는 쓰지 않습니다)
+- 인증: 로그인하면 `SESSION` 쿠키가 내려가고, 이후 요청은 그 쿠키만 보냅니다. (HttpOnly, SameSite=Lax, 마지막 요청 후 30분, 로그인 후 최대 24시간. JWT는 2026-11-26에 없앴고 `Authorization` 헤더는 쓰지 않습니다)
 - 페이징 요청: `page`(0부터), `size`. 기본 크기와 최대 크기는 API마다 정합니다. (공통 설정의 최대는 50이고, 사업체 목록은 기본 10·최대 20) 크기가 최대를 넘으면 에러가 아니라 최대로 줄어듭니다.
 - **목록 응답 구조 (확정)**: `data`에 `content`(항목 배열), `page`(현재 페이지, 0부터), `size`, `totalElements`, `totalPages`가 들어갑니다. (`PageResponse`)
 
@@ -51,7 +51,7 @@
 | 401 | `AUTH000` / `AUTH200` / `AUTH201` / `AUTH202` | 인증 실패 / 토큰 없음 / 토큰 무효 / 토큰 만료 |
 | 403 | `AUTH100` | 권한 없음 |
 | 400 | `AUTH005` | 비밀번호와 비밀번호 확인이 다름 (예매자·판매자 가입, 비밀번호 재설정 공통) |
-| 429 | `AUTH004` | 로그인 실패가 많아 잠시 막힘 (로그인 API 공통, 횟수·시간은 `app.auth.login.*`, 임시 정책) |
+| 429 | `AUTH004` | 로그인 실패가 많아 잠시 막힘 (로그인 API 공통, 비밀번호 변경 AUTH-29·30도 같은 횟수로 셈, 횟수·시간은 `app.auth.login.*`, 임시 정책) |
 
 미구현 API의 에러는 **코드 미정**으로 HTTP 상태와 상황만 적었습니다.
 
@@ -76,9 +76,23 @@
 | AUTH-20 | 판매자 비밀번호 재설정 메일 요청 | POST `/api/v1/auth/sellers/password-reset/request` | 구현됨 |
 | AUTH-21 | 재설정 링크 확인 | POST `/api/v1/auth/password-reset/validate` | 구현됨 |
 | AUTH-22 | 비밀번호 재설정 | POST `/api/v1/auth/password-reset/confirm` | 구현됨 |
+| AUTH-23 | 담당자 초대 (판매자 대표) | POST `/api/v1/seller/invitations` | 구현됨 |
+| AUTH-24 | 초대 링크 확인 | POST `/api/v1/auth/sellers/invitations/validate` | 구현됨 |
+| AUTH-25 | 담당자 가입 | POST `/api/v1/auth/sellers/invitations/accept` | 구현됨 |
+| AUTH-26 | 담당자 목록 (판매자) | GET `/api/v1/seller/members` | 구현됨 |
+| AUTH-27 | 담당자 비활성화 (판매자 대표) | POST `/api/v1/seller/members/{memberId}/deactivate` | 구현됨 |
+| AUTH-28 | 담당자 복구 (판매자 대표) | POST `/api/v1/seller/members/{memberId}/reactivate` | 구현됨 |
+| AUTH-29 | 예매자 비밀번호 변경 | PATCH `/api/v1/users/me/password` | 구현됨 |
+| AUTH-30 | 판매자 비밀번호 변경 | PATCH `/api/v1/seller/me/password` | 구현됨 |
+| AUTH-31 | 판매자 내 정보 조회 | GET `/api/v1/seller/me` | 구현됨 |
+| AUTH-32 | 판매자 내 휴대폰 변경 (판매자 대표) | PATCH `/api/v1/seller/me` | 구현됨 |
+| AUTH-33 | 담당자 휴대폰 변경 (판매자 대표) | PATCH `/api/v1/seller/members/{memberId}` | 구현됨 |
 | PFM-02 | 공연 상세 | GET `/api/v1/performances/{performanceId}` | 구현됨 |
 | PFM-03 | 구역 요약 | GET `/api/v1/schedules/{scheduleId}/zones` | 구현됨 |
 | PFM-04 | 구역 좌석 상세 | GET `/api/v1/schedules/{scheduleId}/zones/{zoneId}/seats` | 구현됨 |
+| QUE-01 | 대기열 입장 (예매하기) | POST `/api/v1/schedules/{scheduleId}/queue` | 구현됨 |
+| QUE-02 | 내 대기열 상태 | GET `/api/v1/schedules/{scheduleId}/queue` | 구현됨 |
+| QUE-03 | 대기열 나가기 | DELETE `/api/v1/schedules/{scheduleId}/queue` | 구현됨 |
 | BKG-01 | 좌석 점유·예매 생성 | POST `/api/v1/schedules/{scheduleId}/bookings` | 구현됨 |
 | BKG-02 | 결제 준비 | POST `/api/v1/bookings/{bookingId}/payments` | 구현됨 |
 | BKG-03 | 결제 승인 | POST `/api/v1/payments/confirm` | 구현됨 |
@@ -98,8 +112,8 @@
 | SLR-12 | 회차 추가 | POST `/api/v1/seller/performances/{performanceId}/schedules` | 구현됨 |
 | SLR-13 | 회차 수정 | PUT `/api/v1/seller/schedules/{scheduleId}` | 구현됨 |
 | SLR-14 | 판매 좌석 생성 | POST `/api/v1/seller/schedules/{scheduleId}/seats/generate` | 구현됨 |
-| SLR-15 | 회차 취소 | POST `/api/v1/seller/schedules/{scheduleId}/cancel` | 미구현 |
-| SLR-16 | 공연 취소 | POST `/api/v1/seller/performances/{performanceId}/cancel` | 미구현 |
+| SLR-15 | 회차 취소 | POST `/api/v1/seller/schedules/{scheduleId}/cancel` | 구현됨 |
+| SLR-16 | 공연 취소 | POST `/api/v1/seller/performances/{performanceId}/cancel` | 구현됨 |
 | SLR-17 | 판매 현황 | GET `/api/v1/seller/performances/{performanceId}/sales` | 구현됨 |
 | SLR-18 | 회차별 예매 목록 | GET `/api/v1/seller/schedules/{scheduleId}/bookings` | 구현됨 (사용 중단 예정, SLR-23 사용) |
 | SLR-19 | 취소 규정 목록 | GET `/api/v1/seller/cancel-policies` | 구현됨 |
@@ -108,6 +122,18 @@
 | SLR-22 | 취소 규정 수정 | PUT `/api/v1/seller/cancel-policies/{cancelPolicyId}` | 구현됨 |
 | SLR-23 | 내 사업체 예매 목록 | GET `/api/v1/seller/bookings` | 구현됨 |
 | SLR-24 | 내 사업체 예매 상세 | GET `/api/v1/seller/bookings/{bookingId}` | 구현됨 |
+| SLR-25 | 작성 중 공연 삭제 | DELETE `/api/v1/seller/performances/{performanceId}` | 구현됨 |
+| SLR-26 | 회차 판매 일시 중지 | POST `/api/v1/seller/performances/{performanceId}/schedules/pause` | 구현됨 |
+| SLR-27 | 회차 판매 재개 | POST `/api/v1/seller/performances/{performanceId}/schedules/resume` | 구현됨 |
+| SLR-40 | 배송 대상 목록 | GET `/api/v1/seller/performances/{performanceId}/deliveries` | 구현됨 |
+| SLR-41 | 송장 입력 (단건) | PUT `/api/v1/seller/bookings/{bookingId}/delivery` | 구현됨 |
+| SLR-42 | 송장 일괄 입력 | PUT `/api/v1/seller/performances/{performanceId}/deliveries` | 구현됨 |
+| SLR-28 | 회차 연기 | POST `/api/v1/seller/schedules/{scheduleId}/postpone` | 구현됨 |
+| SLR-29 | 연기 회차 새 일정 확정 | POST `/api/v1/seller/schedules/{scheduleId}/postpone/confirm` | 구현됨 |
+| SLR-30 | 회차 구역별 보류석 현황 | GET `/api/v1/seller/schedules/{scheduleId}/zones` | 구현됨 |
+| SLR-31 | 회차 구역 좌석 (판매자) | GET `/api/v1/seller/schedules/{scheduleId}/zones/{zoneId}/seats` | 구현됨 |
+| SLR-32 | 보류석 지정 | POST `/api/v1/seller/schedules/{scheduleId}/seats/reserve` | 구현됨 |
+| SLR-33 | 보류석 해제 | POST `/api/v1/seller/schedules/{scheduleId}/seats/release` | 구현됨 |
 | ADM-01 | 사업체 목록·검색 | GET `/api/v1/admin/seller-businesses` | 구현됨 |
 | ADM-02 | 사업체 승인 | POST `/api/v1/admin/seller-businesses/{businessId}/approve` | 구현됨 |
 | ADM-03 | 사업체 반려 | POST `/api/v1/admin/seller-businesses/{businessId}/reject` | 구현됨 |
@@ -117,6 +143,12 @@
 | ADM-07 | 사업체 상세 | GET `/api/v1/admin/seller-businesses/{businessId}` | 구현됨 |
 | ADM-08 | 전체 예매 목록 | GET `/api/v1/admin/bookings` | 구현됨 |
 | ADM-09 | 예매 상세 | GET `/api/v1/admin/bookings/{bookingId}` | 구현됨 |
+| ADM-10 | 공연장 목록 | GET `/api/v1/admin/venues` | 구현됨 |
+| ADM-11 | 공연장 사용 중지 | POST `/api/v1/admin/venues/{venueId}/deactivate` | 구현됨 |
+| ADM-12 | 공연장 사용 재개 | POST `/api/v1/admin/venues/{venueId}/activate` | 구현됨 |
+| ADM-13 | 공연장 중지 영향 미리보기 | GET `/api/v1/admin/venues/{venueId}/impact` | 구현됨 |
+| ADM-17 | 공통 안내 목록 | GET `/api/v1/admin/common-guides` | 구현됨 |
+| ADM-18 | 공통 안내 수정 | PUT `/api/v1/admin/common-guides/{type}` | 구현됨 |
 | IMG-01 | 이미지 업로드 | POST `/api/v1/images` | 구현됨 |
 | INQ-01 | 문의 유형 목록 (예매자) | GET `/api/v1/inquiries/categories` | 구현됨 |
 | INQ-02 | 문의 작성 (예매자) | POST `/api/v1/inquiries` | 구현됨 |
@@ -124,6 +156,15 @@
 | INQ-04 | 내 문의 상세 (예매자) | GET `/api/v1/inquiries/{inquiryId}` | 구현됨 |
 | INQ-05 | 문의 수정 (예매자) | PUT `/api/v1/inquiries/{inquiryId}` | 구현됨 |
 | INQ-06 | 문의 삭제 (예매자) | DELETE `/api/v1/inquiries/{inquiryId}` | 구현됨 |
+| ADM-14 | 문의 목록 | GET `/api/v1/admin/inquiries` | 구현됨 |
+| ADM-15 | 문의 상세 | GET `/api/v1/admin/inquiries/{inquiryId}` | 구현됨 |
+| ADM-16 | 문의 답변 | POST `/api/v1/admin/inquiries/{inquiryId}/answer` | 구현됨 |
+| SLR-34 | 문의 유형 목록 (판매자) | GET `/api/v1/seller/inquiries/categories` | 구현됨 |
+| SLR-35 | 문의 작성 (판매자) | POST `/api/v1/seller/inquiries` | 구현됨 |
+| SLR-36 | 사업체 문의 목록 | GET `/api/v1/seller/inquiries` | 구현됨 |
+| SLR-37 | 사업체 문의 상세 | GET `/api/v1/seller/inquiries/{inquiryId}` | 구현됨 |
+| SLR-38 | 문의 수정 (판매자) | PUT `/api/v1/seller/inquiries/{inquiryId}` | 구현됨 |
+| SLR-39 | 문의 삭제 (판매자) | DELETE `/api/v1/seller/inquiries/{inquiryId}` | 구현됨 |
 
 ---
 
@@ -240,16 +281,19 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 
 ### AUTH-07 내 정보 수정 — `PATCH /api/v1/users/me` (예매자, 구현됨)
 
-닉네임·프로필 이미지를 **보낸 값으로 통째로 바꿉니다.** 바꿀 수 있는 값은 이 둘뿐입니다. (이름·휴대폰은 이 API로 수정하지 않음) **화면은 현재 값을 채운 수정 폼을 그대로 보냅니다.** 닉네임만 바꿀 때도 기존 `profileImg`를 함께 보내야 사진이 유지됩니다.
+닉네임·휴대폰·프로필 이미지를 **보낸 값으로 통째로 바꿉니다.** 바꿀 수 있는 값은 이 셋뿐입니다. **이름은 가입한 뒤에는 바꾸지 않습니다.** (`name`을 보내도 무시) **화면은 현재 값을 채운 수정 폼을 그대로 보냅니다.** 하나만 바꿀 때도 나머지 필수 값과 기존 `profileImg`를 함께 보내야 합니다. (`profileImg`를 빼면 사진이 지워짐)
 
+- `phone`: **필수**. 하이픈 없이 숫자만 (`01012345678`, 가입과 같은 규칙). 본인인증은 하지 않고, 다른 회원과 겹쳐도 막지 않습니다.
 - `nickname`: **필수**. 2~20자, 공백만으로는 불가, 앞뒤 공백은 지우고 저장 (가입과 같은 규칙)
 - `profileImg`: 선택. 이미지 업로드(IMG-01)로 올린 **우리 저장소 주소(`IMAGE_BASE_URL` + `/`로 시작하는 https)만** 받고 공백 없음, 2048자 이하. 다른 사이트 주소·http는 400. **생략하거나 `null`이면 사진이 지워집니다.** (빈 문자열 `""`은 400)
 - 정지된 회원도 토큰이 살아 있는 동안은 수정할 수 있습니다. (로그인·재발급에서 이미 막힘)
+- 이미 만든 예매의 주문자 연락처는 예매할 때 따로 저장한 값이라 바뀌지 않습니다.
+- 응답은 `userId`·`name`·`nickname`·`phone`·`profileImg`·`updatedAt`입니다. (`name`은 지금 값)
 
 **요청**
 
 ```json
-{ "nickname": "길동이2", "profileImg": "https://cdn.example.com/profiles/5.png" }
+{ "nickname": "길동이2", "phone": "01012345678", "profileImg": "https://cdn.example.com/profiles/5.png" }
 ```
 
 **응답 200**
@@ -261,7 +305,9 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
   "message": "",
   "data": {
     "userId": 5,
+    "name": "홍길동",
     "nickname": "길동이2",
+    "phone": "01012345678",
     "profileImg": "https://cdn.example.com/profiles/5.png",
     "updatedAt": "2026-11-21T09:15:00"
   }
@@ -272,14 +318,14 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 
 ### AUTH-08 회원 탈퇴 — `DELETE /api/v1/users/me` (예매자, 구현됨)
 
-`deleted_at` 기록, 개인정보 비식별 처리, 지금 세션 삭제. 요청 본문은 없습니다.
+`deleted_at` 기록, 개인정보 비식별 처리, 지금 세션 끝내기(로그아웃). 요청 본문은 없습니다.
 
-- **진행 중인 예매가 있으면 탈퇴할 수 없습니다(409 `USER003`).** 예매를 취소하거나 공연이 시작된 뒤에 탈퇴합니다. 결제했거나 결제 중인 예매가 주인 없이 남으면 환불·문의를 받을 수 없기 때문입니다.
-  - 진행 중인 예매: 결제 제한 시각이 남은 결제 대기(`PENDING`), 공연이 시작하지 않은 결제 완료·일부 취소(`PAID`, `PARTIAL_CANCELED`)
+- **진행 중인 예매가 있으면 탈퇴할 수 없습니다(409 `USER003`).** 예매를 취소하거나 공연이 시작된 뒤에, 취소된 공연은 환불이 끝난 뒤에 탈퇴합니다. 결제했거나 결제 중인 예매가 주인 없이 남으면 환불·문의를 받을 수 없기 때문입니다.
+  - 진행 중인 예매: 결제 제한 시각이 남은 결제 대기(`PENDING`), 공연이 시작하지 않은 결제 완료·일부 취소(`PAID`, `PARTIAL_CANCELED`), 일정 미정으로 연기된(`POSTPONED`) 회차와 취소된(`CANCELED`) 회차의 결제 완료·일부 취소 (2026-11-27. 원래 일시가 지나도 받을 수 있는 환불이 남아 있습니다. 취소 회차의 예매는 환불이 반영돼 `CANCELED`가 될 때까지입니다)
   - 기준은 회차 시작 시각(연기되면 바뀐 시각)입니다. 공연 당일은 취소 불가 구간이라 시작한 뒤에는 취소·환불로 돈이 오갈 일이 없어서, 공연 중이어도 탈퇴할 수 있습니다.
   - 만료(`EXPIRED`), 전체 취소(`CANCELED`), 제한 시각이 지난 결제 대기는 막지 않습니다.
 - 개인정보는 설계 1부 "탈퇴 시 처리" 표대로 지웁니다. (email `deleted-{id}@withdrawn.invalid`, 이름·닉네임 `탈퇴회원`, phone `-`, 사진 NULL, 비밀번호는 로그인할 수 없는 값) 같은 이메일·본인인증으로 다시 가입할 수 있습니다.
-- 탈퇴한 기기의 세션(SESSION 쿠키)은 지워져 이후 요청은 401입니다. **다른 기기의 세션은 지우지 못합니다.** (회원 번호로 세션을 찾는 설정이 없음) 남은 세션은 마지막 요청 후 30분 뒤 사라지고, 그 사이 내 정보 조회·수정은 404 `USER002`, 재로그인은 막힙니다.
+- 탈퇴한 기기의 세션은 끝나고 SESSION 쿠키가 지워져 이후 요청은 401입니다. **다른 기기의 세션은 지우지 않습니다.** 남은 세션은 마지막 요청 후 30분 뒤(요청이 이어지면 로그인 후 최대 24시간 뒤) 사라지고, 그 사이 내 정보 조회·수정은 404 `USER002`, 재로그인은 막힙니다.
 
 **응답 200**
 
@@ -341,10 +387,13 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 
 ### AUTH-12~15 로그인·로그아웃 (세션, 공개, 구현됨)
 
-**Redis 세션**으로 로그인합니다. 로그인하면 `SESSION` 쿠키가 내려가고, 그 뒤에는 **경로를 바꾸지 않은 업무 API**(`/api/v1/users/me`, `/api/v1/admin/**` 등)를 쿠키만 보내서 호출합니다. 로그아웃하면 서버가 세션을 지워서 **바로** 끊기고, 세션은 마지막 요청 후 **30분**(요청이 오면 연장) 뒤 만료됩니다. (JWT는 2026-11-26에 없앴습니다)
+**Redis 세션**으로 로그인합니다. 로그인하면 `SESSION` 쿠키가 내려가고, 그 뒤에는 **경로를 바꾸지 않은 업무 API**(`/api/v1/users/me`, `/api/v1/admin/**` 등)를 쿠키만 보내서 호출합니다. 로그아웃하면 서버가 세션을 끝내서 **바로** 끊기고(SESSION 쿠키도 지움), 세션은 마지막 요청 후 **30분**(요청이 오면 연장) 뒤 만료됩니다. 요청이 이어져도 **로그인한 지 24시간**이 되면 끝납니다. (JWT는 2026-11-26에 없앴습니다)
 
 - `SESSION` 쿠키는 `HttpOnly`, `SameSite=Lax`, `Path=/`이고 운영(https)에서는 `Secure`입니다. 스크립트로 읽을 수 없습니다.
-- 요청은 `{ "email", "password" }`입니다. 판매자는 사업체가 승인된 뒤에만 로그인되고(`SELLER003`~`SELLER005`), 로그인할 때 이미 세션이 있으면 세션 번호를 새로 바꿉니다.
+- 요청은 `{ "email", "password" }`입니다. 판매자는 사업체가 승인된 뒤에만 로그인되고(`SELLER003`~`SELLER005`), 로그인하면 항상 새 세션(새 `SESSION` 쿠키)을 만들고, 요청에 실려 온 세션은 끝냅니다.
+- 끝난 세션(로그아웃·비밀번호 변경·재설정·비활성화·최대 수명)은 Redis 키를 바로 지우지 않고 **끝났다는 표시**만 합니다. 표시된 세션의 요청은 로그인하지 않은 요청입니다. 키는 마지막 요청 후 30분 안에 사라지고, 표시된 세션에 요청이 오면 "마지막 요청 후 5분"(임시값)으로 줄어듭니다. 끊기 전에 시작해 처리 중이던 요청은 정상으로 끝납니다.
+- 최대 수명(24시간, 설정 `app.auth.session.max-lifetime`)이 지난 세션은 그 요청에서 끝내고 쿠키를 지운 뒤 로그인하지 않은 요청으로 처리합니다. 인증이 필요한 API는 평소와 같은 401 `AUTH200`입니다. 결제 승인도 예외가 아닙니다. 이 설정이 생기기 전에 로그인한 세션은 로그아웃시키지 않고 처음 요청부터 24시간을 셉니다.
+- 로그인하면 그 계정의 세션 목록(Redis `tickting:account-sessions:{계정 종류}:{번호}`)에 적어 두고, 비밀번호를 바꾸거나 재설정할 때 이 목록으로 세션을 끊습니다. 목록에 적지 못하면 로그인은 실패합니다(500, 세션도 남기지 않음).
 - 판매자 가입 신청(AUTH-09)은 로그인(세션)을 만들지 않아서 경로가 `/api/v1/auth/sellers/signup` 그대로입니다.
 - 관리자는 가입과 비밀번호 변경이 없습니다. 로컬에서는 `db/seed/V19`의 시드 계정(`admin@tickting.local`)으로 로그인하고, **비밀번호는 저장소에 없어서 팀에서 따로 전달**합니다.
 - 로그아웃(`POST /api/v2/auth/logout`)은 본문이 없고 로그인 상태가 아니어도 200입니다.
@@ -531,7 +580,7 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 - 토큰은 헤더 **`X-Captcha-Token`**으로 보냅니다. 프론트는 요청 직전에 `grecaptcha.execute(사이트 키, { action: "queue_enter" })`로 토큰을 받습니다. 토큰은 한 번만 쓸 수 있고 약 2분 뒤 만료되므로 미리 받아 두지 않습니다. 다시 줄을 설 때(`QUEUE000` 뒤 재입장 포함)마다 새로 받습니다.
 - 서버는 구글 응답의 `success`만 보지 않고 **`action`이 `queue_enter`인지, `score`가 기준(`app.captcha.min-score`, 지금 0.5 임시) 이상인지**도 봅니다.
 - 상태 확인(`GET`)과 나가기(`DELETE`)는 토큰이 필요 없습니다. 상태 확인은 2~3초마다 불리기 때문입니다.
-- 확인 순서: 로그인·계정 종류(시큐리티, 401·403 `AUTH100`) → **캡챠(`CAPTCHA000`·`CAPTCHA001`)** → 회차(`BOOKING002`·`BOOKING004`). 캡챠는 대기열을 끈 상태에서도 확인합니다.
+- 확인 순서: 로그인·계정 종류(시큐리티, 401·403 `AUTH100`) → **캡챠(`CAPTCHA000`·`CAPTCHA001`)** → 회차(`BOOKING002`·`BOOKING012`·`BOOKING004`). 캡챠는 대기열을 끈 상태에서도 확인합니다.
 - 구글에 물어볼 수 없으면(연결 실패, 응답 3초 초과, 5xx) 통과시키지 않고 503 `CAPTCHA001`입니다. (임시 정책. 장애 동안 매크로가 들어오는 것보다 막는 쪽을 골랐고, 팀이 다시 정함)
 - 검증 구현은 `app.captcha.verifier`로 고릅니다. `recaptcha`는 구글에 실제로 묻고, `mock`(로컬·테스트·부하 테스트)은 토큰이 있으면 통과하고 `fail`이면 실패합니다. 키는 `.env`의 `RECAPTCHA_SECRET_KEY`(서버)와 프론트의 사이트 키입니다.
 
@@ -558,7 +607,7 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 | IP 한도 | **두지 않음** (2026-11-24). 운영에서 프론트(Vercel)를 거치면 앱이 보는 IP가 Vercel 서버의 IP라 모든 사용자가 한 IP로 합산되어 서비스 전체가 막힐 수 있다. 사용자별 IP를 읽을 수 있게 되면 다시 검토 |
 | 미가입 이메일의 한도 | 60초·하루 한도 키를 만들지 않음 (임의 이메일로 Redis 키가 늘어나는 것을 막음). 그래서 없는 이메일 요청은 횟수 제한이 없고, 오타를 고쳐 바로 다시 요청할 수 있음 |
 | 새 링크를 받으면 | 이전 링크는 유효 유지 |
-| 변경에 성공하면 | 그 계정의 재설정 링크를 모두 폐기, 변경 알림 메일 발송 |
+| 변경에 성공하면 | 그 계정의 로그인 세션과 재설정 링크를 모두 폐기, 변경 알림 메일 발송 |
 | 같은 링크로 동시에 변경 | 한 번만 성공 |
 | 링크 형식 | `{프론트 주소}/reset-password#token=…` (예매자·판매자 한 화면) |
 | 대상 계정 | 삭제되지 않은 계정이면 상태와 무관 (관리자 제외). 로그인 차단은 로그인이 그대로 맡음 |
@@ -566,7 +615,7 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 | 미가입 이메일 | 알려 줌 (가입 API도 중복을 알려 주므로 같은 수준) |
 | 변경 뒤 | 자동 로그인 없음, 로그인 실패 잠금은 풀지 않음 |
 
-- 다른 기기의 로그인 세션을 끊는 것은 이 기능에 포함하지 않습니다. 세션 방식 변경 PR이 따로 맡습니다. 그 전까지 다른 기기 세션은 남습니다.
+- 변경에 성공하면 **그 계정의 로그인 세션을 모두 끊습니다.** 요청한 브라우저가 그 계정으로 로그인해 있었어도 끊깁니다. 끊지 못해도(Redis 오류) 비밀번호 변경은 성공이고 서버 로그만 남깁니다.
 
 #### AUTH-19 예매자 재설정 메일 요청 — `POST /api/v1/auth/users/password-reset/request` (공개, 구현됨)
 #### AUTH-20 판매자 재설정 메일 요청 — `POST /api/v1/auth/sellers/password-reset/request` (공개, 구현됨)
@@ -676,6 +725,316 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 - `/reset-password`는 `#token=`을 읽어 AUTH-21을 먼저 부릅니다. `valid:false`거나 토큰이 없으면 만료 안내, `true`면 `accountType`에 맞는 제목으로 입력 화면을 보여 줍니다. 읽은 뒤 주소창의 토큰은 지웁니다. AUTH-22가 `AUTH309`여도 같은 만료 안내입니다.
 - 같은 이메일로 두 종류 계정이 있으면 메일이 따로 가고, 각 링크는 그 계정만 바꿉니다.
 
+### 비밀번호 변경 (AUTH-29·30)
+
+> 구현했습니다(2026-11-28). 잠금 수치는 로그인과 같은 설정 `app.auth.login.*`(임시)을 씁니다.
+
+**왜 필요한가**: 로그인한 예매자·판매자(대표·담당자)가 **현재 비밀번호를 확인하고** 새 비밀번호로 바꿉니다. 비밀번호를 잊었을 때는 재설정(AUTH-19~22)을 씁니다. 관리자는 대상이 아닙니다. (1부 1-4)
+
+**정책** (값은 임시)
+
+| 항목 | 값 |
+| --- | --- |
+| 현재 비밀번호를 틀리면 | **로그인 실패 잠금과 같이 셉니다.** 같은 이메일·IP로 로그인과 변경에서 틀린 횟수를 합쳐 5번이면 5분 동안 로그인과 변경이 모두 429 `AUTH004` |
+| 잠긴 동안 | 현재 비밀번호가 맞아도 429 (비밀번호를 비교하지 않음) |
+| 변경에 성공하면 | 실패 횟수를 지우지 않음 (변경으로 로그인 잠금을 풀지 못하게). 재설정 링크를 모두 폐기하고 변경 알림 메일을 보냄 |
+| 새 비밀번호가 현재 비밀번호와 같으면 | 400 `AUTH312` |
+| 지금 세션 | 로그인 유지 (로그아웃하지 않음). 새 세션을 만들어 응답의 `Set-Cookie`로 새 `SESSION`이 내려가고 옛 세션은 끝냄. 최대 수명은 처음 로그인부터 셈. 응답을 받기 전에 옛 쿠키로 새로 보낸 요청은 401 |
+| 다른 기기 세션 | 끊음 (그 세션의 다음 요청부터 401 `AUTH200`) |
+| 세션을 끊지 못하면 (Redis 오류) | 비밀번호 변경은 성공, 서버 로그만 남김 |
+| 같은 계정이 동시에 두 번 변경 | 한 번만 성공. 나머지는 400 `AUTH311` (비밀번호가 이미 바뀜) |
+| 감사 로그 | 남기지 않음 |
+
+#### AUTH-29 예매자 비밀번호 변경 — `PATCH /api/v1/users/me/password` (예매자, 구현됨)
+#### AUTH-30 판매자 비밀번호 변경 — `PATCH /api/v1/seller/me/password` (판매자 대표·담당자, 구현됨)
+
+두 API는 경로만 다르고 요청·응답·에러가 같습니다. 계정 번호는 로그인 정보에서 꺼냅니다.
+
+**요청**
+
+```json
+{ "currentPassword": "oldPassw0rd!", "newPassword": "newPassw0rd!", "newPasswordConfirm": "newPassw0rd!" }
+```
+
+| 필드 | 규칙 |
+| --- | --- |
+| `currentPassword` | 필수 |
+| `newPassword` | 8~25자, 영문·숫자·특수문자 포함 (가입과 같은 규칙) |
+| `newPasswordConfirm` | 필수, `newPassword`와 같아야 함 (다르면 400 `AUTH005`) |
+
+**응답 200**: 본문 없음 (`data`는 null). `Set-Cookie`로 새 `SESSION` 쿠키가 내려갑니다.
+
+**에러** (확인 순서대로): 401 `AUTH200` 로그인 안 함 · 403 `AUTH100` 계정 종류가 다름 · 401 `AUTH003` 비활성·삭제된 판매자 계정의 남은 세션 · 400 `COMMON000` 형식 오류 · 400 `AUTH005` 비밀번호 확인 불일치 · 400 `AUTH312` 새 비밀번호가 현재와 같음 · 404 `USER002` 예매자 계정 없음(탈퇴 후 세션이 남은 경우) / 404 `SELLER009` 판매자 계정 없음(정상 흐름에서는 나오지 않음) · 429 `AUTH004` 실패가 많아 잠김 · 400 `AUTH311` 현재 비밀번호가 틀림
+
+- 로그인·권한·판매자 계정 상태는 요청 본문을 보기 전에 확인합니다.
+- `AUTH005`·`AUTH312`는 DB 없이 판단해서 먼저 나옵니다. 두 값만 비교하므로 남의 정보가 드러나지 않습니다.
+- 현재 비밀번호가 틀려도 401이 아니라 400입니다. 화면이 로그인 풀림으로 처리하지 않게 하려는 것입니다.
+
+#### 에러 코드
+
+| HTTP | 코드 | 상황 | 화면 처리 |
+| --- | --- | --- | --- |
+| 400 | `AUTH311` | 현재 비밀번호가 올바르지 않음 | 현재 비밀번호 칸 아래 서버 메시지 |
+| 400 | `AUTH312` | 새 비밀번호가 현재 비밀번호와 같음 | 새 비밀번호 칸 아래 서버 메시지 |
+
+`AUTH310`은 비밀번호 재설정의 IP 한도로 정했다가 버린 번호라 쓰지 않습니다.
+
+#### 화면 참고
+
+- `AUTH004`이면 "여러 번 틀려서 잠시 뒤 다시 시도해 주세요"를 보여 줍니다. 이 잠금은 로그인에도 걸린다는 것을 안내합니다.
+- 성공하면 "비밀번호가 변경되었습니다"를 보여 주고 지금 화면에 그대로 둡니다.
+
+### 담당자 초대·관리 (AUTH-23~28)
+
+> 구현했습니다(2026-11-27). 정책 수치는 임시이고 설정 `app.seller.invitation.*`에 있습니다. 메일 링크의 프론트 주소는 비밀번호 재설정과 같은 `.env`의 `FRONTEND_BASE_URL`입니다.
+
+**왜 필요한가**: 판매자는 회사 1개에 계정이 여러 개입니다. 대표는 판매자 가입 신청으로 생기고, 담당자(STAFF)는 대표가 보낸 **초대 링크로만** 가입합니다. 가입 화면에서 회사를 고르게 하면 어떤 회사가 있는지 드러나서 쓰지 않습니다. 담당자가 퇴사하면 대표가 **비활성화**하고, 다시 들어오면 **복구**하거나 다시 초대합니다. (1부 1-3)
+
+**흐름**: ① 대표가 담당자 이메일 입력(AUTH-23) → 초대 링크 메일 → ② 담당자가 링크를 열면 화면이 먼저 유효 여부 확인(AUTH-24) → ③ 이름·휴대폰·비밀번호 제출(AUTH-25) → 담당자 계정 생성(같은 회사의 비활성 계정이 있으면 그 계정을 다시 사용) → 로그인 화면으로 이동. 대표는 담당자 목록(AUTH-26)에서 비활성화(AUTH-27)·복구(AUTH-28)합니다.
+
+**같은 이메일, 여러 회사**: 한 사람이 회사를 옮길 수 있어서 **같은 이메일로 회사마다 계정이 하나씩** 있을 수 있습니다. 대신 **사용 중(활성) 계정은 이메일당 하나**입니다. 로그인·비밀번호 재설정은 그 이메일의 활성 계정을 씁니다. (활성 계정이 없으면 가장 최근 계정)
+
+```text
+A 회사 퇴사 → A 계정 비활성화
+B 회사 입사 → B 회사 초대로 B 계정 생성 (A 계정은 비활성으로 남음)
+A 회사 재입사 → A 대표가 복구(AUTH-28) 또는 다시 초대
+               단, B 계정이 아직 활성이면 409 (이메일당 활성 계정은 하나)
+```
+
+**정책** (값은 임시)
+
+| 항목 | 값 |
+| --- | --- |
+| 링크 유효 | 72시간 |
+| 초대·비활성화·복구 | 대표만 (담당자 토큰은 403 `AUTH100`) |
+| 목록 | 같은 회사 판매자 누구나 (대표·담당자) |
+| 그 이메일의 **활성** 계정이 있음 (어느 회사든) | 초대할 때 409 `SELLER000` |
+| 그 이메일의 **같은 회사 비활성** 계정이 있음 | 초대 가능. 가입하면 그 계정을 다시 사용(재활성화)하고 새 비밀번호·이름·휴대폰으로 바꿈 |
+| 그 이메일의 **다른 회사 비활성** 계정만 있음 | 초대 가능. 가입하면 이 회사에 새 계정 |
+| 같은 회사가 같은 이메일로 다시 초대 | 새 링크를 보내고 **이전 링크는 무효** |
+| 가입 이메일 | 초대받은 이메일 그대로 (바꿀 수 없음). 메일을 받은 것이 본인 확인이라 가입 전 이메일 인증(AUTH-17·18)은 하지 않음 |
+| 약관 | 받지 않음. 회사의 판매자 약관은 대표가 가입 신청 때 동의했고, 계정별 동의 기록은 판매자 가입에도 없음 |
+| 같은 링크로 동시에 가입 | 한 번만 성공 |
+| 비활성화 | 대표 본인은 불가. 계정은 지우지 않아서 그 사람이 한 작업 이력이 남음 |
+| 비활성화된 계정의 로그인 상태 | **다음 요청부터 401 `AUTH003`**, 세션도 끝냄 (판매자 요청마다 계정 상태를 확인) |
+| 복구 | 예전 비밀번호 그대로. 그 이메일의 활성 계정이 다른 회사에 있으면 409 `SELLER013` (이전 회사에 비활성화를 요청하도록 안내) |
+| 초대 요청 횟수 제한 | 두지 않음 (대표만 할 수 있음) |
+| 링크 형식 | `{프론트 주소}/seller/invitation#token=…` (토큰이 서버 접근 로그에 남지 않게 `#` 뒤에 둠) |
+| 토큰 저장 | 원문은 메일에만 있고 DB(`seller_invitation.token`)에는 SHA-256 해시만 저장 |
+| 발송 | 비동기. 200은 접수이고 도착을 보장하지 않음 |
+| 가입 뒤 | 자동 로그인 없음 |
+| 감사 로그 | 초대(`SELLER_INVITATION`/`INVITE`), 가입·비활성화·복구(`SELLER_MEMBER`)를 남김. 아래 "판매자 감사 로그" (2026-11-30 변경. 처음에는 남기지 않음) |
+
+#### AUTH-23 담당자 초대 — `POST /api/v1/seller/invitations` (판매자 대표, 구현됨)
+
+**요청**
+
+```json
+{ "email": "staff@company.com" }
+```
+
+| 필드 | 규칙 |
+| --- | --- |
+| `email` | 이메일 형식, 최대 255자, 앞뒤 공백 제거, 대소문자 구분 없음 |
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "invitationId": 3,
+    "email": "staff@company.com",
+    "expiresAt": "2026-11-30T14:00:00"
+  }
+}
+```
+
+| 필드 | 설명 |
+| --- | --- |
+| `invitationId` | 만든 초대 번호 |
+| `email` | 초대한 이메일 (소문자로 맞춘 값) |
+| `expiresAt` | 링크 유효 시각 (72시간 뒤) |
+
+**에러** (확인 순서대로): 400 `COMMON000` 형식 오류 · 401 `AUTH200` · 403 `AUTH100` 대표가 아님(담당자·예매자·관리자) · 409 `SELLER000` 그 이메일의 활성 판매자 계정이 있음 · 503 `AUTH304` 발송 대기가 가득 참 (이때 만든 초대는 무효로 돌리므로 바로 다시 요청할 수 있음)
+
+- 사업체 번호와 초대한 사람은 본문으로 받지 않고 로그인 정보에서 꺼냅니다.
+- 메일은 텍스트와 HTML 둘 다 담고, 회사 이름·유효 시간·"모르는 초대라면 무시" 안내를 넣습니다. 버튼과 같은 링크를 글자로도 넣습니다.
+
+#### AUTH-24 초대 링크 확인 — `POST /api/v1/auth/sellers/invitations/validate` (공개, 구현됨)
+
+링크를 열었을 때 입력 화면을 보여 주기 전에 유효한지 확인합니다. **토큰을 소모하지 않아서** 메일 보안 프로그램이나 링크 미리보기가 열어도 링크가 죽지 않습니다. 토큰이 주소와 서버 로그에 남지 않도록 `POST` 본문으로 받습니다.
+
+**요청**
+
+```json
+{ "token": "..." }
+```
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": { "valid": true, "email": "staff@company.com", "companyName": "(주)가상기획" }
+}
+```
+
+| 필드 | 설명 |
+| --- | --- |
+| `valid` | 링크가 유효한지. 만료·사용됨·다시 초대해서 무효·없는 토큰은 모두 `false` |
+| `email` | 가입할 이메일. 화면이 읽기 전용으로 보여 줌. `valid`가 `false`면 `null` |
+| `companyName` | 초대한 회사 이름. `valid`가 `false`면 `null` |
+
+**에러**: 400 `COMMON000` 토큰 누락
+
+- 확인 직후 만료될 수 있어서 이 API는 불편을 줄이는 용도이고, 최종 판단은 AUTH-25가 합니다.
+
+#### AUTH-25 담당자 가입 — `POST /api/v1/auth/sellers/invitations/accept` (공개, 구현됨)
+
+**요청**
+
+```json
+{
+  "token": "...",
+  "password": "password1!",
+  "passwordConfirm": "password1!",
+  "name": "이담당",
+  "phone": "01055556666"
+}
+```
+
+| 필드 | 규칙 |
+| --- | --- |
+| `token` | 필수 |
+| `password` | 8~25자, 영문·숫자·특수문자 포함 (가입과 같은 규칙) |
+| `passwordConfirm` | 필수, `password`와 같아야 함 (다르면 400 `AUTH005`) |
+| `name` | 담당자 본인 이름. 최대 50자, 앞뒤 공백 제거 |
+| `phone` | 하이픈 없이 숫자만 (가입과 같은 규칙) |
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": { "memberId": 12, "email": "staff@company.com", "companyName": "(주)가상기획", "reactivated": false }
+}
+```
+
+| 필드 | 설명 |
+| --- | --- |
+| `memberId` | 담당자 계정 번호 |
+| `reactivated` | 같은 회사의 비활성 계정을 다시 사용했으면 `true`, 새로 만들었으면 `false` |
+
+**에러** (확인 순서대로): 400 `COMMON000` 형식 오류 · 400 `AUTH005` 비밀번호 확인 불일치 · 400 `SELLER008` 링크가 없거나 만료·사용됨·무효 · 409 `SELLER000` 그 사이 그 이메일의 활성 판매자 계정이 생김
+
+- 성공하면 초대한 회사의 담당자(`STAFF`, 사용 중) 계정이 되고 링크는 다시 쓸 수 없습니다. 회사는 이미 승인돼 있어서 바로 로그인(AUTH-13)할 수 있습니다.
+- `409 SELLER000`이면 링크는 소모되지 않습니다. (계정 생성과 링크 사용이 한 트랜잭션이라 함께 되돌려짐)
+
+#### AUTH-26 담당자 목록 — `GET /api/v1/seller/members` (판매자, 구현됨)
+
+내 회사의 모든 계정(대표 포함, 비활성 포함)입니다. 대표가 먼저, 나머지는 만든 순서입니다. 페이징은 없습니다. 대표·담당자 모두 볼 수 있고, 다른 회사 계정은 나오지 않습니다.
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": [
+    { "memberId": 7, "email": "owner@company.com", "name": "김대표", "phone": "01099998888", "role": "OWNER", "status": "ACTIVE", "createdAt": "2026-11-20T10:00:00" },
+    { "memberId": 12, "email": "staff@company.com", "name": "이담당", "phone": "01055556666", "role": "STAFF", "status": "INACTIVE", "createdAt": "2026-11-27T14:00:00" }
+  ]
+}
+```
+
+**에러**: 401 `AUTH200` · 403 `AUTH100` 대표가 아님
+
+#### AUTH-27 담당자 비활성화 — `POST /api/v1/seller/members/{memberId}/deactivate` (판매자 대표, 구현됨)
+
+Body 없음. 응답 200은 AUTH-26의 항목 한 개(`status: INACTIVE`)입니다.
+
+**에러** (확인 순서대로): 401 `AUTH200` · 403 `AUTH100` 대표가 아님 · 404 `SELLER009` 없는 계정·다른 회사 계정 · 400 `SELLER010` 대표 계정 · 409 `SELLER011` 이미 비활성
+
+- 비활성화된 담당자는 새로 로그인할 수 없고(401 `AUTH003`), 이미 로그인해 있던 세션도 다음 요청에서 401 `AUTH003`이 되며 지워집니다.
+
+#### AUTH-28 담당자 복구 — `POST /api/v1/seller/members/{memberId}/reactivate` (판매자 대표, 구현됨)
+
+Body 없음. 응답 200은 AUTH-26의 항목 한 개(`status: ACTIVE`)입니다. 비밀번호는 예전 그대로입니다. (잊었으면 비밀번호 재설정 AUTH-20)
+
+**에러** (확인 순서대로): 401 `AUTH200` · 403 `AUTH100` 대표가 아님 · 404 `SELLER009` 없는 계정·다른 회사 계정 · 409 `SELLER012` 이미 활성 · 409 `SELLER013` 그 이메일의 활성 계정이 다른 회사에 있음
+
+- `SELLER013`은 그 사람이 다른 회사에서 아직 비활성화되지 않은 경우입니다. 이전 회사에 비활성화를 요청하도록 안내합니다. 이전 회사가 처리해 주지 않는 경우의 별도 수단은 아직 없습니다.
+- 동시에 다른 회사에서 같은 이메일 계정이 활성화되면 DB가 막고 409 `SELLER000`이 될 수 있습니다.
+
+#### 에러 코드
+
+| HTTP | 코드 | 상황 | 화면 처리 |
+| --- | --- | --- | --- |
+| 400 | `SELLER008` | 초대 링크가 없거나 만료·사용됨, 또는 다시 초대해서 무효 | "만료되었거나 이미 사용한 초대 링크입니다. 대표에게 다시 초대를 요청해 주세요" |
+| 404 | `SELLER009` | 없는 계정이거나 다른 회사 계정 | 목록 새로고침 |
+| 400 | `SELLER010` | 대표 계정을 비활성화하려 함 | 대표 줄에는 버튼을 두지 않음 |
+| 409 | `SELLER011` | 이미 비활성 계정 | 목록 새로고침 |
+| 409 | `SELLER012` | 이미 활성 계정 | 목록 새로고침 |
+| 409 | `SELLER013` | 그 이메일의 활성 계정이 다른 회사에 있어 복구할 수 없음 | 서버 메시지 그대로 (이전 회사에 비활성화 요청 안내) |
+
+#### 화면 참고
+
+- `/seller/invitation`은 `#token=`을 읽어 AUTH-24를 먼저 부릅니다. `valid:false`거나 토큰이 없으면 만료 안내, `true`면 이메일(읽기 전용)과 회사 이름을 보여 주고 이름·휴대폰·비밀번호를 받습니다. 읽은 뒤 주소창의 토큰은 지웁니다.
+- 대표의 초대 화면은 AUTH-23의 200을 "메일을 보냈습니다"로 안내하고, 메일이 오지 않으면 다시 초대하라고 안내합니다. (다시 초대하면 이전 링크는 무효)
+- 담당자 관리 화면은 AUTH-26 목록에서 `ACTIVE` 담당자에게 "비활성화", `INACTIVE` 담당자에게 "복구" 버튼을 둡니다.
+
+### 판매자 내 정보·휴대폰 변경 (AUTH-31~33)
+
+내 정보 조회는 대표·담당자가 **각자 자기 계정**을 보고, 휴대폰 변경은 **대표만** 합니다. 대표는 자기 것(AUTH-32)과 내 회사 담당자 것(AUTH-33)을 바꿉니다. 담당자는 자기 번호도 직접 바꾸지 못합니다. **이름은 바꾸지 않습니다.** 응답은 담당자 목록(AUTH-26)의 한 줄과 같은 모양이고, 비밀번호는 내려가지 않습니다.
+
+#### AUTH-31 판매자 내 정보 조회 — `GET /api/v1/seller/me` (판매자, 구현됨)
+
+계정 번호는 요청으로 받지 않고 로그인 세션에서 꺼냅니다.
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": { "memberId": 12, "email": "staff@company.com", "name": "이담당", "phone": "01055556666", "role": "STAFF", "status": "ACTIVE", "createdAt": "2026-11-27T14:00:00" }
+}
+```
+
+#### AUTH-32 판매자 내 휴대폰 변경 — `PATCH /api/v1/seller/me` (판매자 대표, 구현됨)
+
+- `phone`: **필수**. 하이픈 없이 숫자만 (가입과 같은 규칙). 본인인증은 하지 않고, 다른 계정과 겹쳐도 막지 않습니다.
+- 바꿀 수 있는 값은 휴대폰뿐입니다. (`name`을 보내도 무시)
+- 관리자 사업체 상세의 `owner.phone`에는 바뀐 값이 보입니다.
+
+**요청**
+
+```json
+{ "phone": "01055556666" }
+```
+
+**응답 200**은 AUTH-31과 같습니다. (바뀐 값)
+
+#### AUTH-33 담당자 휴대폰 변경 — `PATCH /api/v1/seller/members/{memberId}` (판매자 대표, 구현됨)
+
+내 회사의 **사용 중인** 계정의 휴대폰을 바꿉니다. 요청·`phone` 규칙·응답은 AUTH-32와 같습니다. 비활성 담당자는 바꾸지 않으며, 필요하면 복구(AUTH-28)한 뒤 바꿉니다.
+
+#### AUTH-31~33 에러
+
+확인 순서대로: 401 `AUTH200` 로그인하지 않음 · 401 `AUTH003` 요청한 사람의 계정이 비활성·삭제됨(세션도 지워짐) · 403 `AUTH100` 판매자가 아니거나(31~33) 대표가 아님(32·33) · 400 `COMMON000` 입력값 오류 · 404 `SELLER009` 없는 계정·다른 회사 계정(33) · 409 `SELLER011` 비활성 계정(33)
+
+- 서비스에도 계정 상태 확인(31은 404 `SELLER009`, 32는 409 `SELLER011`)이 있지만, 인터셉터가 확인한 직후 바뀌는 드문 경우에만 나옵니다.
+- 감사 로그(32·33): `SELLER_MEMBER` / `UPDATE`, `target_id`는 계정 번호. 전후 `phone`은 **가운데를 가린 값**(`010****5678`)입니다. 같은 번호를 다시 보내면 남기지 않습니다.
+
 ---
 
 ## 2. 공연·좌석 조회 (예매자)
@@ -727,26 +1086,41 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 }
 ```
 
-`saleStatus`: `UPCOMING` / `ON_SALE` / `SOLD_OUT` / `ENDED` (계산값). `PUBLISHED` 공연만 노출.
+`saleStatus`: `POSTPONED` / `PAUSED` / `UPCOMING` / `ON_SALE` / `SOLD_OUT` / `ENDED` (계산값). `PUBLISHED` 공연만 노출.
 
 | `saleStatus` | 조건 (위에서부터 먼저 맞는 것) |
 |---|---|
-| `ENDED` | 판매 종료 시각이 지남, 또는 마지막 회차가 시작됨, 또는 취소되지 않은 회차가 없음 |
+| `ENDED` | 판매 종료 시각이 지남, 또는 취소되지 않은 회차가 없음 |
+| `POSTPONED` | "연기". 아직 시작하지 않은 판매 중·일시 중지 회차가 없고 일정 미정 연기(`POSTPONED`) 회차가 있음. 원래 일시가 지났어도 `POSTPONED` (2026-11-27) |
+| `ENDED` | 마지막 회차가 시작됨 |
+| `PAUSED` | "판매 일시 중지". 아직 시작하지 않은 회차 중 일시 중지(`PAUSED`) 회차가 있고 판매 중(`ON_SALE`) 회차가 하나도 없음. 판매 오픈 전이어도 `PAUSED` |
 | `UPCOMING` | 판매 오픈 시각 전 |
-| `SOLD_OUT` | 아직 시작하지 않은 회차에 판매 가능(`AVAILABLE`) 좌석이 없음. 임시 점유(`HELD`)만 남아도 매진이고, 점유가 풀리면 다시 `ON_SALE` |
+| `SOLD_OUT` | 아직 시작하지 않은 판매 중(`ON_SALE`) 회차에 판매 가능(`AVAILABLE`) 좌석이 없음. 임시 점유(`HELD`)만 남아도 매진이고, 점유가 풀리면 다시 `ON_SALE` |
 | `ON_SALE` | 그 외 |
 
-종료된 공연도 목록에 남고 `ENDED`로 표시됩니다.
+| 아직 시작하지 않은 회차 | 목록 |
+|---|---|
+| 모두 중지 | `PAUSED` |
+| 판매 중(좌석 남음) + 중지 | `ON_SALE` |
+| 판매 중(매진) + 중지(좌석 남음) | `SOLD_OUT` |
+| 모두 중지, 판매 오픈 전 | `PAUSED` |
+| 모두 중지, 판매 종료 뒤 | `ENDED` |
+
+종료된 공연도 목록에 남고 `ENDED`로 표시됩니다. 일시 중지·재개(SLR-26·27)와 연기·확정(SLR-28·29)은 목록에서는 응답이 저장되는 시간(지금 5초)만큼 늦게 보일 수 있고(상세는 저장분을 지워 바로 반영), 그사이 점유와 결제는 서버가 막습니다.
 
 **에러**: 400 `COMMON000` 없는 `genre`·`sort` 값
 
 ### PFM-02 공연 상세 — `GET /api/v1/performances/{performanceId}` (공개, 구현됨)
 
-- 응답은 Redis에 잠깐(지금 5초, 임시) 저장되어 몇 초 전 값일 수 있습니다. (PFM-01과 같음) 404는 저장하지 않습니다.
+- 응답은 Redis에 잠깐(지금 5초, 임시) 저장되어 몇 초 전 값일 수 있습니다. (PFM-01과 같음) 404는 저장하지 않습니다. 예외로 판매 일시 중지·재개(SLR-26·27)와 연기·확정(SLR-28·29)은 이 공연의 저장분을 지웁니다.
 - 공개(`PUBLISHED`)된 공연만 볼 수 있습니다. 작성 중·취소된 공연은 없는 공연과 같은 404입니다.
 - `schedules`: 취소된 회차는 빠지고 공연 일시가 빠른 순입니다. (공연 목록의 첫·마지막 회차 일시와 같은 기준)
   - `saleStatus`는 회차마다 PFM-01과 같은 규칙으로 계산합니다. (마지막 회차 자리에 그 회차의 시작 일시, 남은 좌석은 그 회차의 `AVAILABLE`)
-  - 일시 중지(`PAUSED`)·연기(`POSTPONED`)는 `saleStatus`에 섞지 않고 `status`로 내려갑니다. 화면은 `status`가 `ON_SALE`이 아니면 그 상태를 먼저 보여 줍니다.
+  - 시작 전의 일시 중지(`PAUSED`) 회차는 판매 종료가 아니면 `saleStatus`도 `PAUSED`입니다. 일정 미정 연기(`POSTPONED`) 회차는 판매 종료가 아니면 `saleStatus`도 `POSTPONED`입니다. (2026-11-27 변경. 처음에는 `saleStatus`에 섞지 않았는데, 목록과 같은 규칙을 쓰고 원래 일시가 지난 회차가 "판매 종료"로 보이지 않게 했습니다) 날짜를 바꿔 연기한 회차는 평소 판매 상태 그대로입니다. 화면은 `status`가 `ON_SALE`이 아니면 그 상태를 먼저 보여 줍니다. `pauseReason`은 `saleStatus`가 `PAUSED`인 회차에만 있고 그 밖은 `null`입니다. 화면은 값이 있을 때만 회차 아래에 사유를 보여 주고, 평소에는 사유 영역을 두지 않습니다. (2026-11-27 변경)
+  - `postponement`: 가장 최근 연기의 안내입니다. 일정 미정이면 늘, 날짜를 바꾼 연기면 `freeCancelUntil` 전까지 있고 그 밖은 `null`입니다. `newStartAt`·`freeCancelUntil`은 일정 미정이면 `null`입니다(확정 전까지 마감 없음). 화면은 일정 미정 회차에 일시 대신 "일정 미정(원래 …)"을 보여 줍니다.
+    ```json
+    { "oldStartAt": "2026-12-20T19:00:00", "newStartAt": null, "reason": "출연자 건강 문제로 연기합니다", "freeCancelUntil": null }
+    ```
 - `grades`: 구역에 지정(`ASSIGNED`)된 등급만, 비싼 순(가격이 같으면 번호순)입니다. 어느 구역에도 붙지 않은 등급은 나오지 않습니다. `name`은 등급 코드(SLR-08의 표)이고 화면 이름과 색은 프론트가 정합니다.
 - `cancelPolicy`: 공연이 고른 취소 규정의 구간입니다. 공연에서 먼 구간부터(`daysFrom` 큰 순).
 - `commonGuide`의 각 안내는 관리자가 아직 넣지 않았으면 `null`입니다. `venue`·`seller`는 공연의 공연장·사업체를 읽기 전용 연관으로 꺼내므로 항상 있습니다. (행이 없는 깨진 데이터는 `null`이 아니라 500 입니다)
@@ -793,7 +1167,9 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
         "scheduleId": 31,
         "startAt": "2026-12-20T19:00:00",
         "status": "ON_SALE",
-        "saleStatus": "UPCOMING"
+        "saleStatus": "UPCOMING",
+        "pauseReason": null,
+        "postponement": null
       }
     ],
     "grades": [
@@ -930,6 +1306,27 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 
 ---
 
+### QUE-01~03 대기열 (예매자, 구현됨)
+
+회차를 고르고 예매하기를 누르면 줄을 서고, 입장한 예매자만 구역 요약·구역 좌석 조회·좌석 점유(PFM-03·04, BKG-01)를 쓸 수 있습니다. 입장하지 않고 부르면 403 `QUEUE000`입니다. 자세한 동작(Redis, 입장 시간, 설정)은 `doc/queue-design.md`에 있습니다.
+
+| ID | 메서드 · URL | 핵심 |
+| --- | --- | --- |
+| QUE-01 | POST `/api/v1/schedules/{scheduleId}/queue` | 줄을 선다. 자리가 있으면 바로 `ADMITTED`, 없으면 `WAITING`과 순번. 이미 줄에 있으면 현재 상태를 그대로 준다. 헤더 `X-Captcha-Token`(reCAPTCHA v3)이 필요하다 (1장 "예매하기(대기열 입장)의 캡챠") |
+| QUE-02 | GET `/api/v1/schedules/{scheduleId}/queue` | 내 상태. 대기 중이면 2~3초마다 부른다. 30초 동안 부르지 않으면 줄에서 밀려난다 |
+| QUE-03 | DELETE `/api/v1/schedules/{scheduleId}/queue` | 줄에서 나가거나 입장 자리를 반납한다. 줄에 없어도 성공 |
+
+**응답 200** (`data`, 세 API 공통)
+
+```json
+{ "status": "WAITING", "position": 3, "waitingCount": 120, "expiresAt": null, "nextPollMs": 2500 }
+```
+
+- `status`: `WAITING`(대기, `position`·`waitingCount`·`nextPollMs`) / `ADMITTED`(입장, `expiresAt`까지 좌석을 고를 수 있음) / `NONE`(줄에도 입장 목록에도 없음. 다시 입장)
+- `nextPollMs`: 대기 중일 때만 있다. 다음 상태 확인(GET)까지 기다릴 시간(ms). 순번이 뒤일수록 길다(2,500~10,000). 이 값 뒤에 다시 부른다.
+
+**에러** (QUE-01): 401 `AUTH200` · 403 `AUTH100` 예매자가 아님 · 403 `CAPTCHA000` · 503 `CAPTCHA001` · 400 `BOOKING002` 지금 예매할 수 없는 회차 · 409 `BOOKING012` 판매 일시 중지 · 404 `BOOKING004` 없는 회차
+
 ## 3. 예매·결제·취소 (예매자)
 
 ### BKG-01 좌석 점유·예매 생성 — `POST /api/v1/schedules/{scheduleId}/bookings` (예매자)
@@ -989,7 +1386,9 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 |---|---|---|
 | 409 | `BOOKING000` | 이미 점유·판매된 좌석 (하나라도 점유할 수 없으면 전체 거절) |
 | 409 | `BOOKING001` | 1인 최대 매수 초과 (이미 가진 좌석 + 요청 좌석이 공연의 한도를 넘음) |
-| 400 | `BOOKING002` | 판매 중이 아닌 회차 (판매 기간 밖·회차 중지·연기·취소·이미 시작. 공연이 공개 상태가 아니면 `BOOKING004`) |
+| 400 | `BOOKING002` | 판매 중이 아닌 회차 (판매 기간 밖·취소·이미 시작. 공연이 공개 상태가 아니면 `BOOKING004`) |
+| 409 | `BOOKING012` | 일시 중지한 회차 (아직 시작하지 않았고 판매 종료 전) |
+| 409 | `BOOKING013` | 일정 미정으로 연기한 회차 (판매 기간·원래 일시와 상관없음) |
 | 400 | `BOOKING003` | 판매 제외 좌석 (`BLOCKED`, `RESERVED`) |
 | 404 | `BOOKING004` | 없는 회차 (공연이 공개 상태가 아닌 것도 같은 404) |
 | 404 | `BOOKING005` | 없는 좌석 (다른 회차의 좌석도 같은 404) |
@@ -999,6 +1398,10 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 락을 기다리는 시간과 만료 처리 규칙은 `part4` 4-7을 따른다. 만료된 좌석은 스케줄러(1분)가 풀어 줄 때까지 `BOOKING000`이다.
 
 `seats`는 요청한 `seatIds` 순서대로 내려간다. 락 대기 시간(`app.booking.lock-wait`, 1초)과 결제 제한 시간(`app.booking.hold-duration`, 7분)은 `application.yaml`의 설정값이다. 예매자 토큰만 호출할 수 있고(판매자·관리자 403), 예매자 번호는 토큰에서 꺼낸다.
+
+**판매 일시 중지 (2026-11-27)**: 아직 시작하지 않았고 판매 종료 전인 회차가 일시 중지면 409 `BOOKING012` "판매가 일시 중지된 회차입니다."입니다. 대기열 입장(`doc/queue-design.md`)도 같습니다. 판매가 끝났거나 시작한 회차는 `BOOKING002`입니다. 화면은 `BOOKING012`를 받으면 알림 창을 띄우고 확인하면 공연 상세로 보냅니다.
+
+**회차 연기 (2026-11-27)**: 일정 미정(`POSTPONED`) 회차는 409 `BOOKING013` "연기된 회차라 지금은 예매할 수 없습니다."이고 대기열 입장도 같습니다. 날짜를 바꿔 연기한 회차는 판매 상태 그대로라 점유할 수 있습니다. 화면은 `BOOKING013`을 받거나 일정 미정 회차에 들어오면 "연기" 알림 창을 띄우고 확인하면 공연 상세로 보냅니다.
 
 ### BKG-02 결제 준비 — `POST /api/v1/bookings/{bookingId}/payments` (예매자)
 
@@ -1038,7 +1441,9 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 | HTTP | 코드 | 의미 |
 |---|---|---|
 | 404 | `BOOKING006` | 없는 예매 (남의 예매도 같은 404) |
-| 409 | `BOOKING007` | 결제 대기(`PENDING`)가 아니거나 결제 제한 시각이 지남. 공연이 공개 상태가 아니어도 같은 코드 |
+| 409 | `BOOKING007` | 결제 대기(`PENDING`)가 아니거나 결제 제한 시각이 지남. 공연이 공개 상태가 아니어도 같은 코드. 판매자가 취소한 회차도 같은 코드이고 메시지는 "취소된 회차라 결제할 수 없습니다."이며 연기·중지보다 먼저 봅니다 |
+| 409 | `BOOKING013` | 예매의 회차가 일정 미정 연기이거나, 예매한 뒤에 회차가 연기됨 |
+| 409 | `BOOKING012` | 예매의 회차가 일시 중지 |
 | 400 | `PAYMENT000` | 공연이 받지 않는 수령 방법 (현장 전용 공연의 `DELIVERY`, 배송 전용 공연의 `ONSITE`) |
 | 400 | `PAYMENT001` | `DELIVERY`인데 받는 사람 이름·연락처·주소 중 비어 있음 |
 | 400 | `COMMON000` | `receiveType`이 비었거나 알 수 없는 값 |
@@ -1048,6 +1453,10 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 - `ONSITE`이면 받는 사람 정보는 무시하고 비웁니다.
 - 이 단계에서는 좌석 점유 시간을 늘리지 않습니다. (연장은 BKG-03 승인을 시작할 때 한 번)
 - 예매자 번호는 토큰에서 꺼냅니다. 락 대기 시간은 `app.payment.lock-wait`(1초) 설정값입니다.
+
+**판매 일시 중지 (2026-11-27)**: 예매의 회차가 일시 중지(`PAUSED`)면 409 `BOOKING012`, 메시지 "판매가 일시 중지된 회차라 결제할 수 없습니다."입니다. 결제 준비 건을 만들지 않고 수령 정보도 바꾸지 않습니다. 검사 순서는 예매 404 → 예매 상태·결제 제한 시각 → **회차 중지** → 공연 공개 → 수령 방법입니다. 점유한 좌석은 만료까지 유지되고, 그 안에 재개되면 다시 결제할 수 있습니다.
+
+**회차 연기 (2026-11-27)**: 예매의 회차가 일정 미정(`POSTPONED`)이거나 예매가 가장 최근 연기보다 먼저 생겼으면 409 `BOOKING013`, 메시지 "공연 일정이 바뀌어 결제할 수 없습니다. 바뀐 일정을 확인한 뒤 다시 예매해 주세요."입니다. 확정이나 재개 뒤에도 그 예매는 결제할 수 없습니다. 중지(`BOOKING012`)와 겹치면 `BOOKING013`이 먼저입니다. 점유한 좌석은 만료(7분)까지 유지됩니다.
 
 ### BKG-03 결제 승인 — `POST /api/v1/payments/confirm` (예매자)
 
@@ -1085,7 +1494,9 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 |---|---|---|
 | 404 | `PAYMENT002` | 없는 주문 ID (남의 결제도 같은 404) |
 | 400 | `PAYMENT004` | 요청 금액이 서버가 계산한 금액과 다름. 토스를 부르지 않고 결제는 준비(`READY`)로 남음 |
-| 409 | `BOOKING007` | 결제 제한 시각이 지났거나 예매가 결제 대기가 아님. 토스를 부르지 않고 결제는 준비로 남음 |
+| 409 | `BOOKING007` | 결제 제한 시각이 지났거나 예매가 결제 대기가 아님. 토스를 부르지 않고 결제는 준비로 남음. 판매자가 취소한 회차도 같음(메시지 "취소된 회차라 결제할 수 없습니다.") |
+| 409 | `BOOKING013` | 예매의 회차가 일정 미정 연기이거나, 예매한 뒤에 회차가 연기됨. 토스를 부르지 않고 결제는 준비로 남음 |
+| 409 | `BOOKING012` | 예매의 회차가 일시 중지. 토스를 부르지 않고 결제는 준비로 남음 |
 | 409 | `PAYMENT003` | 결제가 준비(`READY`) 상태가 아님. 이미 승인했거나 다른 승인 요청이 처리 중이거나 실패한 결제 |
 | 400 | `PAYMENT005` | 토스가 승인을 거절함. `message`에 토스가 준 사유(카드사 거절, 한도 초과 등)가 들어감. 결제는 `FAILED`, 예매·좌석은 점유 그대로 |
 | 502 | `PAYMENT006` | 승인 여부를 알 수 없음(통신 오류·시간 초과 등). 결제는 `PROCESSING`으로 남고 보정 작업이 토스에 조회해 확정함(구현됨, 2026-11-25: 승인을 시작한 지 5분이 지난 결제를 5분마다 조회). 확정되면 예매가 `PAID`가 되고, 그 사이 예매가 만료돼 좌석을 줄 수 없으면 자동 환불되어 `CANCELED`가 됨. 같은 결제를 다시 승인하면 `PAYMENT003` |
@@ -1098,6 +1509,14 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 - 토스를 부르는 구간은 DB 트랜잭션과 락 밖입니다. 성공하면 결제 `DONE`, 예매 `PAID`, 좌석 `SOLD`를 한 트랜잭션으로 바꿉니다.
 - **결제 대행사 구현**은 `app.payment.gateway`로 고릅니다. `toss`(운영 기본)는 `.env`의 `TOSS_SECRET_KEY`가 필요하고, `mock`은 키 없이 흐름만 확인합니다(`prod` 프로필에서는 등록되지 않음). **로컬에서는 `.env`에 `PAYMENT_GATEWAY`를 반드시 넣어야 앱이 뜹니다.** 키 없이 돌리려면 `PAYMENT_GATEWAY=mock`, 실제 토스 테스트 결제를 쓰려면 `PAYMENT_GATEWAY=toss`와 `TOSS_SECRET_KEY`를 넣습니다. 결제창을 여는 클라이언트 키는 프론트가 읽습니다.
 - Mock 은 결제 키 접두사로 결과를 고릅니다. `reject_` 거절, `unavailable_` 결과 모름, `slow_` 느린 성공, 그 밖의 값은 성공입니다.
+
+**판매 일시 중지 (2026-11-27)**: 승인을 시작할 때 예매의 회차가 일시 중지면 409 `BOOKING012`, 메시지는 BKG-02와 같습니다. 토스를 부르지 않고 결제는 `READY`로 남으며 점유 시간을 늘리지 않습니다.
+
+- 검사 순서: 결제·예매 404 → 결제 상태(`PAYMENT003`) → 금액(`PAYMENT004`) → 예매 상태·결제 제한 시각 → **회차 중지**
+- 중지 **전에** 승인을 시작한 결제(`PROCESSING`)는 완료됩니다. 응답을 잃은 결제는 보정 작업이 나중에 확정합니다.
+- 승인 시작과 중지가 밀리초 단위로 겹치면 통과할 수 있습니다. (알고 감수, `seller-progress.md` DB 관련 TODO)
+
+**회차 연기 (2026-11-27)**: 승인을 시작할 때도 BKG-02와 같은 조건이면 409 `BOOKING013`이고 토스를 부르지 않으며 점유 시간을 늘리지 않습니다. 검사 순서는 위의 **회차 중지** 자리에서 연기 → 중지입니다. 연기 **전에** 승인을 시작한 결제는 완료되고, 그 예매는 연기 무료 취소 대상입니다.
 
 ### BKG-04 내 예매 목록 — `GET /api/v1/bookings` (예매자, 구현됨)
 
@@ -1120,7 +1539,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 - 최신 예매순(`createdAt` 내림차순)이고, 같은 시각이면 번호가 큰 예매가 먼저라 페이지를 넘겨도 순서가 바뀌지 않습니다. 정렬은 고정이라 `sort`를 보내도 무시합니다.
 - `size` 기본 20, 최대 20. 크기가 20을 넘으면 에러가 아니라 20으로 줄어듭니다.
 - `seatCount`와 `totalAmount`는 **처음 예매 기준**입니다. 일부 취소해도 취소된 좌석까지 세고, 금액도 처음 결제 금액 그대로입니다. (둘의 기준을 맞추려는 것. 남은 좌석과 환불 금액은 상세 BKG-05에서 봅니다)
-- `performanceTitle`·`posterUrl`·`scheduleStartAt`은 예매 때 복사한 값이 아니라 지금 값입니다. 회차가 연기되면 바뀐 일시가 보이고, 예매한 뒤 공연이 취소돼도 내역에 남습니다. 공연·회차는 예매의 읽기 전용 연관에서 꺼내므로 항상 있습니다. (행이 없는 깨진 데이터는 `null`이 아니라 500 입니다)
+- `performanceTitle`·`posterUrl`·`scheduleStartAt`은 예매 때 복사한 값이 아니라 지금 값입니다. 회차가 연기되면 바뀐 일시가 보이고(일정 미정이면 원래 일시이고 `scheduleStatus`가 `POSTPONED`라서 화면은 "일정 미정"으로 보여 줍니다), 예매한 뒤 공연이 취소돼도 내역에 남습니다. `scheduleStatus`가 `CANCELED`면 취소된 회차이고 화면은 전체 취소가 아닌 예매에 "회차 취소"를 표시하고 결제 대기 예매를 결제 화면 대신 상세로 보냅니다. 공연·회차는 예매의 읽기 전용 연관에서 꺼내므로 항상 있습니다. (행이 없는 깨진 데이터는 `null`이 아니라 500 입니다)
 
 **응답 200**
 
@@ -1138,6 +1557,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
         "performanceTitle": "가상 콘서트",
         "posterUrl": "https://cdn.example.com/posters/12.jpg",
         "scheduleStartAt": "2026-12-20T19:00:00",
+        "scheduleStatus": "ON_SALE",
         "seatCount": 2,
         "totalAmount": 312000,
         "createdAt": "2026-11-25T20:03:41"
@@ -1165,8 +1585,9 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 - `delivery`는 배송(`DELIVERY`)이 아니면 `null`입니다.
 - `refundedAmount`는 **실제로 돌려준 금액**입니다. 완료(`DONE`)된 환불만 더하고, 요청 중·실패한 환불은 빠집니다. 취소한 적이 없으면 0입니다.
 - `cancelable`, `currentFeeRate`는 **예매 취소(BKG-06)와 같은 계산**으로 정합니다. 화면에 보인 수수료율과 실제 환불이 어긋나지 않게 한 클래스(`CancelPolicyCalculator`)에서만 계산합니다. 기준은 BKG-06의 "취소 가능 여부와 수수료율"을 봅니다.
-  - `cancelable`: 지금 취소할 수 있으면 `true`. 결제 완료·일부 취소가 아니거나 취소 불가 기간이면 `false`입니다.
+  - `cancelable`: 지금 취소할 수 있으면 `true`. 결제 완료·일부 취소가 아니거나 회차가 취소됐거나 취소 불가 기간이면 `false`입니다. 취소 회차는 `postponeFreeCancel`도 `null`입니다.
   - `currentFeeRate`: 지금 취소하면 적용되는 수수료율(%). 취소할 수 없으면 `null`입니다.
+  - `postponeFreeCancel`: 공연 연기로 지금 수수료 없이 취소할 수 있을 때만 `{ "until": 마감 }`이고 그 밖은 `null`입니다. 일정 미정이면 `until`이 `null`입니다(일정 확정 전까지). 관리자 예매 상세(ADM-09)에도 같은 값이 갑니다.
 
 **응답 200**
 
@@ -1237,6 +1658,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
     ],
     "cancelable": true,
     "currentFeeRate": 0,
+    "postponeFreeCancel": null,
     "expiresAt": null,
     "createdAt": "2026-11-25T20:03:41",
     "canceledAt": null
@@ -1288,9 +1710,10 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 아래 순서로 판정합니다. BKG-05의 `cancelable`, `currentFeeRate`도 같은 계산입니다.
 
 1. 결제 완료(`PAID`)·일부 취소(`PARTIAL_CANCELED`)가 아니면 취소할 수 없습니다. (409 `BOOKING008`)
-2. **연기 무료 취소** 대상이면 수수료 0%로 취소할 수 있습니다. 공연 당일이거나 새 일정이 미정이어도 됩니다. 대상은 가장 최근 연기 이력의 `free_cancel_until`이 지나지 않았고, 예매가 그 연기보다 먼저 생긴 경우입니다. (3부)
-3. 회차가 이미 시작했으면 취소할 수 없습니다. 당일 취소를 허용한 규정이어도 시작한 뒤에는 막습니다. (400 `BOOKING009`)
-4. 예매 때 복사한 취소 규정에서 **남은 일수**가 들어가는 구간을 찾습니다. `cancelable=false` 구간(기본 규정의 당일)이거나 맞는 구간이 없으면 400 `BOOKING009`입니다.
+2. 회차가 취소됐으면 직접 취소할 수 없습니다. (409 `BOOKING008`, 메시지 "취소된 회차입니다. 환불은 자동으로 처리됩니다.") 환불이 수수료 없이 자동으로 만들어지므로(SLR-15) 직접 취소와 겹치면 두 번 환불될 수 있습니다. 연기했다가 취소한 회차도 있어 연기 무료 취소보다 먼저 봅니다.
+3. **연기 무료 취소** 대상이면 수수료 0%로 취소할 수 있습니다. 공연 당일이거나 원래 일시가 지났어도 됩니다. 대상은 예매가 가장 최근 연기보다 먼저 생겼고, 그 연기가 일정 미정이거나 `free_cancel_until`이 지나지 않은 경우입니다. (일정 미정이면 마감 없음, 3부) 이때 환불 사유 종류는 `POSTPONE_CANCEL`이고 그 밖의 본인 취소는 `USER_CANCEL`입니다.
+4. 회차가 이미 시작했으면 취소할 수 없습니다. 당일 취소를 허용한 규정이어도 시작한 뒤에는 막습니다. (400 `BOOKING009`)
+5. 예매 때 복사한 취소 규정에서 **남은 일수**가 들어가는 구간을 찾습니다. `cancelable=false` 구간(기본 규정의 당일)이거나 맞는 구간이 없으면 400 `BOOKING009`입니다.
 
 - **남은 일수는 달력 날짜 차이로 셉니다.** 기준은 한국 시간이고, 회차가 연기되면 바뀐 시작 일시로 셉니다.
   - 예: 공연 11/30 19:00, 지금 11/27 23:00 → 날짜로 3일 전 → 기본 규정 10%. (시간으로 세면 68시간이라 2일 전·20%가 되지만 쓰지 않습니다)
@@ -1321,6 +1744,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 3. 트랜잭션 밖에서 토스 결제 취소 API 호출 (`Idempotency-Key` = 환불 행의 멱등키)
 4. `refund`를 `DONE`(완료 일시) 또는 `FAILED`(사유)로 기록
 
+- 예매 상태를 바꾸는 UPDATE에는 "회차가 취소되지 않았을 때만" 조건이 있어, 락이 듣지 않아도 회차 취소 뒤에 반영되는 직접 취소는 환불 행까지 되돌려집니다. (409 `BOOKING008`)
 - 같은 좌석 취소가 동시에 와도 락이 하나씩 처리하고, 락이 뚫려도 좌석 취소 UPDATE의 `active` 조건이 한 번만 통과시켜 이중 환불이 생기지 않습니다.
 - 돌려줄 금액이 0원이면(수수료 100% 규정) 토스를 부르지 않고 바로 `DONE`입니다.
 
@@ -1333,6 +1757,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 | 400 | `COMMON000` | 좌석 번호 목록에 빈 값 |
 | 404 | `BOOKING006` | 없는 예매, 남의 예매 |
 | 409 | `BOOKING008` | 결제 완료·일부 취소가 아님 (결제 대기, 만료, 이미 전체 취소) |
+| 409 | `BOOKING008` | 취소된 회차 (메시지 "취소된 회차입니다. 환불은 자동으로 처리됩니다.") |
 | 400 | `BOOKING009` | 취소 불가 기간 (당일 등 `cancelable=false` 구간, 회차 시작 후) |
 | 400 | `BOOKING010` | 이미 취소된 좌석이거나 이 예매의 좌석이 아님 (하나라도 있으면 전체 거절) |
 | 409 | `COMMON004` | 같은 예매의 다른 요청(취소·결제)이 처리 중이라 락을 1초 안에 잡지 못함 |
@@ -1340,6 +1765,24 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 ---
 
 ## 4. 판매자 (`/api/v1/seller/**`, 자기 사업체 리소스만 — 남의 것은 404)
+
+### 판매자 감사 로그 (공통)
+
+SLR-02·03·04·09·10·11·12·13은 변경할 때 `audit_log`에 한 줄을 남깁니다. 행위자는 `SELLER`, `actor_id`는 계정 번호, `business_id`는 사업체 번호입니다. 변경과 **한 트랜잭션**이라 로그를 남기지 못하면 변경도 취소됩니다(500). 거절된 요청과 **값이 그대로인 요청은 남기지 않습니다.** 대상·행동·전후 값은 각 API에 적습니다. 판매 일시 중지·재개(SLR-26·27), 연기·확정(SLR-28·29), 취소 규정 생성·수정(SLR-21·22), 보류석 지정·해제(SLR-32·33)도 남깁니다.
+
+2026-11-30에 아래를 더했습니다. 지울 수 없는 기록이라 **이름·이메일·전체 휴대폰 번호는 넣지 않습니다.**
+
+| 행동 | 대상 / 행동 | 대상 번호 | 변경 전 → 후 |
+| --- | --- | --- | --- |
+| 공연 등록 (SLR-02) | `PERFORMANCE` / `CREATE` | 공연 | 없음 → SLR-03 수정 로그와 같은 항목 전체 |
+| 판매 좌석 생성 버튼 (SLR-14) | `SCHEDULE` / `SEAT_GENERATE` | 회차 | 없음 → `performanceId`·`totalSeats`·`availableSeats`·`blockedSeats`. **자동 생성(스케줄러)은 남기지 않음** |
+| 송장 입력 (SLR-41·42) | `BOOKING` / `SHIP` | 예매 | `performanceId`·`carrier`·`trackingNo` (처음이면 전 값의 송장은 `null`). 일괄은 **바뀐 예매마다 한 줄**, 실패한 행은 남기지 않음 |
+| 담당자 초대 (AUTH-23) | `SELLER_INVITATION` / `INVITE` | 초대 | 없음 → `expiresAt`. 발송 대기가 가득 차 503이어도 초대는 만들어졌다가 무효가 되므로 로그는 남음 |
+| 담당자 가입 (AUTH-25) | `SELLER_MEMBER` / `CREATE` 또는 `REACTIVATE` | 계정 | (되살림이면 `status`·`phone`) → `status`·`phone`. 로그인 전 요청이라 행위자는 가입한 계정 |
+| 담당자 비활성화·복구 (AUTH-27·28) | `SELLER_MEMBER` / `DEACTIVATE`·`REACTIVATE` | 계정 | `status` |
+| 휴대폰 변경 (AUTH-32·33) | `SELLER_MEMBER` / `UPDATE` | 계정 | `phone` |
+
+판매자 가입 신청(AUTH-09), 비밀번호 변경·재설정, 문의(문의 이력 테이블에 남음)는 남기지 않습니다.
 
 ### SLR-01 공연장 목록 — `GET /api/v1/seller/venues` (구현됨)
 
@@ -1457,6 +1900,9 @@ DRAFT에서는 판매 필드(`saleOpenAt`, `saleCloseAt`, `maxPerPerson`, `recei
 | 400 | `VENUE001` | 사용 중지된 공연장 |
 | 404 | `VENUE000` | 공연장 없음 |
 | 404 | `PERFORMANCE100` | 취소 규정 없음 또는 다른 사업체의 규정 (둘 다 같은 404) |
+| 409 | `COMMON004` | 같은 공연장의 다른 변경(중지 등)과 겹쳐 락을 1초 안에 잡지 못함 (2026-11-27) |
+
+- 공연장 락(`venue:{공연장 번호}`) 안에서 공연장과 취소 규정을 확인하고 저장합니다. 확인 직후 사용 중지가 끼어들지 않게 하려는 것입니다.
 
 ### SLR-03 공연 수정 — `PUT /api/v1/seller/performances/{performanceId}` (구현됨)
 
@@ -1479,7 +1925,7 @@ DRAFT에서는 판매 필드(`saleOpenAt`, `saleCloseAt`, `maxPerPerson`, `recei
 
 공연장은 `DRAFT`일 때만 다른 공연장으로 바꿀 수 있습니다. 바꾸면 같은 트랜잭션에서 다음을 합니다.
 
-1. 새 공연장의 사용 여부를 확인합니다. (없는 공연장 404 `VENUE000`, 사용 중지 400 `VENUE001`)
+1. 새 공연장의 사용 여부를 확인합니다. (없는 공연장 404 `VENUE000`, 사용 중지 400 `VENUE001`) 수정은 공연 락과 함께 요청한 공연장의 락(`venue:{번호}`)을 늘 잡습니다. (2026-11-27)
 2. 이 공연의 취소되지 않은 회차가 새 공연장의 다른 회차와 시간이 겹치지 않는지 확인합니다. (409 `PERFORMANCE007`)
 3. 구역 설정을 새 공연장의 모든 구역 기준 `UNSET`으로 다시 만듭니다. 등급(`seat_grade`)은 유지합니다.
 4. 판매 좌석이 있으면 **판매자 보류석(`RESERVED`)을 포함해 모두 지우고**, 취소되지 않은 회차의 `seatsGeneratedAt`을 비워 스케줄러가 새 공연장 기준으로 다시 만들게 합니다. 작성 중 공연은 예매·점유가 불가능하므로 임시 점유·판매 완료 좌석은 있을 수 없습니다.
@@ -1510,6 +1956,8 @@ DRAFT에서는 판매 필드(`saleOpenAt`, `saleCloseAt`, `maxPerPerson`, `recei
 ```
 
 `updatedAt`은 공연 행이 바뀐 시각입니다. 값이 그대로여서 저장하지 않았으면 이전 값입니다.
+
+**감사 로그**: `PERFORMANCE` / `UPDATE`. 전후 값에는 바뀐 항목만 요청 필드 이름으로 담습니다(이미지는 `images`). 작성 중 공연의 공연장을 바꾸면 구역 설정과 판매 좌석이 지워지므로 `zonesAndSeatsReset`(전 `false`, 후 `true`)을 더합니다.
 
 **에러**
 
@@ -1551,8 +1999,10 @@ Body 없음. `DRAFT` → `PUBLISHED`. 판매자(대표·담당자) 토큰만 쓸
 9. 판매할(`ASSIGNED`) 구역이 1개 이상이어야 합니다. (`PERFORMANCE404`)
 10. 전석(`ALL`)과 다른 등급이 함께 구역에 지정되어 있으면 안 됩니다. (`PERFORMANCE303`)
 
-- 공연 수정, 같은 공연의 구역·등급 수정(SLR-10·11), 그 공연이 쓰는 취소 규정 수정(SLR-22)과 겹치면 하나씩 처리됩니다. 락을 1초 안에 잡지 못하면 409 `COMMON004`(잠시 후 다시 시도)입니다. 서비스 기본 규정을 쓰는 공연은 규정 락을 잡지 않습니다. (기본 규정은 항상 수정할 수 없어서 부딪히지 않습니다)
-- 공개 두 번이나 공연 취소와 겹쳐도 상태 조건부 UPDATE(`DRAFT`일 때만 바뀜)가 마지막으로 막아 409 `PERFORMANCE400`입니다.
+- 작성 중 확인 다음, 판매 필드보다 먼저 **공연장이 사용 중인지** 봅니다. 중지됐으면 400 `VENUE001` "사용이 중지된 공연장이라 공개할 수 없습니다. 공연장을 바꿔 주세요."입니다. (2026-11-27. 공연장을 바꾸면 구역·판매 정보가 초기화되는 칸보다 먼저 알려 줍니다)
+- 공연장 락(`venue:{번호}`)도 함께 잡고, 락 밖에서 본 공연장 번호가 바뀌었으면 409 `COMMON004`입니다.
+- 공연 수정, 같은 공연의 구역·등급 수정(SLR-10·11), 그 공연이 쓰는 취소 규정 수정(SLR-22), 그 공연장의 사용 중지와 겹치면 하나씩 처리됩니다. 락을 1초 안에 잡지 못하면 409 `COMMON004`(잠시 후 다시 시도)입니다. 서비스 기본 규정을 쓰는 공연은 규정 락을 잡지 않습니다. (기본 규정은 항상 수정할 수 없어서 부딪히지 않습니다)
+- 공개 두 번이나 삭제(SLR-25)와 겹쳐도 상태 조건부 UPDATE(`DRAFT`일 때만 바뀜)가 마지막으로 막아 409 `PERFORMANCE400`입니다.
 - 문제 구역·회차는 에러 응답의 `data`가 아니라 **메시지**에 나옵니다. (에러 응답에 `data`를 담는 방식은 아직 정하지 않았습니다)
 
 **응답 200**
@@ -1575,10 +2025,13 @@ Body 없음. `DRAFT` → `PUBLISHED`. 판매자(대표·담당자) 토큰만 쓸
 }
 ```
 
+**감사 로그**: `PERFORMANCE` / `PUBLISH`. 변경 전 `{"status":"DRAFT"}`, 변경 후 `{"status":"PUBLISHED"}`입니다.
+
 **에러**
 
 | 상태 | 코드 | 경우 |
 | --- | --- | --- |
+| 400 | `VENUE001` | 사용이 중지된 공연장 |
 | 400 | `PERFORMANCE401` | 판매 필드 미설정 |
 | 400 | `PERFORMANCE402` | 취소되지 않은 회차 없음 |
 | 400 | `PERFORMANCE403` | 설정하지 않은(`UNSET`) 구역 있음 (메시지에 구역 이름) |
@@ -1633,7 +2086,9 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
 
 - 로그인한 판매자 사업체의 공연만 볼 수 있습니다. 다른 사업체의 공연이거나 없는 공연은 똑같이 404 `PERFORMANCE000`입니다.
 - 작성 중(`DRAFT`)인 공연은 판매 필드(`saleOpenAt`, `saleCloseAt`, `maxPerPerson`, `receiveType`, `bookingFee`)가 `null`일 수 있습니다.
-- `images`는 `sortOrder` 순, `schedules`는 공연 일시가 빠른 순이며 취소·연기된 회차도 포함합니다. 공연장은 사용 중지된 곳도 이름이 보입니다.
+- `images`는 `sortOrder` 순, `schedules`는 공연 일시가 빠른 순이며 취소·연기된 회차도 포함합니다. 공연장은 사용 중지된 곳도 이름이 보입니다. `venue.layoutKey`(도면 이름표, 없으면 `null`)와 `venue.status`(`ACTIVE`·`INACTIVE`)도 줍니다. (2026-11-27)
+- `schedules` 항목의 `pauseReason`은 일시 중지 회차의 중지 사유이고 그 밖은 `null`입니다. 재개 확인 화면에서 씁니다. 예매자 공연 상세(PFM-02)에는 판매 상태가 `PAUSED`인 회차에만 같은 값을 줍니다.
+- `schedules` 항목의 `postponement`는 그 회차의 가장 최근 연기이고 연기한 적이 없으면 `null`입니다. 마감이 지나도 보입니다. 모양은 SLR-28 응답의 `postponement`와 같습니다.
 
 **응답 200**
 
@@ -1647,7 +2102,9 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
     "status": "PUBLISHED",
     "venue": {
       "venueId": 1,
-      "name": "가상 아레나 (샘플)"
+      "name": "가상 아레나 (샘플)",
+      "layoutKey": "sample-arena",
+      "status": "ACTIVE"
     },
     "title": "가상 콘서트",
     "genre": "CONCERT",
@@ -1674,7 +2131,9 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
         "scheduleId": 31,
         "startAt": "2026-12-20T19:00:00",
         "status": "ON_SALE",
-        "seatsGeneratedAt": "2026-11-24T20:00:12"
+        "seatsGeneratedAt": "2026-11-24T20:00:12",
+        "pauseReason": null,
+        "postponement": null
       }
     ],
     "createdAt": "2026-11-13T10:20:00",
@@ -1782,7 +2241,11 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
 }
 ```
 
-**에러**: 400 `COMMON000` 입력 형식 오류 · 404 `PERFORMANCE000` 없는 공연·다른 사업체의 공연 · 409 `PERFORMANCE002` 취소된 공연 · 409 `PERFORMANCE302` 같은 등급이 이미 있음 · 409 `PERFORMANCE301` 좌석 생성 후라 수정 불가
+**감사 로그**: `SEAT_GRADE` / `CREATE`, `target_id`는 등급 번호. 변경 전 값은 없고 변경 후 `performanceId`·`name`·`price`입니다.
+
+- 공연 단위 락(`performance:{공연 번호}`)을 잡습니다(2026-11-27). 작성 중 공연 삭제(SLR-25)와 겹쳐 지워진 공연의 등급 행이 남지 않게 하려는 것입니다. 락 안에서 공연을 다시 읽어 지워졌으면 404, 취소됐으면 409입니다.
+
+**에러**: 400 `COMMON000` 입력 형식 오류 · 404 `PERFORMANCE000` 없는 공연·다른 사업체의 공연 · 409 `COMMON004` 같은 공연의 다른 변경과 겹쳐 락을 1초 안에 잡지 못함 · 409 `PERFORMANCE002` 취소된 공연 · 409 `PERFORMANCE302` 같은 등급이 이미 있음 · 409 `PERFORMANCE301` 좌석 생성 후라 수정 불가
 
 ### SLR-10 등급 수정 — `PUT /api/v1/seller/performances/{performanceId}/grades/{gradeId}` (구현됨)
 
@@ -1810,6 +2273,8 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
   }
 }
 ```
+
+**감사 로그**: `SEAT_GRADE` / `UPDATE`, `target_id`는 등급 번호. 전후 모두 `performanceId`·`name`·`price`입니다.
 
 **에러**: 400 `COMMON000` 입력 형식 오류 · 404 `PERFORMANCE000` 없는 공연·다른 사업체의 공연 · 404 `PERFORMANCE300` 없는 등급·이 공연의 등급이 아님 · 409 `PERFORMANCE002` 취소된 공연 · 409 `PERFORMANCE302` 같은 등급이 이미 있음 · 409 `PERFORMANCE303` 전석과 다른 등급이 함께 지정됨 · 409 `PERFORMANCE301` 좌석 생성 후라 수정 불가 · 409 `COMMON004` 락 대기 초과
 
@@ -1879,6 +2344,8 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
 - 공연이 `PUBLISHED`여도 판매 좌석 생성 전이면 설정할 수 있습니다. 대표·담당자 모두 가능합니다.
 - 판매 좌석 생성과 겹치면 잠시 기다리고, 1초 안에 끝나지 않으면 409 `COMMON004`(잠시 후 다시 시도)입니다.
 - 검사 순서: 요청 형식 400 → 상태·`gradeId` 조합 400 → 공연 404 → 취소된 공연 409 → 공연장에 없는 구역 400 → 공연에 없는 등급 400 → 전석 섞임 409 → 좌석 생성 후 409. 좌석이 생성된 공연에 없는 구역을 보내면 400이 먼저입니다.
+
+**감사 로그**: `PERFORMANCE` / `ZONE_ASSIGN`. 요청 한 번에 한 줄이고, 전후 `zones`에 바뀐 구역만 `zoneId`·`zoneName`·`assignmentStatus`·`gradeName`으로 담습니다.
 
 **에러**
 
@@ -1954,13 +2421,16 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
 | 7 | (작성 중) 3시간 이내 | 400 `PERFORMANCE009` |
 | 8 | (공개) 회차가 모두 시작함 | 409 `PERFORMANCE010` |
 | 9 | (공개) 판매가 끝남 | 400 `PERFORMANCE405` |
-| 10 | (즉시 생성) 설정하지 않은(`UNSET`) 구역이 있음. 메시지에 구역 이름이 나옴 | 400 `PERFORMANCE403` |
-| 11 | (즉시 생성) 판매할(`ASSIGNED`) 구역이 없음 | 400 `PERFORMANCE404` |
-| 12 | 같은 공연장의 다른 회차와 시간 겹침 | 409 `PERFORMANCE007` |
-| 13 | (즉시 생성) 복사할 공연장 좌석이 없음(깨진 데이터) | 409 `PERFORMANCE503` |
+| 10 | (공개) 아직 시작하지 않은 판매 중·일시 중지 회차가 하나 이상 있고 모두 일시 중지 | 409 `PERFORMANCE018` |
+| 11 | (즉시 생성) 설정하지 않은(`UNSET`) 구역이 있음. 메시지에 구역 이름이 나옴 | 400 `PERFORMANCE403` |
+| 12 | (즉시 생성) 판매할(`ASSIGNED`) 구역이 없음 | 400 `PERFORMANCE404` |
+| 13 | 같은 공연장의 다른 회차와 시간 겹침 | 409 `PERFORMANCE007` |
+| 14 | (즉시 생성) 복사할 공연장 좌석이 없음(깨진 데이터) | 409 `PERFORMANCE503` |
 
-- 락은 공연 단위(`performance:{공연 번호}`)입니다. 같은 공연의 회차 수정(SLR-13)·공개(SLR-04)·공연 수정(SLR-03)·등급과 구역 수정(SLR-10·11)·좌석 생성(SLR-14)과 겹치면 하나씩 처리됩니다.
-- 감사 로그는 아직 남기지 않습니다. 판매자 API의 감사 로그는 기능 구현 뒤에 한 번에 넣습니다.
+- 락은 공연 단위(`performance:{공연 번호}`)와 그 공연의 공연장(`venue:{번호}`, 2026-11-27)입니다. 같은 공연의 회차 수정(SLR-13)·공개(SLR-04)·공연 수정(SLR-03)·등급과 구역 수정(SLR-10·11)·좌석 생성(SLR-14)과, 같은 공연장의 사용 중지·등록·다른 공연의 회차 추가와 겹치면 하나씩 처리됩니다. 락 밖에서 본 공연장 번호가 바뀌었으면 409 `COMMON004`입니다.
+- 감사 로그: `SCHEDULE` / `CREATE`, `target_id`는 회차 번호. 변경 전 값은 없고 변경 후 `performanceId`·`startAt`·`seatsGenerated`(판매 좌석을 바로 만들었는지)입니다.
+
+**일시 중지 중의 회차 추가 (2026-11-27)**: 공개 공연의 아직 시작하지 않은 회차(판매 중·일시 중지만 봄)가 모두 일시 중지면 회차를 추가할 수 없습니다(409 `PERFORMANCE018` "판매를 일시 중지한 공연에는 회차를 추가할 수 없습니다. 먼저 판매를 재개해 주세요."). 화면은 이때 회차 추가 버튼을 끄고 이유를 보여 줍니다. 하나라도 판매 중이거나, 그런 회차가 없거나(시작·취소·연기 회차만 남음), 작성 중 공연이면 `ON_SALE`로 추가합니다.
 
 ### SLR-13 회차 수정 — `PUT /api/v1/seller/schedules/{scheduleId}` (구현됨)
 
@@ -1995,7 +2465,7 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
 |---|---|
 | 판매 중(`ON_SALE`)·일시 중지(`PAUSED`)이고 아직 시작하지 않음 | 가능 |
 | 이미 시작함(시작 시각이 지금 이전이거나 같음) | 불가 |
-| 연기(`POSTPONED`) | 불가 (새 일정은 연기 이력·상태와 함께 바뀌어야 함) |
+| 일정 미정 연기(`POSTPONED`) | 불가 (새 일정 확정 SLR-29) |
 | 취소(`CANCELED`) 회차, 취소된 공연의 회차 | 불가 |
 
 - **예매**: 그 회차에 결제 대기·결제 완료·일부 취소·전체 취소 예매가 하나라도 있으면 바꿀 수 없습니다. 만료(`EXPIRED`)만 있으면 바꿀 수 있습니다. 결제 제한 시각이 지났어도 만료 처리 전인 결제 대기는 막습니다(만료 처리 주기 약 1분). 판매 중이든 판매 종료 뒤든 같습니다.
@@ -2015,7 +2485,9 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
 
 **같은 공연장의 시간 겹침**: 회차 추가(SLR-12)와 같은 기준·메시지이고, 바꾸는 회차 자신은 빼고 봅니다.
 
-**바뀌지 않는 것**: 회차 상태, 판매 좌석과 `seatsGeneratedAt`, 등급·가격·구역 잠금. 좌석을 새로 만들지 않습니다. 연기 이력과 감사 로그를 남기지 않아 **바꾸기 전 일시는 남지 않습니다.**
+**바뀌지 않는 것**: 회차 상태, 판매 좌석과 `seatsGeneratedAt`, 등급·가격·구역 잠금. 좌석을 새로 만들지 않습니다. 연기 이력은 남기지 않습니다. 예매가 있는 회차의 날짜는 연기(SLR-28)로 바꿉니다.
+
+**감사 로그**: `SCHEDULE` / `UPDATE`, `target_id`는 회차 번호. 전후 모두 `performanceId`·`startAt`이라 바꾸기 전 일시가 남습니다.
 
 에러는 한 번에 하나씩, 아래 순서로 먼저 걸린 것이 나옵니다. 예매가 있는 회차에 판매 오픈보다 이른 일시를 보내면 `PERFORMANCE407`이 먼저입니다. (DB 조회가 필요 없는 검사를 앞에 둠)
 
@@ -2026,12 +2498,12 @@ Query: `status`(`DRAFT/PUBLISHED/CANCELED`), `page`, `size`
 | 3 | 락을 1초 안에 잡지 못함 | 409 `COMMON004` | 기본(잠시 후 다시 시도) |
 | 4 | 취소된 공연 | 409 `PERFORMANCE002` | 기본 |
 | 5 | 취소된 회차 | 409 `PERFORMANCE501` | 취소된 회차는 일시를 바꿀 수 없습니다. |
-| 6 | 연기된 회차 | 409 `PERFORMANCE012` | 연기된 회차는 일시를 바꿀 수 없습니다. |
+| 6 | 일정 미정 연기 회차 | 409 `PERFORMANCE012` | 연기된 회차는 일시를 바꿀 수 없습니다. 새 일정 확정으로 정해 주세요. |
 | 7 | 이미 시작한 회차 | 400 `PERFORMANCE502` | 이미 시작한 회차는 일시를 바꿀 수 없습니다. |
 | - | 지금과 같은 일시면 여기서 200 | | |
 | 8 | 판매 오픈보다 늦지 않음 | 400 `PERFORMANCE407` | SLR-12와 같음(오픈 일시 포함) |
 | 9 | (작성 중) 3시간 이내 | 400 `PERFORMANCE009` | 작성 중인 공연의 회차는 지금부터 3시간 뒤의 일시로만 바꿀 수 있습니다. |
-| 10 | (공개) 만료가 아닌 예매가 있음 | 409 `PERFORMANCE011` | 결제 대기 중이거나 결제된 적 있는(취소 포함) 예매가 있어 일시를 바꿀 수 없습니다. |
+| 10 | (공개) 만료가 아닌 예매가 있음 | 409 `PERFORMANCE011` | 결제 대기 중이거나 결제된 적 있는(취소 포함) 예매가 있어 일시를 바꿀 수 없습니다. 예매가 있는 회차는 연기로 바꿔 주세요. |
 | 11 | (공개) 판매 종료가 마지막 회차 시작보다 늦어짐 | 400 `PERFORMANCE408` | 판매 종료 일시는 마지막 회차 시작보다 늦을 수 없습니다. 판매 종료 일시를 `yyyy-MM-dd HH:mm` 이전으로 먼저 앞당겨 주세요. |
 | 12 | 같은 공연장의 다른 회차와 시간 겹침 | 409 `PERFORMANCE007` | SLR-12와 같음 |
 | - | 저장하는 순간 회차 상태·일시가 다른 작업으로 바뀜(락이 듣지 않은 경우) | 409 `COMMON004` | 기본. 다시 요청하면 위의 정확한 에러가 나옵니다 |
@@ -2091,15 +2563,301 @@ Body 없음. 공연장 좌석을 복사합니다(회차 1개 = 트랜잭션 1개
 }
 ```
 
-### SLR-15 회차 취소 — `POST /api/v1/seller/schedules/{scheduleId}/cancel`
+### SLR-26 회차 판매 일시 중지 — `POST /api/v1/seller/performances/{performanceId}/schedules/pause` (구현됨)
 
-**요청**
+공개(`PUBLISHED`) 공연의 회차 판매를 모두 또는 골라서 일시 중지합니다. 재개(SLR-27)로 다시 열 수 있습니다. 판매자(대표·담당자) 토큰만 쓸 수 있고 예매자·관리자 토큰은 403, 토큰이 없으면 401입니다. 사업체 번호는 토큰에서 꺼냅니다. 공연에는 "중지" 상태가 없고 회차의 상태만 바꿉니다.
+
+**요청** (모두, 또는 골라서)
+
+```json
+{ "all": true, "reason": "좌석 점검" }
+```
+
+```json
+{ "scheduleIds": [31, 33], "reason": "좌석 점검" }
+```
+
+- `all: true`와 `scheduleIds` 중 **정확히 하나**를 보냅니다. `all: false`는 보내지 않은 것과 같습니다.
+- `scheduleIds`: 빈 목록과 빈 값(`null`)은 400, 같은 번호는 한 번으로 봅니다.
+- `reason`: 필수, 앞뒤 공백을 뺀 255자 이하. 예매자 공연 상세(PFM-02)에 보이므로 화면의 입력창에서 알립니다.
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "performanceId": 12,
+    "changedScheduleIds": [31, 33],
+    "skipped": [
+      { "scheduleId": 32, "reason": "ALREADY_PAUSED" }
+    ]
+  }
+}
+```
+
+- 두 목록은 공연 일시가 빠른 순(같으면 회차 번호순)입니다.
+- **바꿀 수 있는 회차만 바꾸고** 나머지는 `skipped`에 이유와 함께 줍니다. `all: true`면 대상이 아닌 회차도 `skipped`에 나옵니다.
+
+| 회차 | 중지(SLR-26) | 재개(SLR-27) |
+|---|---|---|
+| 판매 중(`ON_SALE`), 시작 전 | 바꿈 | 건너뜀 `ALREADY_ON_SALE` |
+| 일시 중지(`PAUSED`), 시작 전 | 건너뜀 `ALREADY_PAUSED` (중지 사유도 그대로) | 바꿈 |
+| 취소(`CANCELED`) | 건너뜀 `CANCELED` | 건너뜀 `CANCELED` |
+| 연기(`POSTPONED`) | 건너뜀 `POSTPONED` | 건너뜀 `POSTPONED` |
+| 시작함(시작 시각이 지금 이전이거나 같음) | 건너뜀 `STARTED` | 건너뜀 `STARTED` |
+
+이유가 겹치면 `CANCELED` → `POSTPONED` → `STARTED` → `ALREADY_*` 순으로 하나만 줍니다.
+
+- 판매 오픈 전과 판매 종료 뒤에도 중지·재개할 수 있습니다.
+- 판매 좌석, `seatsGeneratedAt`, 점유, 예매, 공연 상태는 바꾸지 않습니다. 판매 좌석 자동 생성은 지금처럼 중지 회차도 만듭니다.
+
+**중지하면** (재개하면 모두 풀립니다)
+
+| 예매자 | 동작 |
+|---|---|
+| 새 대기열 입장, 좌석 점유 | 409 `BOOKING012` (대기열 확인은 최대 10초 늦게 반영) |
+| 대기 중 | 순번 유지, 입장만 멈춤 (`doc/queue-design.md`) |
+| 결제 준비·승인 | 409 `BOOKING012` (BKG-02·03) |
+| 중지 전에 승인을 시작한 결제 | 완료 |
+| 좌석 조회, 결제한 예매의 직접 취소 | 그대로 (취소 수수료는 평소 규정) |
+| 공연 목록·상세 | `PAUSED` (PFM-01·02). 상세의 저장분은 중지·재개 때 지워 바로 반영 |
+| 예매자 화면 | 좌석·결제 화면에 들어올 때, 예매·결제 버튼이 거절될 때, 새로 대기열에 들어갈 때 중지를 알면 알림 창을 띄우고, 확인(또는 닫기)하면 공연 상세로 보냄. 열어 둔 화면이 주기적으로 묻지는 않음. 이미 대기 중인 사람은 대기 화면에 남음 |
+
+**에러** (겹치면 위가 먼저. 취소된 공연에 다른 공연의 회차 번호를 보내면 `PERFORMANCE002`)
+
+| 순서 | 조건 | 코드 | 메시지 |
+|---|---|---|---|
+| 1 | 요청 형식 위반 | 400 `COMMON000` | 요청 검증 메시지 |
+| 2 | 없는 공연, 다른 사업체의 공연 | 404 `PERFORMANCE000` | 기본 |
+| 3 | 락을 1초 안에 잡지 못함 | 409 `COMMON004` | 기본(잠시 후 다시 시도) |
+| 4 | 취소된 공연 | 409 `PERFORMANCE002` | 취소된 공연의 회차는 중지하거나 재개할 수 없습니다. |
+| 5 | 작성 중 공연 | 409 `PERFORMANCE015` | 작성 중인 공연의 회차는 중지하거나 재개할 수 없습니다. |
+| 6 | 이 공연의 회차가 아닌 번호가 섞임(없는 번호 포함). 아무것도 바꾸지 않음 | 404 `PERFORMANCE008` | 기본 |
+| 7 | 바꿀 수 있는 회차가 하나도 없음 | 409 `PERFORMANCE016`(중지) / `PERFORMANCE017`(재개) | 중지할 수 있는 회차가 없습니다. / 재개할 수 있는 회차가 없습니다. |
+| 8 | 저장하는 순간 회차가 바뀜(락이 듣지 않은 경우). 전체를 되돌림 | 409 `COMMON004` | 기본 |
+
+- 락은 공연 단위(`performance:{공연 번호}`)라 회차 추가·수정, 공연 수정, 좌석 생성과 하나씩 처리됩니다. 바꿀 상태이고 아직 시작하지 않았을 때만 바꾸는 조건부 UPDATE를 함께 둡니다.
+- 좌석 점유(BKG-01)는 이 락을 잡지 않습니다. 중지 순간에 통과한 점유는 결제에서 막힙니다.
+- 감사 로그: **바뀐 회차마다 한 줄**, `SCHEDULE` / `PAUSE`, `target_id`는 회차 번호. 변경 전 `performanceId`·`status`, 변경 후 `performanceId`·`status`·`reason`. 변경과 한 트랜잭션이고 건너뛴 회차는 남기지 않습니다.
+
+### SLR-27 회차 판매 재개 — `POST /api/v1/seller/performances/{performanceId}/schedules/resume` (구현됨)
+
+일시 중지한 회차를 다시 판매 중으로 바꿉니다. 권한, 대상, 응답 모양, 검사 순서, 락은 SLR-26과 같습니다.
+
+**요청** (`reason` 없음)
+
+```json
+{ "all": true }
+```
+
+```json
+{ "scheduleIds": [31, 33] }
+```
+
+- **`all: true`는 말 그대로 모두입니다.** 따로 중지한 회차까지 재개합니다. 일부만 열려면 `scheduleIds`로 고릅니다.
+- 재개한 회차의 중지 사유는 비웁니다. 지난 사유는 감사 로그에 남습니다.
+- 사용이 중지된 공연장의 회차도 재개할 수 있습니다.
+- 감사 로그: `SCHEDULE` / `RESUME`, 변경 전 `performanceId`·`status`·`reason`(중지 사유), 변경 후 `performanceId`·`status`.
+
+### SLR-28 회차 연기 — `POST /api/v1/seller/schedules/{scheduleId}/postpone` (구현됨)
+
+이미 표를 산 사람이 있는 회차의 날짜를 바꿉니다. 판매자(대표·담당자) 토큰만 쓸 수 있고 예매자·관리자 토큰은 403, 토큰이 없으면 401입니다. 다른 사업체의 회차는 없는 회차와 같은 404 `PERFORMANCE008`입니다. (2026-11-27)
+
+**요청** (일정 미정)
+
+```json
+{ "reason": "출연자 건강 문제로 연기합니다", "newStartAt": null }
+```
+
+**요청** (새 일정과 함께)
+
+```json
+{ "reason": "공연장 사정으로 일정 변경", "newStartAt": "2026-12-27T19:00:00", "freeCancelUntil": "2026-12-20T23:59:00" }
+```
+
+- `reason` 필수, 앞뒤 공백을 뺀 255자 이하. 예매자 공연 상세에 보입니다.
+- `newStartAt` 선택. 없으면 일정 미정입니다.
+- `freeCancelUntil` 선택이고 `newStartAt`이 있을 때만 받습니다.
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "scheduleId": 31,
+    "status": "POSTPONED",
+    "startAt": "2026-12-20T19:00:00",
+    "postponement": {
+      "postponementId": 5,
+      "oldStartAt": "2026-12-20T19:00:00",
+      "newStartAt": null,
+      "reason": "출연자 건강 문제로 연기합니다",
+      "freeCancelUntil": null,
+      "createdAt": "2026-11-27T10:00:00"
+    }
+  }
+}
+```
+
+| | 일정 미정 | 새 일정 |
+|---|---|---|
+| 회차 `status` | `POSTPONED` (중지 사유는 비움) | 그대로 (판매 중·일시 중지) |
+| 회차 `startAt` | 원래 일시 | 새 일시 |
+| 대기열·점유 | 409 `BOOKING013`, 대기하던 사람은 줄에서 뺌 | 그대로 |
+| 결제 | 409 `BOOKING013` | 연기 전에 만든 결제 대기 예매만 409 `BOOKING013` |
+| 연기 전 예매의 취소 | 확정 전까지 수수료 0% | `freeCancelUntil`까지 0%, 그 뒤에는 새 일시 기준 규정 |
+
+- **연기할 수 있는 회차**: 공개(`PUBLISHED`) 공연의 아직 시작하지 않은 판매 중·일시 중지 회차. 판매 오픈 전, 판매 종료 뒤, 공연 당일(시작 전)에도 되고 예매가 없어도 됩니다. 날짜를 바꿔 연기한 회차는 다시 연기할 수 있습니다(이력이 쌓임).
+- **새 일시 조건**: 회차 수정(SLR-13)의 공개 공연 조건과 같습니다. 앞당길 수 있고, 지금 일시와 같으면 거절합니다.
+- **무료 취소 마감** (새 일정이 있을 때)
+  - 비우면 `min(max(지금 + 14일, 안 지난 이전 마감), 새 일시)`
+  - 보내면 `min(max(지금 + 7일(임시), 안 지난 이전 마감), 새 일시)` 이상, 새 일시 이하
+  - 서버가 계산한 값은 분 단위로 자릅니다.
+  - 일정 미정이면 이력에 연기일 + 14일을 저장하지만(`NOT NULL`) 판단에 쓰지 않고 응답에는 `null`입니다.
+- 예매를 한꺼번에 바꾸지 않습니다. 알림(메일·문자)은 보내지 않습니다.
+
+**에러** (위가 먼저)
+
+| 순서 | 조건 | 코드 | 메시지 |
+|---|---|---|---|
+| 1 | 요청 형식: 사유 없음·255자 초과, 지난 `newStartAt`·`freeCancelUntil`, `newStartAt` 없이 `freeCancelUntil` | 400 `COMMON000` | 검증 메시지 |
+| 2 | `freeCancelUntil`이 `newStartAt`보다 늦음 | 400 `PERFORMANCE022` | 무료 취소 마감은 새 공연 일시보다 늦을 수 없습니다. |
+| 3 | 없는 회차, 다른 사업체의 회차 | 404 `PERFORMANCE008` | 기본 |
+| 4 | 락을 1초 안에 잡지 못함 | 409 `COMMON004` | 기본 |
+| 5 | 취소된 공연 | 409 `PERFORMANCE002` | 기본 |
+| 6 | 작성 중 공연 | 409 `PERFORMANCE019` | 작성 중인 공연의 회차는 연기하지 않고 일시를 수정해 주세요. |
+| 7 | 취소된 회차 | 409 `PERFORMANCE501` | 취소된 회차는 연기할 수 없습니다. |
+| 8 | 일정 미정으로 연기된 회차 | 409 `PERFORMANCE020` | 일정 미정으로 연기된 회차입니다. 새 일정을 확정해 주세요. |
+| 9 | 이미 시작한 회차 | 400 `PERFORMANCE502` | 이미 시작한 회차는 연기할 수 없습니다. |
+| 10 | (새 일정) 지금 일시와 같음 | 400 `PERFORMANCE023` | 지금 공연 일시와 같은 일시로는 연기할 수 없습니다. |
+| 11 | (새 일정) 판매 오픈보다 늦지 않음 | 400 `PERFORMANCE407` | SLR-13과 같음 |
+| 12 | (새 일정) 판매 종료가 마지막 회차보다 늦어짐 | 400 `PERFORMANCE408` | SLR-13과 같음 |
+| 13 | (새 일정) 같은 공연장 겹침(자기 회차 제외) | 409 `PERFORMANCE007` | SLR-13과 같음 |
+| 14 | (새 일정) 마감이 하한보다 이름 | 400 `PERFORMANCE022` | 무료 취소 마감은 `yyyy-MM-dd HH:mm` 이후여야 합니다. |
+| 15 | 저장 순간 회차가 바뀜(조건부 UPDATE 0행) | 409 `COMMON004` | 기본 |
+
+- 락은 공연 단위(`performance:{공연 번호}`)이고, 판매 중·일시 중지이며 시작 전일 때만 바꾸는 조건부 UPDATE를 함께 둡니다. 좌석 점유와 결제 승인은 이 락을 잡지 않아 같은 순간에 통과한 요청은 막지 못합니다. (알고 감수, `seller-progress.md` DB 관련 TODO)
+- 커밋 뒤 공연 상세 저장분을 지웁니다. 대기열의 회차 상태 기억은 최대 10초 늦습니다.
+- 감사 로그: `SCHEDULE` / `POSTPONE`. 변경 전 `performanceId`·`status`·`startAt`, 변경 후 `performanceId`·`status`·`startAt`(미정이면 `null`)·`reason`·`freeCancelUntil`(미정이면 `null`). 이력 저장과 한 트랜잭션입니다.
+
+### SLR-29 연기 회차 새 일정 확정 — `POST /api/v1/seller/schedules/{scheduleId}/postpone/confirm` (구현됨)
+
+일정 미정(`POSTPONED`) 회차의 새 일시를 정하고 **판매 중(`ON_SALE`)**으로 바꿉니다. 중지한 상태에서 연기했어도 판매가 열립니다. 권한·404·락·응답 모양은 SLR-28과 같습니다.
+
+```json
+{ "newStartAt": "2027-01-10T19:00:00", "freeCancelUntil": "2027-01-03T23:59:00" }
+```
+
+- `newStartAt` 필수. 원래 일시를 다시 골라도 되고, 원래 일시가 지났어도 확정할 수 있습니다.
+- `freeCancelUntil` 선택. 기본·상한·하한은 SLR-28과 같되 **이전 마감은 보지 않습니다**(미정이었으므로).
+- 연기 때 만든 이력의 `new_start_at`·`free_cancel_until`을 채웁니다. 새 이력을 만들지 않아 연기 전에 산 사람이 그대로 무료 취소 대상입니다.
+- 에러 순서: 400 `COMMON000` → 400 `PERFORMANCE022`(마감 > 새 일시) → 404 `PERFORMANCE008` → 409 `COMMON004`(락) → 409 `PERFORMANCE002` → 409 `PERFORMANCE501`(취소된 회차는 새 일정을 확정할 수 없습니다.) → 409 `PERFORMANCE021`(일정 미정으로 연기된 회차만 새 일정을 확정할 수 있습니다.) → 400 `PERFORMANCE407` → 400 `PERFORMANCE408` → 409 `PERFORMANCE007` → 400 `PERFORMANCE022`(하한) → 409 `COMMON004`(0행)
+- 감사 로그: `SCHEDULE` / `POSTPONE_CONFIRM`, 전후 항목은 SLR-28과 같습니다.
+
+### SLR-30 회차 구역별 보류석 현황 — `GET /api/v1/seller/schedules/{scheduleId}/zones` (구현됨)
+
+판매자(대표·담당자)가 보류석을 지정할 구역을 고를 때 씁니다. **작성 중·취소된 공연과 회차도** 보입니다. 없는 회차, 다른 사업체의 회차는 404 `PERFORMANCE008`입니다.
+
+```json
+{
+  "scheduleId": 31,
+  "layoutKey": "sample-arena",
+  "seatsGenerated": true,
+  "zones": [
+    { "zoneId": 12, "name": "F2구역", "floor": "1층", "grade": "R", "price": 154000,
+      "total": 220, "availableSeats": 180, "reservedSeats": 8 }
+  ]
+}
+```
+
+- 구역 순서·`grade`·`price`·`total`은 PFM-03과 같습니다. 좌석 수는 판매 가능(`AVAILABLE`)과 판매자 보류(`RESERVED`)만 셉니다. (나머지 상태는 SLR-17)
+- 판매 좌석을 만들지 않은 회차는 에러가 아니라 `seatsGenerated: false`이고 `availableSeats`·`reservedSeats`가 `null`입니다. `layoutKey`가 없는 공연장은 `null`입니다.
+- 캐시하지 않습니다.
+
+### SLR-31 회차 구역 좌석 (판매자) — `GET /api/v1/seller/schedules/{scheduleId}/zones/{zoneId}/seats` (구현됨)
+
+응답 모양은 PFM-04와 같습니다(`zoneId`, `name`, `seats[seatId, row, number, sortOrder, status]`). 내 회차면 작성 중·취소도 보이는 것만 다릅니다. 점유자·예매 정보는 주지 않습니다.
+
+에러 순서: 404 `PERFORMANCE008`(없는·남의 회차) → 409 `PERFORMANCE600`(판매 좌석 미생성) → 404 `PERFORMANCE201`(그 회차 공연장의 구역이 아님)
+
+### SLR-32 보류석 지정 — `POST /api/v1/seller/schedules/{scheduleId}/seats/reserve` (구현됨)
+### SLR-33 보류석 해제 — `POST /api/v1/seller/schedules/{scheduleId}/seats/release` (구현됨)
+
+지정은 판매 가능(`AVAILABLE`) 좌석을 판매자 보류(`RESERVED`)로, 해제는 보류석을 판매 가능으로 바꿉니다. 해제한 좌석은 판매 중이면 바로 예매할 수 있습니다. 판매자(대표·담당자) 모두 할 수 있습니다.
+
+**요청**: `seatIds`와 `zoneIds` 중 **정확히 하나**
+
+```json
+{ "seatIds": [9301, 9302, 9303] }
+```
+
+```json
+{ "zoneIds": [12, 13] }
+```
+
+| 필드 | 조건 |
+|---|---|
+| `seatIds` | 1~500개(임시), `null` 원소 불가, 같은 번호는 한 번. 여러 구역의 좌석을 섞어도 됩니다 |
+| `zoneIds` | 1개 이상, `null` 원소 불가, 같은 번호는 한 번. 그 구역에서 바꿀 수 있는 좌석 전부입니다 |
+
+**언제 할 수 있나**
+
+| | 지정 (SLR-32) | 해제 (SLR-33) |
+|---|---|---|
+| 공연 | 작성 중·공개 | 작성 중·공개 |
+| 회차 | 취소·시작한 회차 불가. **판매 오픈 전까지만** (작성 중 공연은 오픈 일시가 없으면 가능) | 취소·시작한 회차 불가. 판매 중·종료 뒤에도 가능 |
+| 일정 미정 연기(`POSTPONED`) | 원래 일시가 지나도 시작하지 않은 것으로 봅니다(오픈 조건은 같음) | 원래 일시가 지나도 가능 |
+
+**응답** (200) — `seatIds`로 보냈을 때
+
+```json
+{ "scheduleId": 31, "changedSeatIds": [9301, 9303], "skipped": [{ "seatId": 9302, "status": "HELD" }] }
+```
+
+- 바꿀 수 있는 좌석만 바꾸고 나머지는 `skipped`에 **지금 상태**와 함께 담습니다. 두 목록은 좌석 번호순입니다.
+
+`zoneIds`로 보냈을 때
+
+```json
+{ "scheduleId": 31, "zones": [{ "zoneId": 12, "changedSeats": 212 }, { "zoneId": 13, "changedSeats": 0 }] }
+```
+
+- 좌석 번호 대신 구역마다 바뀐 수를 공연장의 화면 순서로 줍니다.
+
+**에러** (겹치면 위가 먼저)
+
+| 순서 | 조건 | 코드 | 메시지 |
+|---|---|---|---|
+| 1 | 요청 형식(둘 다 있거나 둘 다 없음, 빈 목록·`null`, 500개 초과) | 400 `COMMON000` | 필드별 메시지 |
+| 2 | 없는 회차, 다른 사업체의 회차 | 404 `PERFORMANCE008` | 기본 |
+| 3 | 락을 1초 안에 잡지 못함 | 409 `COMMON004` | 기본 |
+| 4 | 취소된 공연 | 409 `PERFORMANCE002` | 취소된 공연은 보류석을 지정(해제)할 수 없습니다. |
+| 5 | 취소된 회차 | 409 `PERFORMANCE501` | 취소된 회차는 보류석을 지정(해제)할 수 없습니다. |
+| 6 | 시작한 회차 (일정 미정 제외) | 400 `PERFORMANCE502` | 이미 시작한 회차는 보류석을 지정(해제)할 수 없습니다. |
+| 7 | (지정만) 판매 오픈이 지남 | 409 `PERFORMANCE604` | 판매가 시작된 회차는 보류석을 지정할 수 없습니다. 판매를 일시 중지해도 지정할 수 없습니다. |
+| 8 | 판매 좌석 미생성 | 409 `PERFORMANCE600` | 판매 좌석을 먼저 생성해 주세요. |
+| 9 | 이 회차 좌석이 아닌 번호가 섞임 / 이 회차 공연장의 구역이 아닌 번호가 섞임 | 404 `PERFORMANCE601` / `PERFORMANCE201` | 아무것도 바꾸지 않습니다 |
+| 10 | 바뀐 좌석이 하나도 없음 | 409 `PERFORMANCE602`(지정) / `603`(해제) | 보류할 수 있는 좌석이 없습니다. / 해제할 수 있는 보류석이 없습니다. |
+
+- 락은 공연 단위(`performance:{공연 번호}`)이고, 상태 조건이 있는 UPDATE를 함께 둡니다. 좌석 락은 잡지 않습니다. 예매자 점유와 겹치면 먼저 바꾼 쪽만 성공합니다.
+- 조회 캐시는 지우지 않습니다. 예매자 구역 요약·목록은 몇 초 뒤 만료로 따라옵니다. 남은 판매 가능 좌석을 모두 보류하면 그 회차는 `SOLD_OUT`으로 보입니다.
+- 감사 로그: `SCHEDULE` / `SEAT_RESERVE`·`SEAT_RELEASE`, 요청 한 번에 한 줄. 전후에 `performanceId`·`status`, 후에는 **바뀐 것만** 담습니다. `seatIds`는 `seats[seatId, zone, row, number]`, `zoneIds`는 `zones[zoneId, zone, changedSeats]`입니다(수천 석일 수 있어 좌석을 나열하지 않음).
+
+### SLR-15 회차 취소 — `POST /api/v1/seller/schedules/{scheduleId}/cancel` (구현됨)
+
+대표·담당자 모두 취소할 수 있습니다. **되돌릴 수 없습니다.**
+
+**요청** (`reason`은 필수, 앞뒤 공백을 뺀 500자 이하)
 
 ```json
 { "reason": "출연자 사정으로 회차 취소" }
 ```
-
-환불은 수수료 0%로 `refund`를 만들어 스케줄러가 한 건씩 처리.
 
 **응답 200**
 
@@ -2116,11 +2874,31 @@ Body 없음. 공연장 좌석을 복사합니다(회차 1개 = 트랜잭션 1개
 }
 ```
 
-**에러**(코드 미정): 409 이미 취소된 회차
+- `refundRequestedCount`는 **취소 시점의 결제 완료(`PAID`)·일부 취소(`PARTIAL_CANCELED`) 예매 수**입니다. 좌석 수가 아닙니다. 환불은 이 요청 뒤에 스케줄러가 만들므로, 취소 순간에 늦게 확정되는 결제는 빠질 수 있습니다. (그 예매도 환불 대상입니다)
+- 취소할 수 있는 회차는 취소되지 않았고 **아직 시작하지 않았거나 일정 미정(`POSTPONED`)**인 회차입니다. 일정 미정 회차는 원래 일시가 지났어도 열린 적이 없어 취소할 수 있습니다. 시작 일시 정각부터는 불가입니다. 판매 중·일시 중지 회차, 작성 중(`DRAFT`) 공연의 회차, 마지막 남은 회차도 취소할 수 있고, 마지막 회차를 취소해도 공연은 공개로 남습니다(회차를 다시 추가할 수 있음).
+- 회차 상태를 `CANCELED`로 바꾸고 중지 사유를 비우며 취소 사유(`cancel_reason`)를 저장합니다. 감사 로그(`SELLER`, `SCHEDULE`, `CANCEL`, 전 `performanceId`·`status`, 후 `reason` 포함)를 같은 트랜잭션에 남기고, 저장하지 못하면 취소도 되돌립니다.
+- 요청 안에서는 환불을 만들지도 토스를 부르지도 않습니다. 락은 공연 단위(`performance:{공연 번호}`)이고, 커밋·락 해제 뒤 예매자 공연 상세 캐시를 지웁니다. 좌석 점유는 이 락을 잡지 않아 취소 순간의 점유는 막지 못하지만 그 예매는 결제가 막혀 만료됩니다.
 
-### SLR-16 공연 취소 — `POST /api/v1/seller/performances/{performanceId}/cancel`
+**환불 (스케줄러는 추후 구현, 2026-11-27)**: 지금은 취소해도 환불이 만들어지지 않습니다. 취소 회차의 결제 완료 예매는 "결제 완료"로 남고 직접 취소도 막힙니다. **스케줄러가 `dev`에 들어오기 전에는 운영에 배포하지 않습니다.** 스케줄러가 지킬 것은 5부 5-2 ④와 `doc/later/README.md`에 적었습니다.
 
-**요청**
+**취소 뒤 막히는 것**: 결제 준비·승인(409 `BOOKING007`), 예매자의 직접 취소(409 `BOOKING008`), 좌석 점유·대기열·중지·재개·연기·보류석·좌석 생성(기존 에러).
+
+**에러** (겹치면 위가 먼저)
+
+| HTTP | 코드 | 언제 |
+|---|---|---|
+| 400 | `COMMON000` | 취소 사유가 비었거나 500자 초과 |
+| 404 | `PERFORMANCE008` | 없는 회차, 다른 사업체의 회차 |
+| 409 | `COMMON004` | 같은 공연의 다른 변경과 겹쳐 락을 1초 안에 잡지 못함, 또는 확인 뒤 저장 전에 회차가 바뀜 |
+| 409 | `PERFORMANCE002` | 취소된 공연 |
+| 409 | `PERFORMANCE501` | 이미 취소한 회차 |
+| 400 | `PERFORMANCE502` | 이미 시작한 회차 (일정 미정 회차는 제외) |
+
+### SLR-16 공연 취소 — `POST /api/v1/seller/performances/{performanceId}/cancel` (구현됨)
+
+대표·담당자 모두 취소할 수 있습니다. **공개(`PUBLISHED`) 공연만** 취소하고 **되돌릴 수 없습니다.** 작성 중 공연은 삭제(SLR-25)를 씁니다.
+
+**요청** (`reason`은 필수, 앞뒤 공백을 뺀 500자 이하)
 
 ```json
 { "reason": "공연 전체 취소" }
@@ -2142,7 +2920,38 @@ Body 없음. 공연장 좌석을 복사합니다(회차 1개 = 트랜잭션 1개
 }
 ```
 
-**에러**(코드 미정): 409 이미 취소된 공연
+- **취소하는 회차**는 회차 취소(SLR-15)와 같은 조건입니다(취소되지 않았고 시작 전이거나 일정 미정). **이미 시작한 회차**는 상태를 바꾸지 않고 그 예매도 환불하지 않습니다.
+- 회차가 없거나 모두 따로 취소한 공연은 취소할 수 있습니다. 취소되지 않은 회차가 있는데 모두 시작했으면 취소할 수 없습니다.
+- `canceledScheduleCount`와 `refundRequestedCount`는 **이번 요청으로 취소한 회차**만 셉니다. 먼저 따로 취소한 회차는 빠지고 취소 사유도 그대로입니다.
+- 공연과 대상 회차를 `CANCELED`로 바꾸고 회차의 중지 사유를 비우고 취소 사유를 저장합니다. 공연에는 사유 컬럼이 없어 회차와 감사 로그에만 남습니다. 감사 로그(`SELLER`, `PERFORMANCE`, `CANCEL`, 후에 취소한 회차 번호 포함) 한 줄을 같은 트랜잭션에 남깁니다.
+- 락·환불·캐시 삭제는 회차 취소와 같습니다. 취소한 공연은 예매자 목록에서 빠지고 상세는 404입니다.
+
+**에러** (겹치면 위가 먼저)
+
+| HTTP | 코드 | 언제 |
+|---|---|---|
+| 400 | `COMMON000` | 취소 사유가 비었거나 500자 초과 |
+| 404 | `PERFORMANCE000` | 없는 공연, 다른 사업체의 공연 |
+| 409 | `COMMON004` | 락을 1초 안에 잡지 못함, 또는 확인 뒤 저장 전에 공연·회차가 바뀜 |
+| 409 | `PERFORMANCE002` | 이미 취소한 공연 |
+| 409 | `PERFORMANCE013` | 작성 중 공연 |
+| 409 | `PERFORMANCE010` | 취소할 회차 없이 모두 시작함 |
+
+### SLR-25 작성 중 공연 삭제 — `DELETE /api/v1/seller/performances/{performanceId}` (구현됨)
+
+대표·담당자 모두 삭제할 수 있습니다. **작성 중(`DRAFT`) 공연만** 지우고 **되돌릴 수 없습니다.** 요청 본문은 없고 응답 `data`는 `null`입니다.
+
+- 공연과 회차, 등급, 구역 설정, 판매 좌석(판매자 보류석 포함), 상세 이미지 행을 한 트랜잭션에서 완전히 지웁니다. 업로드한 이미지 파일은 지우지 않습니다.
+- 작성 중 공연은 공개한 적이 없어 예매·결제·환불이 없습니다. 감사 로그(`SELLER`, `PERFORMANCE`, `DELETE`, 전 `status`·`title`, 후 없음)를 남깁니다.
+- 락은 공연 단위(`performance:{공연 번호}`)입니다. 공개와 겹쳐도 "작성 중일 때만 지운다"는 조건이 막고, 등급 추가(SLR-09)도 같은 락이라 지워진 공연의 등급 행이 남지 않습니다.
+
+**에러** (겹치면 위가 먼저)
+
+| HTTP | 코드 | 언제 |
+|---|---|---|
+| 404 | `PERFORMANCE000` | 없는 공연(이미 삭제 포함), 다른 사업체의 공연 |
+| 409 | `COMMON004` | 락을 1초 안에 잡지 못함, 또는 확인 뒤 지우기 전에 상태가 바뀜 |
+| 409 | `PERFORMANCE014` | 공개했거나 취소한 공연 |
 
 ### SLR-17 판매 현황 — `GET /api/v1/seller/performances/{performanceId}/sales` (구현됨)
 
@@ -2257,6 +3066,122 @@ Query: `title`, `status`(여러 개), `from`, `to`, `page`, `size` — BKG-04의
 
 - 내 사업체 공연의 예매 하나를 상태와 상관없이 줍니다. 응답은 SLR-23 항목과 같은 모양입니다.
 - 다른 사업체 공연의 예매·없는 예매는 404 `BOOKING006`입니다. (번호가 있는지 알려주지 않으려고 같은 응답)
+- SLR-18·23·24의 `delivery`에는 `carrier`, `trackingNo`, `shippedAt`도 있습니다. (발송 처리 SLR-40~42, 발송 전이면 모두 `null`)
+
+### 발송 처리 (SLR-40~42) 공통 규칙
+
+> 2026-11-27 설계, 2026-11-28 구현. 배송 테이블은 만들지 않고 `booking`의 택배사·송장번호와 새 컬럼 `shipped_at`에 저장합니다(`part4` 4-2). 판매자는 택배사 시스템과 파일을 주고받아 송장을 매기는 것이 보통이라, **배송 대상을 내려받고(SLR-40) 송장을 채운 파일을 한 번에 올리는(SLR-42)** 흐름을 기본으로 하고, 오타 수정·몇 건 발송은 단건(SLR-41)으로 합니다. 택배사 API 연동(송장 자동 발급, 배송 상태 추적)은 판매자마다 택배 계약이 달라 하지 않습니다(`doc/later`).
+
+| 항목 | 규칙 |
+|---|---|
+| 쓰는 사람 | 대표·담당자 모두 (발송은 담당자 업무). 사업체 번호는 토큰에서 꺼냄 |
+| 발송할 수 있는 예매 | 수령 방법 `DELIVERY`이고 상태가 결제 완료(`PAID`)·일부 취소(`PARTIAL_CANCELED`) |
+| 택배사 | 설정 목록의 코드만 받음(`app.booking.delivery.carriers`: 코드·이름·조회 주소 틀). 처음 목록은 `CJ`(CJ대한통운), `EPOST`(우체국택배), `HANJIN`(한진택배), `LOTTE`(롯데택배), `LOGEN`(로젠택배) (임시). 조회 주소(`tracking-url`)는 끝에 송장번호를 붙여 씀. 값은 `application.yaml`. 2026-11-28에 가짜 송장번호로 열어 CJ·우체국·한진·로젠은 번호를 읽는 것을 확인했고, **롯데는 페이지가 열리는 것까지만 확인**(실제 송장으로 확인 필요) |
+| 송장번호 | 필수, 영문·숫자·하이픈 1~50자 (임시). 같은 송장번호를 여러 예매에 넣을 수 있음 (한 사람의 예매 여러 건을 한 상자로 보내는 경우) |
+| 다시 입력하면 | 택배사·송장번호를 덮어씀(오타 수정). **발송 시각(`shippedAt`)은 처음 값을 유지**해서 같은 파일을 다시 올려도 발송일이 바뀌지 않음 |
+| 발송 시각 | 처음 송장을 넣은 시각 |
+| 동시 입력 | 락 없이 나중 요청의 값이 남음. 그사이 예매가 취소되면 상태 조건부 UPDATE가 막음 |
+| 발송 뒤 예매자 취소 (BKG-06) | 발송한 예매는 온라인 취소를 막고 문의로 안내하는 방향. 예매 취소 담당(C님)과 정한 뒤 BKG-06에 반영 (미확정) |
+| 예매자 화면 (BKG-05) | `delivery`에 `shippedAt`과 조회 주소(`trackingUrl`, 설정의 틀에 송장번호를 붙임)를 더함. 예매자 조회 담당(B님)과 정한 뒤 BKG-05에 반영 (미확정) |
+
+### SLR-40 배송 대상 목록 — `GET /api/v1/seller/performances/{performanceId}/deliveries` (구현됨)
+
+Query: `scheduleId`(선택), `shipped`(선택, 기본 `false`)
+
+- 내 사업체 공연의 발송할 수 있는 예매(위 공통 규칙)를 줍니다. 판매자가 파일로 내려받아 택배사 시스템에 올리는 용도입니다.
+- `shipped=false`(기본)이면 아직 발송하지 않은 예매만, `true`면 발송한 예매만 줍니다. `scheduleId`를 주면 그 회차만 줍니다. (다른 공연의 회차면 빈 목록)
+- **페이징 없이 전부** 줍니다. 파일 하나로 내려받기 위해서입니다. 한 공연의 배송 예매는 많아야 좌석 수 ÷ 1인 최대 매수 정도라고 보고(추정, 재 보지 않음) 상한을 두지 않습니다.
+- 정렬은 회차 시작 시각 순, 같으면 예매 시각 순(먼저 산 예매 먼저)으로 고정입니다.
+- 파일(CSV·엑셀) 만들기는 프론트가 합니다. 엑셀에서 열 때 한글이 깨지지 않게 CSV면 BOM을 붙입니다.
+- 취소된 공연·작성 중 공연도 조회할 수 있습니다. (발송할 수 있는 예매가 없으면 빈 목록)
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": [
+    {
+      "bookingId": 1001,
+      "bookingNo": "20261125KCZB03R",
+      "scheduleId": 31,
+      "scheduleStartAt": "2026-12-20T19:00:00",
+      "recipientName": "김받는",
+      "recipientPhone": "01099990000",
+      "recipientAddress": "서울 가상구 1",
+      "seatCount": 2,
+      "carrier": null,
+      "trackingNo": null,
+      "shippedAt": null
+    }
+  ]
+}
+```
+
+- `seatCount`는 남은 표 장수입니다. 봉투에 넣을 티켓 수를 맞추는 데 씁니다.
+
+**에러** (확인 순서대로): 403 `AUTH100` 판매자가 아님 · 400 `COMMON000` `shipped`·`scheduleId` 형식 오류 · 404 `PERFORMANCE000` 남의 공연·없는 공연
+
+### SLR-41 송장 입력 (단건) — `PUT /api/v1/seller/bookings/{bookingId}/delivery` (구현됨)
+
+```json
+{ "carrier": "CJ", "trackingNo": "123456789012" }
+```
+
+- 예매 하나의 택배사·송장번호를 넣거나 고칩니다. 처음 넣으면 발송 시각이 채워집니다.
+- 응답은 SLR-24와 같은 모양(바뀐 예매)입니다.
+
+**에러** (확인 순서대로)
+
+| HTTP | 코드 | 언제 |
+|---|---|---|
+| 403 | `AUTH100` | 판매자가 아님 |
+| 400 | `COMMON000` | 형식 오류, 목록에 없는 택배사 코드 |
+| 404 | `BOOKING006` | 남의 예매·없는 예매 (번호가 있는지 알려주지 않으려고 같은 응답) |
+| 409 | `BOOKING014` | 배송 예매가 아님 (현장 수령) |
+| 409 | `BOOKING015` | 발송할 수 없는 상태 (결제 대기·만료·전체 취소). 읽은 뒤 그사이 취소돼 UPDATE가 0행일 때도 같은 코드 |
+
+### SLR-42 송장 일괄 입력 — `PUT /api/v1/seller/performances/{performanceId}/deliveries` (구현됨)
+
+```json
+{
+  "items": [
+    { "bookingNo": "20261125KCZB03R", "carrier": "CJ", "trackingNo": "123456789012" },
+    { "bookingNo": "20261125QWER12T", "carrier": "CJ", "trackingNo": "123456789013" }
+  ]
+}
+```
+
+- SLR-40로 내려받은 파일에 송장을 채워 올린 것을 한 번에 반영합니다. 파일 읽기는 프론트가 하고 서버는 JSON 배열을 받습니다. 예매는 파일에 보이는 **예매 번호**로 찾습니다.
+- 한 번에 1~1,000건(임시, 설정 `app.booking.delivery.bulk-max-size`)입니다.
+- **형식 오류는 요청 전체를 거절**합니다(400). 파일 자체가 잘못된 것이라 고쳐서 다시 올려야 하기 때문입니다. 메시지에 `items[3].trackingNo: …`처럼 몇 번째 항목인지(0부터)가 나옵니다. 한 요청에 같은 예매 번호가 두 번 나와도 400입니다.
+- **상태 오류는 그 행만 실패**하고 나머지는 반영합니다. 올리는 사이 취소된 예매 때문에 파일 전체를 다시 올리지 않게 하려는 것입니다.
+- 이미 발송한 예매는 덮어씁니다(공통 규칙). 같은 파일을 다시 올려도 결과가 같습니다.
+- 예매 조회와 송장 저장은 조회 한 번과 UPDATE 한 번으로 처리합니다. 감사 로그는 바뀐 예매마다 한 줄씩 저장해 그만큼 INSERT가 늘어납니다. (상한 건수의 시간은 측정하지 않음)
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "total": 2,
+    "succeeded": 1,
+    "failed": [
+      { "row": 1, "bookingNo": "20261125QWER12T", "code": "BOOKING015", "message": "발송할 수 없는 예매입니다." }
+    ]
+  }
+}
+```
+
+- `row`는 `items`에서의 위치(0부터)입니다. 프론트가 파일의 줄 번호로 바꿔 보여 줍니다.
+- 행별 실패 코드: `BOOKING006` 없는 예매 번호·이 공연의 예매가 아님(구분하지 않음) · `BOOKING014` 배송 예매가 아님 · `BOOKING015` 발송할 수 없는 상태
+
+**에러** (요청 전체, 확인 순서대로): 403 `AUTH100` 판매자가 아님 · 400 `COMMON000` 형식 오류·택배사 코드·건수(0건, 1,000건 초과)·예매 번호 중복 · 404 `PERFORMANCE000` 남의 공연·없는 공연 · 409 `COMMON003` DB 제약 위반(서비스 검사를 통과했다면 일어나지 않는 경우. 한 UPDATE로 묶여 있어 전체가 반영되지 않음)
 
 ### SLR-19 취소 규정 목록 — `GET /api/v1/seller/cancel-policies` (구현됨)
 
@@ -2378,6 +3303,8 @@ Query: `page`, `size`
 | 400 | `PERFORMANCE101` | 구간끼리의 규칙 위반 (이유는 메시지로 구분) |
 | 409 | `PERFORMANCE104` | 같은 사업체에 같은 이름의 규정이 있음, 또는 기본 규정과 같은 이름 |
 
+**감사 로그**: `CANCEL_POLICY` / `CREATE`, `target_id`는 규정 번호. 변경 전 값은 없고 변경 후 `name`·`rules`입니다. 거절된 요청은 남기지 않습니다.
+
 ### SLR-22 취소 규정 수정 — `PUT /api/v1/seller/cancel-policies/{cancelPolicyId}` (구현됨)
 
 요청은 SLR-21과 같은 필드와 규칙이며, 이름과 규정 구간을 전체 교체합니다. 로그인한 사업체 소유 규정만 수정할 수 있습니다. 기본 규정과, 공개(`PUBLISHED`)되었거나 취소(`CANCELED`)된 공연에 적용 중인 규정은 수정할 수 없습니다. 작성 중(`DRAFT`) 공연만 쓰는 규정은 수정할 수 있고, 그 공연들에는 바뀐 내용이 적용됩니다. 삭제 API는 이번 범위에서 제공하지 않습니다.
@@ -2400,6 +3327,8 @@ Query: `page`, `size`
 | 409 | `PERFORMANCE103` | 공개되었거나 취소된 공연이 쓰는 규정 |
 | 409 | `PERFORMANCE104` | 같은 사업체의 다른 규정이나 기본 규정과 같은 이름 |
 | 409 | `COMMON004` | 같은 규정을 동시에 수정하거나 그 규정을 쓰는 공연을 공개하는 중이라 락(`cancel-policy:{규정 번호}`)을 1초 안에 잡지 못함 (잠시 후 다시 시도) |
+
+**감사 로그**: `CANCEL_POLICY` / `UPDATE`, `target_id`는 규정 번호. 변경 전·후에 **바뀐 항목만**(`name`, `rules`) 담고, 구간이 하나라도 바뀌면 `rules`는 목록 전체입니다. 값이 그대로면(구간을 보낸 순서만 다른 경우 포함) 200이고 남기지 않습니다. 거절된 요청(기본 규정, 남의 규정, 잠긴 규정 등)도 남기지 않습니다. 에러 순서, 락, 응답은 그대로입니다.
 
 ## 5. 관리자 (`/api/v1/admin/**`)
 
@@ -2551,6 +3480,99 @@ Body 없음. 처리 관리자·시각을 기록하고 감사 로그를 남깁니
 ```
 
 **에러**: 401 `AUTH200` 토큰 없음 · 403 `AUTH100` 관리자가 아님 · 404 `SELLER006` 사업체 없음 · 409 `SELLER007` 이미 처리된 사업체 · 400 `COMMON000` 사유가 없거나 공백뿐이거나 500자를 넘음, 번호가 숫자가 아님
+
+### ADM-10 공연장 목록 — `GET /api/v1/admin/venues` (관리자, 구현됨, 2026-11-27)
+
+Query: `status`(`ACTIVE`·`INACTIVE`, 비우면 전체), `region`(정확히 같은 것만), `keyword`(이름 부분 일치), `page`, `size`(기본·최대 20). 이름순(같으면 번호순)이고 정렬은 고정입니다. 항목: `venueId`, `name`, `address`, `region`, `totalSeats`, `layoutKey`, `status`, `updatedAt`.
+
+### ADM-11 공연장 사용 중지 — `POST /api/v1/admin/venues/{venueId}/deactivate` (관리자, 구현됨, 2026-11-27)
+
+**요청** (둘 다 필수. `reason`은 앞뒤 공백을 뺀 400자 이하)
+
+```json
+{ "reason": "리모델링 공사로 대관 중단", "mode": "CANCEL_ALL" }
+```
+
+| `mode` | 동작 |
+|---|---|
+| `BLOCK_NEW` | 공연장만 `INACTIVE`. 새 판매(공연 등록·작성 중 공연장 변경·공개·회차 추가)를 막고 이미 만든 회차의 판매·관리는 그대로 |
+| `CANCEL_ALL` | 위에 더해 이 공연장 **공개 공연**의 시작하지 않은 회차(일정 미정 연기 포함)를 모두 취소하고, 취소되지 않은 회차가 남지 않은 공개 공연도 취소. 작성 중 공연과 시작한 회차는 그대로. **되돌릴 수 없음** |
+
+**응답 200** (`BLOCK_NEW`면 세 수는 0. `refundRequestedCount`는 이번에 취소한 회차의 결제 완료·일부 취소 예매 수)
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "venueId": 3,
+    "name": "가상 아레나",
+    "status": "INACTIVE",
+    "mode": "CANCEL_ALL",
+    "canceledScheduleCount": 12,
+    "canceledPerformanceCount": 3,
+    "refundRequestedCount": 4210
+  }
+}
+```
+
+- 취소 회차의 `cancel_reason`은 `공연장 사용 중지: {사유}`이고 판매자·예매자에게 보입니다. 회차 취소(SLR-15)와 같은 조건부 UPDATE를 쓰고, 환불은 만들지 않습니다(추후 스케줄러, 5부 5-2 ④). 중지된 공연장에서는 취소한 공연을 다시 살릴 수 없습니다.
+- **이미 중지된 공연장에도 `CANCEL_ALL`을 부를 수 있습니다.** 상태는 그대로 두고 취소할 회차가 있으면 취소하며, 없으면 409 `VENUE004`입니다. 사용 중인 공연장에 `CANCEL_ALL`인데 취소할 회차가 없으면 중지만 하고 200입니다.
+- 락: `BLOCK_NEW`는 `venue:{번호}`. `CANCEL_ALL`은 `venue:{번호}`와 대상 공개 공연의 `performance:{번호}`를 한 번에 잡고, 락 안에서 대상 공연 목록을 다시 읽어 락 밖과 다르면 409 `COMMON004`입니다. 커밋·락 해제 뒤 바뀐 공연의 예매자 상세 캐시를 지웁니다.
+- 감사 로그(모두 `ADMIN`, 상태 변경과 한 트랜잭션): `VENUE`/`DEACTIVATE`(사업체 없음, 전 `status`, 후 `status`·`mode`·`reason`·`canceledScheduleIds`), 회차마다 `SCHEDULE`/`CANCEL`과 취소한 공연마다 `PERFORMANCE`/`CANCEL`(그 공연의 사업체 번호, 판매자 취소와 같은 모양).
+
+**에러**
+
+| HTTP | 코드 | 언제 |
+|---|---|---|
+| 400 | `COMMON000` | 사유가 없거나 400자 초과, `mode` 없음·잘못된 값, 번호가 숫자가 아님 |
+| 404 | `VENUE000` | 공연장 없음 |
+| 409 | `VENUE002` | 이미 중지된 공연장에 `BLOCK_NEW` |
+| 409 | `VENUE004` | 이미 중지된 공연장에 `CANCEL_ALL`인데 취소할 회차가 없음 |
+| 409 | `COMMON004` | 락을 1초 안에 잡지 못함, 대상 공연이 바뀜 |
+
+### ADM-12 공연장 사용 재개 — `POST /api/v1/admin/venues/{venueId}/activate` (관리자, 구현됨, 2026-11-27)
+
+본문 없음. `INACTIVE` → `ACTIVE`. 전부 취소로 취소한 회차·공연은 되돌리지 않습니다. 감사 로그 `VENUE`/`ACTIVATE`. 응답 `{ "venueId": 3, "name": "가상 아레나", "status": "ACTIVE" }`.
+
+**에러**: 404 `VENUE000` · 409 `VENUE003` 이미 사용 중 · 409 `COMMON004`
+
+### ADM-13 공연장 중지 영향 미리보기 — `GET /api/v1/admin/venues/{venueId}/impact` (관리자, 구현됨, 2026-11-27)
+
+지금 전부 취소하면 생길 일입니다. 읽기만 하고, 보고 난 뒤 예매가 늘 수 있어 실행 응답(ADM-11)이 실제 수를 다시 줍니다.
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "venueId": 3,
+    "name": "가상 아레나",
+    "status": "ACTIVE",
+    "upcomingScheduleCount": 12,
+    "refundTargetBookingCount": 4210,
+    "pendingBookingCount": 7,
+    "draftPerformanceCount": 1,
+    "performances": [
+      {
+        "performanceId": 12,
+        "title": "가상 콘서트",
+        "status": "PUBLISHED",
+        "businessId": 2,
+        "businessName": "가상 기획",
+        "upcomingScheduleCount": 2,
+        "refundTargetBookingCount": 245
+      }
+    ]
+  }
+}
+```
+
+- `performances`는 취소될 회차가 있는 공개 공연과 작성 중 공연(`upcomingScheduleCount` 0)입니다. 환불 대상이 많은 순, 같으면 공연 번호순입니다. 지난 회차만 남은 공개 공연은 빠집니다. 판매자 연락처는 사업체 상세(ADM-07)에서 봅니다.
+- 이미 모든 회차를 취소한 공개 공연은 목록에 없지만, `CANCEL_ALL`을 실행하면 공연도 취소되어 `canceledPerformanceCount`에 셉니다.
+- **에러**: 404 `VENUE000`
 
 ### ADM-04 공연장 생성 — `POST /api/v1/admin/venues`
 
@@ -2730,6 +3752,77 @@ Query: `title`, `status`(여러 개), `from`, `to`, `page`, `size` — BKG-04의
 - 예매 하나를 상태와 상관없이 줍니다. 응답은 `{ userId, businessId, booking }`이고 `booking`은 BKG-05 응답과 같은 모양(결제·환불·취소 규정 포함)입니다. 같은 내용을 두 벌로 만들면 한쪽만 고쳐질 수 있어서 그대로 씁니다.
 - 없는 예매는 404 `BOOKING006`입니다.
 
+### ADM-14 문의 목록 — `GET /api/v1/admin/inquiries` (관리자, 구현됨)
+
+Query: `authorType`(`USER`/`SELLER`), `status`(`WAITING`/`ANSWERED`), `deleted`(기본 `false`), `page`, `size`
+
+- 예매자·판매자 문의를 한 목록에서 최신 작성순으로 줍니다. `authorType`·`status`를 비우면 거르지 않습니다.
+- **삭제된 문의는 기본으로 빠집니다.** `deleted=true`면 작성자가 삭제한 문의**만** 줍니다.
+- 항목: `inquiryId`, `authorType`, `authorName`, `authorEmail`(작성 때 복사한 값), `category`, `categoryName`, `title`, `status`, `createdAt`, `answeredAt`, `deletedAt`
+- 항목은 문의 행의 값만 써서 목록·개수 쿼리 두 번으로 끝납니다. `size` 기본 20, 최대 20.
+
+**에러**: 403 `AUTH100` 관리자가 아님 · 400 `COMMON000` 없는 `authorType`·`status` 값
+
+### ADM-15 문의 상세 — `GET /api/v1/admin/inquiries/{inquiryId}` (관리자, 구현됨)
+
+- 문의 하나와 이력(`histories`, 남긴 순서대로)을 줍니다. **삭제된 문의도 볼 수 있습니다.** (분쟁 확인용)
+- INQ-04 응답에 `authorType`, `authorId`, `businessId`, `authorName`, `authorEmail`, `answeredBy`, `deletedAt`, `histories`를 더했고, `category`는 `category`(코드)·`categoryName`으로 나눠 줍니다.
+- 이력 한 줄: `action`(`CREATED`/`UPDATED`/`DELETED`/`ANSWERED`), `actorType`, `actorId`, `title`, `content`, `imageUrls`, `answer`, `createdAt` — 그 순간의 내용 그대로입니다.
+
+```json
+"histories": [
+  { "action": "CREATED", "actorType": "USER", "actorId": 5, "title": "환불이 아직 들어오지 않았어요", "content": "…", "imageUrls": [], "answer": null, "createdAt": "2026-11-24T15:10:00" },
+  { "action": "ANSWERED", "actorType": "ADMIN", "actorId": 1, "title": "환불이 아직 들어오지 않았어요", "content": "…", "imageUrls": [], "answer": "3~5영업일 안에 환불됩니다.", "createdAt": "2026-11-25T10:00:00" }
+]
+```
+
+**에러**: 403 `AUTH100` · 404 `INQUIRY001` 없는 문의
+
+### ADM-16 문의 답변 — `POST /api/v1/admin/inquiries/{inquiryId}/answer` (관리자, 구현됨)
+
+```json
+{ "answer": "3~5영업일 안에 환불됩니다." }
+```
+
+- `answer`: 필수, 최대 2,000자. 앞뒤 공백은 잘라 저장합니다.
+- **답변 대기이고 삭제되지 않은 문의에만** 됩니다. 답변은 문의 하나에 하나이고 **고치거나 지울 수 없습니다.**
+- 답변하면 `ANSWERED`가 되고 답변한 관리자·일시와 답변 이력(`ANSWERED`, 그때 문의 내용 + 답변)이 남습니다.
+- 작성자의 수정·삭제(INQ-05·06)와 같은 상태 조건부 UPDATE라, 동시에 들어오면 **먼저 끝난 쪽만** 성공합니다. 관리자 여러 명이 동시에 답변해도 하나만 성공합니다.
+
+**응답 200**: ADM-15와 같은 문의 상세(답변 반영)
+
+**에러**: 400 `COMMON000` 답변 누락·2,000자 초과 · 403 `AUTH100` · 404 `INQUIRY001` 없는 문의, 삭제된 문의 · 409 `INQUIRY003` 이미 답변한 문의(동시에 다른 답변이 먼저 끝났거나 작성자가 먼저 지운 경우도)
+
+### ADM-17 공통 안내 목록 — `GET /api/v1/admin/common-guides` (관리자, 구현됨)
+
+모든 공연 상세에 똑같이 붙는 공통 안내(PFM-02의 `commonGuide`)를 유형마다 한 줄씩 줍니다. **아직 넣지 않은 유형도** `content` 등을 `null`로 함께 줍니다. (운영 DB에는 공통 안내 시드가 없어서 관리자가 처음 저장할 때 생깁니다)
+
+```json
+"data": [
+  { "type": "BOOKING_GUIDE", "typeName": "예매 안내", "content": "좌석을 선택한 뒤 7분 안에 결제해야 합니다.", "updatedBy": 1, "updatedAt": "2026-11-29T10:00:00" },
+  { "type": "REFUND_GUIDE", "typeName": "환불 안내", "content": null, "updatedBy": null, "updatedAt": null }
+]
+```
+
+**에러**: 403 `AUTH100`
+
+### ADM-18 공통 안내 수정 — `PUT /api/v1/admin/common-guides/{type}` (관리자, 구현됨)
+
+`type`: `BOOKING_GUIDE` 예매 안내 / `REFUND_GUIDE` 환불 안내
+
+```json
+{ "content": "좌석을 선택한 뒤 7분 안에 결제해야 합니다." }
+```
+
+- `content`: 필수, 최대 2,000자(임시), 일반 텍스트(줄바꿈 가능). 앞뒤 공백은 잘라 저장합니다.
+- 그 유형의 내용을 **통째로 바꾸고, 아직 없으면 새로 만듭니다.** 공연 상세에는 다음 조회부터 바로 보입니다.
+- 두 관리자가 동시에 고치면 행을 잠가 한 명씩 차례로 바뀌고 **나중에 저장한 쪽**이 남습니다. 같은 유형을 동시에 처음 만들면 하나만 남고 나머지는 409 `COMMON003`입니다.
+- 감사 로그 `COMMON_GUIDE`/`UPDATE`(수정과 한 트랜잭션): 전후 `type`·`content`. 처음 만들었으면 전 값은 비웁니다.
+
+**응답 200**: ADM-17의 한 줄과 같은 모양(수정 반영)
+
+**에러**: 400 `COMMON000` 내용 누락·2,000자 초과·없는 유형 · 403 `AUTH100` · 409 `COMMON003` 같은 유형을 동시에 처음 만듦
+
 ## 6. 이미지 (`/api/v1/images/**`)
 
 ### IMG-01 이미지 업로드 — `POST /api/v1/images` (로그인, 구현됨)
@@ -2793,7 +3886,7 @@ Query: `title`, `status`(여러 개), `from`, `to`, `page`, `size` — BKG-04의
 
 ## 7. 문의 (`/api/v1/inquiries/**`, 예매자)
 
-설계(테이블, 유형, 이력, PR 순서)는 `doc/inquiry-design.md`에 있습니다. 예매자만 쓸 수 있고(판매자·관리자 토큰은 403 `AUTH100`), 남의 문의는 없는 문의와 같은 404입니다. 판매자 문의·관리자 답변은 다음 PR입니다.
+설계(테이블, 유형, 이력, PR 순서)는 `doc/inquiry-design.md`에 있습니다. 예매자만 쓸 수 있고(판매자·관리자 토큰은 403 `AUTH100`), 남의 문의는 없는 문의와 같은 404입니다. 관리자 답변은 5장(ADM-14~16), 판매자 문의는 7-1장(SLR-34~39)입니다.
 
 ### INQ-01 문의 유형 목록 — `GET /api/v1/inquiries/categories` (예매자, 구현됨)
 
@@ -2956,6 +4049,116 @@ Query: `page`, `size` (기본·최대 20). 최신 작성순 고정이고 삭제�
 ```
 
 **에러**: 401 `AUTH200` · 403 `AUTH100` · 404 `INQUIRY001` 없는·남의·이미 삭제한 문의 · 409 `INQUIRY002` 답변이 끝난 문의(동시에 지운 요청이 먼저 끝난 경우도)
+
+## 7-1. 판매자 문의 (`/api/v1/seller/inquiries/**`, 판매자)
+
+판매자(대표·담당자)만 쓸 수 있습니다. (예매자·관리자 토큰은 403 `AUTH100`) 사업체 번호와 작성자는 세션에서 꺼내고 요청으로 받지 않습니다. **같은 사업체의 문의는 대표·담당자 누가 썼든 함께 봅니다.** 다른 사업체의 문의는 없는 문의와 같은 404입니다. **수정·삭제는 작성자 본인만** 하고, 같은 사업체의 다른 계정이 쓴 문의도 404입니다.
+
+### SLR-34 문의 유형 목록 — `GET /api/v1/seller/inquiries/categories` (판매자, 구현됨)
+
+판매자가 고를 수 있는 유형만 줍니다. 응답 모양은 INQ-01과 같습니다. **값은 임시**입니다.
+
+```json
+"data": [
+  { "code": "PERFORMANCE", "name": "공연 등록·수정" },
+  { "code": "SETTLEMENT", "name": "정산" },
+  { "code": "BUSINESS", "name": "사업체·계정" },
+  { "code": "ETC", "name": "기타" }
+]
+```
+
+### SLR-35 문의 작성 — `POST /api/v1/seller/inquiries` (판매자, 구현됨)
+
+**요청**
+
+```json
+{
+  "category": "SETTLEMENT",
+  "title": "정산 금액이 예상과 달라요",
+  "content": "11월 공연 정산 금액이 판매 현황과 다릅니다.",
+  "images": [
+    { "url": "https://{버킷 주소}/public/seller_inquiry/seller-3/3f2a9c1e.jpg" }
+  ]
+}
+```
+
+| 필드 | 규칙 |
+| --- | --- |
+| `category` | 필수. SLR-34의 값만 (예매자 유형이면 400 `INQUIRY000`) |
+| `title` | 필수, 100자 이하, 앞뒤 공백 제거 (임시) |
+| `content` | 필수, 2,000자 이하, 앞뒤 공백 제거 (임시) |
+| `images` | 선택, 최대 3장(임시). `url`은 이미지 업로드(IMG-01, `purpose=SELLER_INQUIRY`)의 `imageUrl` 값만 (우리 저장소 주소가 아니면 400 `COMMON000`). 보낸 순서대로 저장 |
+
+- 예매는 고르지 않습니다. 답변 대기(`WAITING`)로 만들고 작성 이력(`CREATED`)을 함께 남깁니다.
+- 작성자 이름·이메일은 판매자 계정에서 복사해 두고, 사업체 번호를 함께 저장해 같은 사업체가 봅니다.
+
+**응답 201**: INQ-02와 같음 (`inquiryId`, `status`, `createdAt`)
+
+**에러**: 400 `COMMON000` 형식 오류 · 400 `INQUIRY000` 고를 수 없는 유형 · 401 `AUTH200` · 403 `AUTH100` 판매자가 아님 · 404 `SELLER009` 삭제된 계정
+
+### SLR-36 사업체 문의 목록 — `GET /api/v1/seller/inquiries` (판매자, 구현됨)
+
+Query: `page`, `size` (기본·최대 20). 우리 사업체의 문의를 최신 작성순으로 줍니다. 삭제한 문의는 나오지 않습니다.
+
+```json
+"content": [
+  {
+    "inquiryId": 52,
+    "category": { "code": "SETTLEMENT", "name": "정산" },
+    "title": "정산 금액이 예상과 달라요",
+    "status": "WAITING",
+    "authorId": 3,
+    "authorName": "김대표",
+    "createdAt": "2026-11-28T10:00:00",
+    "answeredAt": null
+  }
+]
+```
+
+- `authorName`은 작성 때 복사한 이름입니다. 항목은 문의 행의 값만 써서 목록·개수 쿼리 두 번으로 끝납니다.
+
+### SLR-37 사업체 문의 상세 — `GET /api/v1/seller/inquiries/{inquiryId}` (판매자, 구현됨)
+
+```json
+"data": {
+  "inquiryId": 52,
+  "category": { "code": "SETTLEMENT", "name": "정산" },
+  "title": "정산 금액이 예상과 달라요",
+  "content": "11월 공연 정산 금액이 판매 현황과 다릅니다.",
+  "imageUrls": ["https://{버킷 주소}/public/seller_inquiry/seller-3/3f2a9c1e.jpg"],
+  "status": "ANSWERED",
+  "authorId": 3,
+  "authorName": "김대표",
+  "answer": "정산 내역을 확인해 다시 안내드리겠습니다.",
+  "answeredAt": "2026-11-28T14:00:00",
+  "createdAt": "2026-11-28T10:00:00",
+  "updatedAt": "2026-11-28T14:00:00"
+}
+```
+
+**에러**: 401 `AUTH200` · 403 `AUTH100` · 404 `INQUIRY001` 없는·다른 사업체의·삭제한 문의
+
+### SLR-38 문의 수정 — `PUT /api/v1/seller/inquiries/{inquiryId}` (판매자, 구현됨)
+
+**같은 사업체라도 작성자 본인만**, **답변 대기일 때만** 됩니다. 요청은 SLR-35와 같은 값을 통째로 다시 보냅니다. (`images`를 비우면 사진을 모두 지움) 바뀐 내용을 수정 이력(`UPDATED`)으로 남깁니다.
+
+- 확인한 뒤 바꾸기 전에 관리자 답변이 먼저 끝나면 409입니다. (예매자 수정과 같은 조건부 UPDATE)
+
+**응답 200**: SLR-37과 같은 문의 상세(수정 반영)
+
+**에러**: 400 `COMMON000` 형식 오류 · 400 `INQUIRY000` 고를 수 없는 유형 · 401 `AUTH200` · 403 `AUTH100` · 404 `INQUIRY001` 없는·다른 계정이 쓴·삭제한 문의 · 409 `INQUIRY002` 답변이 끝난 문의
+
+### SLR-39 문의 삭제 — `DELETE /api/v1/seller/inquiries/{inquiryId}` (판매자, 구현됨)
+
+**같은 사업체라도 작성자 본인만**, **답변 대기일 때만** 됩니다. 소프트 삭제라 목록·상세에서 사라지고, 지우기 직전 내용을 삭제 이력(`DELETED`)으로 남깁니다.
+
+**응답 200**
+
+```json
+{ "success": true, "code": "0000", "message": "", "data": null }
+```
+
+**에러**: 401 `AUTH200` · 403 `AUTH100` · 404 `INQUIRY001` 없는·다른 계정이 쓴·이미 삭제한 문의 · 409 `INQUIRY002` 답변이 끝난 문의
 
 ---
 

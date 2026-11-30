@@ -49,6 +49,52 @@ export function Loading({ label = "불러오는 중" }: { label?: string }) {
   return <p className="py-16 text-center text-sm text-muted">{label}</p>;
 }
 
+// 공연 카드 자리. 포스터 비율(3:4)과 글 두 줄을 그대로 잡아서 불러온 뒤에 화면이 밀리지 않는다.
+function CardSkeleton() {
+  return (
+    <div aria-hidden>
+      <div className="skeleton aspect-[3/4] w-full rounded-2xl" />
+      <div className="skeleton mt-4 h-4 w-3/4 rounded" />
+      <div className="skeleton mt-2 h-3 w-1/2 rounded" />
+    </div>
+  );
+}
+
+export function PosterGridSkeleton({ count = 8 }: { count?: number }) {
+  return (
+    <ul className="grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 lg:grid-cols-4" aria-label="불러오는 중">
+      {Array.from({ length: count }, (_, i) => (
+        <li key={i}>
+          <CardSkeleton />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function PosterRowSkeleton() {
+  return (
+    <ul className="no-scrollbar -mx-4 flex gap-5 overflow-hidden px-4 pb-2 sm:-mx-6 sm:px-6" aria-label="불러오는 중">
+      {Array.from({ length: 5 }, (_, i) => (
+        <li key={i} className="w-40 shrink-0 sm:w-52">
+          <CardSkeleton />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// 카드 목록(예매·문의) 자리
+export function ListSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <ul className="space-y-3" aria-label="불러오는 중">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="skeleton h-24 rounded-2xl" />
+      ))}
+    </ul>
+  );
+}
+
 export function Empty({ children }: { children: React.ReactNode }) {
   return <p className="py-16 text-center text-sm text-muted">{children}</p>;
 }

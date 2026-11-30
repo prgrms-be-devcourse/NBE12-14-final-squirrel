@@ -4,11 +4,11 @@ import { ArrowRight, ChevronLeft, ChevronRight, Drama, Mic, Piano, Theater, Tick
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { useApi } from "@/lib/api";
+import { PUBLIC_LIST_STALE_MS, useApi } from "@/lib/api";
 import { GENRE_COLOR, dateTimeText, periodText } from "@/lib/format";
 import type { Genre, Page, PerformanceSummary } from "@/lib/types";
 import { PerformanceCard } from "@/components/performance-card";
-import { Poster } from "@/components/ui";
+import { Poster, PosterRowSkeleton } from "@/components/ui";
 
 const CONTAINER = "mx-auto w-full max-w-6xl px-4 sm:px-6";
 
@@ -152,7 +152,7 @@ function SectionHeader({ title, sub, href }: { title: string; sub: string; href?
 }
 
 export default function LandingPage() {
-  const list = useApi<Page<PerformanceSummary>>("/api/v1/performances", { size: 20 });
+  const list = useApi<Page<PerformanceSummary>>("/api/v1/performances", { size: 20 }, { staleMs: PUBLIC_LIST_STALE_MS });
   const items = list.data?.content ?? [];
   const onSale = items.filter((p) => p.saleStatus === "ON_SALE");
   const upcoming = items.filter((p) => p.saleStatus === "UPCOMING");
@@ -162,7 +162,9 @@ export default function LandingPage() {
     <div className="pb-8">
       {/* 큰 배너: 지금 예매 중이거나 곧 열리는 공연 */}
       <section className={`${CONTAINER} pt-6`}>
-        {banners.length > 0 ? (
+        {list.loading ? (
+          <div className="skeleton h-[320px] rounded-3xl sm:h-[380px]" aria-hidden />
+        ) : banners.length > 0 ? (
           <div className="rise">
             <Banner items={banners} />
           </div>
@@ -218,7 +220,7 @@ export default function LandingPage() {
       {/* 지금 예매 중 */}
       <section className={`${CONTAINER} mt-16`}>
         <SectionHeader title="지금 예매 중" sub="바로 좌석을 고를 수 있는 공연입니다" href="/performances" />
-        {list.loading && <p className="py-12 text-center text-sm text-muted">불러오는 중</p>}
+        {list.loading && <PosterRowSkeleton />}
         {list.error && <p className="py-12 text-center text-sm text-muted">{list.error.message}</p>}
         {!list.loading && !list.error && onSale.length === 0 && (
           <p className="py-12 text-center text-sm text-muted">지금 예매할 수 있는 공연이 없습니다</p>

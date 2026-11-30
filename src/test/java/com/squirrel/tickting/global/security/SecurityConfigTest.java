@@ -9,11 +9,15 @@ import com.squirrel.tickting.domain.captcha.interceptor.CaptchaInterceptor;
 import com.squirrel.tickting.domain.captcha.verifier.CaptchaVerifier;
 import com.squirrel.tickting.domain.queue.service.QueueProperties;
 import com.squirrel.tickting.domain.queue.service.QueueService;
+import com.squirrel.tickting.domain.seller.service.SellerMemberService;
 import com.squirrel.tickting.global.exception.GlobalExceptionHandler;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -45,20 +49,42 @@ class SecurityConfigTest {
 	@TestConfiguration
 	static class QueueStub {
 
+		/** SecurityConfig 의 세션 최대 수명 검사가 쓴다. */
+		@Bean
+		Clock clock() {
+			return Clock.systemUTC();
+		}
+
+		/** 같은 필터가 로그인 시각이 없는 세션을 넘긴다. 이 테스트는 경로 규칙만 보므로 아무 일도 하지 않게 한다. */
+		@Bean
+		SessionAuthenticator sessionAuthenticator() {
+			return Mockito.mock(SessionAuthenticator.class);
+		}
+
 		@Bean
 		QueueProperties queueProperties() {
-			return new QueueProperties(false, 1, Duration.ofMinutes(1), Duration.ofSeconds(30));
+			return new QueueProperties(false, 1, Duration.ofMinutes(1), Duration.ofSeconds(30), Duration.ofMinutes(5),
+				Duration.ofMillis(2500), Duration.ofSeconds(10), Duration.ofMillis(10));
 		}
 
 		@Bean
 		QueueService queueService(QueueProperties properties) {
-			return new QueueService(new StringRedisTemplate(), properties);
+			return new QueueService(new StringRedisTemplate(), properties, new SimpleMeterRegistry());
 		}
 
 		/** 캡챠 인터셉터도 만들어지므로 항상 통과하는 검증기를 넣는다. 캡챠 자체는 CaptchaApiTest 가 확인한다. */
 		@Bean
 		CaptchaVerifier captchaVerifier() {
 			return (token, action) -> true;
+		}
+
+		/**
+		 * 판매자 계정 상태 인터셉터도 만들어진다. 이 테스트는 경로 규칙만 보므로 모든 계정을 사용 중으로 답하는 대역을 넣는다.
+		 * (Mockito 대역의 boolean 기본값이 false 라서 isDisabled 는 항상 false 다. 차단은 SellerMemberApiTest 가 확인한다)
+		 */
+		@Bean
+		SellerMemberService sellerMemberService() {
+			return Mockito.mock(SellerMemberService.class);
 		}
 
 		/** 캡챠 인터셉터 팩토리는 HandlerInterceptor 가 아니라서 @WebMvcTest 가 만들어 주지 않는다. WebMvcConfig 가 쓰므로 직접 넣는다. */

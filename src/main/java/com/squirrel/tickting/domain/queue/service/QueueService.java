@@ -6,9 +6,11 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.io.ClassPathResource;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Service;
  *   <li>{@code tickting:queue:{회차}:seq} 도착 순번 카운터</li>
  *   <li>{@code tickting:queue:{회차}:seen:USER:번호} 대기 중인 사람이 최근에 상태를 확인했다는 표시(짧은 만료)</li>
  *   <li>{@code tickting:queue:{회차}:open} 이 회차가 입장을 받을 수 있다고 DB 로 확인한 표시(짧은 만료)</li>
+ *   <li>{@code tickting:queue:{회차}:status} DB 에서 읽은 회차 상태. 일시 중지·취소를 알아보는 데 쓴다(짧은 만료)</li>
  * </ul>
  * 멤버에는 계정 종류(USER)를 붙인다. 예매자·판매자·관리자는 번호가 겹칠 수 있다.
  *
@@ -47,15 +50,27 @@ public class QueueService {
 
 	private final StringRedisTemplate redis;
 	private final QueueProperties properties;
+	private final MeterRegistry meterRegistry;
 
 	/** 줄에 선다. 자리가 있으면 바로 입장하고, 이미 줄에 있거나 입장해 있으면 그대로 현재 상태를 준다. */
 	public QueueResponse enter(Long userId, Long scheduleId) {
-		return poll(userId, scheduleId, true);
+		return poll(userId, scheduleId, true, false);
 	}
 
-	/** 내 상태를 본다. 이때 빈 자리가 있으면 앞사람부터 입장시킨다. 줄에 없으면 NONE 이다. */
-	public QueueResponse status(Long userId, Long scheduleId) {
-		return poll(userId, scheduleId, false);
+	/**
+	 * 내 상태를 본다. 이때 빈 자리가 있으면 앞사람부터 입장시킨다. 줄에 없으면 NONE 이다.
+	 * halted 면 아무도 새로 입장시키지 않고 순번만 유지하며, 응답의 paused 가 true 다.
+	 */
+	public QueueResponse status(Long userId, Long scheduleId, boolean halted) {
+		return poll(userId, scheduleId, false, halted);
+	}
+
+	/**
+	 * 새로 줄을 세우지 않고, 이미 대기·입장 중이면 그 상태를 준다. 아무도 새로 입장시키지 않는다.
+	 * 대기열을 끈 환경에는 줄 자체가 없으므로 NONE 이다.
+	 */
+	public QueueResponse findJoined(Long userId, Long scheduleId) {
+		return properties.enabled() ? poll(userId, scheduleId, false, true) : QueueResponse.none();
 	}
 
 	/** 줄에서 나가거나 입장 자리를 반납한다. 없는 사람이어도 그대로 성공이다. */
@@ -67,6 +82,16 @@ public class QueueService {
 		redis.opsForZSet().remove(waitKey(scheduleId), member);
 		redis.opsForZSet().remove(activeKey(scheduleId), member);
 		redis.delete(seenKey(scheduleId, member));
+		redis.delete(admittedKey(scheduleId, member));
+	}
+
+	/**
+	 * 결제를 마친 사람의 입장 자리를 바로 돌려준다. 한 번 사면 끝이라서 1인 한도가 남아 있어도 더 사려면 다시 줄을 서야 한다.
+	 * 나가기(DELETE)와 같은 동작이고, 어디서 반납됐는지 지표로 가르려고 이름만 따로 둔다.
+	 */
+	public void releaseOnPayment(Long userId, Long scheduleId) {
+		leave(userId, scheduleId);
+		meterRegistry.counter("queue.release", "reason", "payment").increment();
 	}
 
 	/** 지금 입장해 있는지(만료 전인지). 좌석 조회·점유 요청마다 부른다. */
@@ -74,7 +99,9 @@ public class QueueService {
 		if (!properties.enabled()) {
 			return true;
 		}
-		Long admitted = redis.execute(CHECK_SCRIPT, List.of(activeKey(scheduleId)), member(userId));
+		String member = member(userId);
+		Long admitted = redis.execute(CHECK_SCRIPT, List.of(activeKey(scheduleId), admittedKey(scheduleId, member)), member,
+			String.valueOf(properties.entryTtl().toMillis()));
 		return admitted != null && admitted == 1L;
 	}
 
@@ -87,9 +114,23 @@ public class QueueService {
 		redis.opsForValue().set(openKey(scheduleId), "1", OPEN_CHECK_TTL);
 	}
 
-	private QueueResponse poll(Long userId, Long scheduleId, boolean join) {
+	/** 누가 한 번이라도 줄을 선 회차인지. 아니면 지킬 순번이 없어서 회차 상태를 읽거나 기억할 일이 없다. */
+	public boolean hasQueue(Long scheduleId) {
+		return Boolean.TRUE.equals(redis.hasKey(seqKey(scheduleId)));
+	}
+
+	/** 최근에 DB 에서 읽어 둔 회차 상태. 없으면 비어 있다. */
+	public Optional<String> findKnownScheduleStatus(Long scheduleId) {
+		return Optional.ofNullable(redis.opsForValue().get(statusKey(scheduleId)));
+	}
+
+	public void rememberScheduleStatus(Long scheduleId, String scheduleStatus) {
+		redis.opsForValue().set(statusKey(scheduleId), scheduleStatus, OPEN_CHECK_TTL);
+	}
+
+	private QueueResponse poll(Long userId, Long scheduleId, boolean join, boolean halted) {
 		if (!properties.enabled()) {
-			return QueueResponse.admitted(LocalDateTime.now().plus(properties.entryTtl()));
+			return QueueResponse.admitted(LocalDateTime.now().plus(properties.entryTtl()), halted);
 		}
 		String member = member(userId);
 		List<?> result = redis.execute(POLL_SCRIPT,
@@ -99,7 +140,8 @@ public class QueueService {
 			String.valueOf(properties.entryTtl().toMillis()),
 			String.valueOf(properties.waitingTimeout().toMillis()),
 			String.valueOf(KEY_TTL.toMillis()),
-			seenPrefix(scheduleId));
+			seenPrefix(scheduleId), halted ? "1" : "0",
+			admittedPrefix(scheduleId), String.valueOf(properties.entryMax().toMillis()));
 		if (result == null || result.size() < 3) {
 			throw new IllegalStateException("대기열 스크립트가 값을 돌려주지 않았다.");
 		}
@@ -107,12 +149,23 @@ public class QueueService {
 		long first = ((Number) result.get(1)).longValue();
 		long second = ((Number) result.get(2)).longValue();
 		if (state == 1) {
-			return QueueResponse.admitted(LocalDateTime.ofInstant(Instant.ofEpochMilli(first), ZoneId.systemDefault()));
+			return QueueResponse.admitted(LocalDateTime.ofInstant(Instant.ofEpochMilli(first), ZoneId.systemDefault()),
+				halted);
 		}
 		if (state == 2) {
-			return QueueResponse.waiting((int) first, second);
+			return QueueResponse.waiting((int) first, second, halted, nextPollMs(first));
 		}
 		return QueueResponse.none();
+	}
+
+	/**
+	 * 대기 중인 사람이 다음에 상태를 확인할 때까지의 시간. 순번이 앞이면 짧고(곧 입장하니 빨리 알아야 한다), 뒤면 길다.
+	 * 입장은 누가 확인하든 앞에서부터 이뤄지므로 뒤쪽 사람이 천천히 확인해도 입장이 늦어지지 않는다.
+	 */
+	private int nextPollMs(long position) {
+		long min = properties.pollMin().toMillis();
+		long max = properties.pollMax().toMillis();
+		return (int) Math.min(max, Math.max(min, position * properties.pollPerPosition().toMillis()));
 	}
 
 	private static String member(Long userId) {
@@ -143,8 +196,20 @@ public class QueueService {
 		return seenPrefix(scheduleId) + member;
 	}
 
+	private static String admittedPrefix(Long scheduleId) {
+		return base(scheduleId) + "admitted:";
+	}
+
+	private static String admittedKey(Long scheduleId, String member) {
+		return admittedPrefix(scheduleId) + member;
+	}
+
 	private static String openKey(Long scheduleId) {
 		return base(scheduleId) + "open";
+	}
+
+	private static String statusKey(Long scheduleId) {
+		return base(scheduleId) + "status";
 	}
 
 	private static <T> DefaultRedisScript<T> script(String path, Class<T> resultType) {
