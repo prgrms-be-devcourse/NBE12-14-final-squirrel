@@ -227,6 +227,31 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		""")
 	List<ZoneSeat> findScheduleSeats(@Param("scheduleId") Long scheduleId, @Param("zoneId") Long zoneId);
 
+	/** 공연장의 구역 여러 개의 번호와 이름(PFM-05). findZoneName 과 같이 공연장 번호를 걸어서 다른 공연장의 구역은 나오지 않는다. */
+	@Query("""
+		SELECT z.id AS id, z.name AS name
+		FROM VenueZone z
+		WHERE z.id IN :zoneIds
+		  AND z.venue.id = :venueId
+		""")
+	List<ZoneName> findZoneNames(@Param("zoneIds") List<Long> zoneIds, @Param("venueId") Long venueId);
+
+	/**
+	 * 회차의 여러 구역 판매 좌석을 한 번에 읽는다(PFM-05). 읽는 값과 정렬은 findScheduleSeats 와 같고, 어느 구역인지 알도록 구역 번호를 더 읽는다.
+	 * 구역마다 따로 부르면 구역 수만큼 요청·쿼리가 나가서, 좌석 화면이 함께 보여 주는 구역(최대 4개)을 IN 으로 묶는다.
+	 * idx_schedule_seat_zone_status (schedule_id, zone_id, status) 를 탄다.
+	 */
+	@Query("""
+		SELECT new com.squirrel.tickting.domain.performance.infra.repository.UserPerformanceRepository$ZoneSeatRow(
+		       seat.zoneId, seat.id, seat.status, vs.rowLabel, vs.seatNumber, vs.sortOrder)
+		FROM ScheduleSeat seat
+		JOIN seat.venueSeat vs
+		WHERE seat.scheduleId = :scheduleId
+		  AND seat.zoneId IN :zoneIds
+		ORDER BY seat.zoneId ASC, vs.sortOrder ASC, vs.id ASC
+		""")
+	List<ZoneSeatRow> findScheduleSeatsByZones(@Param("scheduleId") Long scheduleId, @Param("zoneIds") List<Long> zoneIds);
+
 	/** 구역별 판매 가능 좌석 수 쿼리의 결과 한 줄 */
 	interface ZoneRemaining {
 
@@ -250,6 +275,15 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 
 	/** 구역 좌석 쿼리의 결과 한 줄. 필드 순서는 findScheduleSeats 의 SELECT new 인자 순서와 같다. */
 	record ZoneSeat(Long seatId, SeatStatus status, String rowLabel, String seatNumber, Integer sortOrder) {
+	}
+
+	/** 여러 구역 좌석 쿼리의 결과 한 줄. 필드 순서는 findScheduleSeatsByZones 의 SELECT new 인자 순서와 같다. */
+	record ZoneSeatRow(Long zoneId, Long seatId, SeatStatus status, String rowLabel, String seatNumber, Integer sortOrder) {
+
+		/** 구역 하나의 좌석 응답(PFM-04)과 같은 모양으로 만든다. */
+		public ZoneSeat toZoneSeat() {
+			return new ZoneSeat(seatId, status, rowLabel, seatNumber, sortOrder);
+		}
 	}
 
 	/**

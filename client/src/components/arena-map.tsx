@@ -1,10 +1,10 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/lib/api";
 import { gradeLabel, gradeMapColor, won } from "@/lib/format";
-import { PITCH, type SeatGrid, boundsOf, gridZoneSeats } from "@/lib/seat-layout";
+import { PITCH, type SeatGrid, boundsOf, gridZoneSeats, shapeCenter } from "@/lib/seat-layout";
 import type { Seat, Zone, ZoneSeats } from "@/lib/types";
 import type { Point, VenueLayout, ZoneShape } from "@/lib/venue-layouts/types";
 import { Loading } from "@/components/ui";
@@ -12,16 +12,26 @@ import { Loading } from "@/components/ui";
 // 도면이 있는 공연장의 구역 지도. 두 화면이 한 자리를 번갈아 쓴다.
 //  1. 전체 지도: 구역을 등급 색으로 칠해 보여 준다. 구역을 누르면
 //  2. 누른 구역과, 같은 묶음에서 가장 가까운 구역들을 합쳐 최대 4개를 좌석 화면으로 보여 준다.
-// 예전에는 묶음 전체(최대 10개)를 도면 위치 그대로 한 그림에 그려서 구역이 겹쳐 보이고 좌석이 점처럼 작아,
-// 확대해야 고를 수 있었다. 이제 구역마다 따로 그리고 화면 칸에 맞춰 키운다. 좌석은 누를 수 있는 크기 아래로 줄지 않는다.
+// 예전에는 묶음 전체(최대 10개)를 도면 위치 그대로 한 그림에 그려서 구역이 겹쳐 보이고 좌석이 점처럼 작았다.
+// 이제 구역마다 따로 그리고, 고른 구역이 모두 스크롤 없이 한 화면(창 높이)에 들어가는 가장 큰 좌석 크기로 맞춘다.
 // 구역 좌석 조회는 구역 하나씩이라 보이는 구역 수만큼(최대 4번) 부른다. 묶음 전체를 부르던 처음(최대 10번)보다 적다.
 
 const MAX_ZONES = 4;
-// 좌석 한 칸이 화면에서 차지하는 크기(px)의 범위. 작으면 손가락으로 누르기 어렵고, 크면 좌석이 적은 구역이 칸을 넘친다.
-const MIN_SEAT_PX = 20;
+// 좌석 한 칸의 크기(px) 범위. 화면에 다 들어가도록 줄이되 MIN 아래로는 줄이지 않는다(그때만 스크롤이 생긴다).
+// 폰은 폭이 좁아 어차피 다 들어가지 않으므로 손가락으로 누를 수 있는 크기를 지키고, 넓은 구역은 칸 안에서 옆으로 넘긴다.
+// 좌석이 적은 구역이 지나치게 커지지 않게 MAX 로 막는다.
+const MIN_SEAT_PX = 10;
+const MIN_SEAT_PX_NARROW = 16;
+const NARROW_WIDTH = 640;
 const MAX_SEAT_PX = 40;
-// 좌석 칸(card p-3)의 좌우 안쪽 여백 합
-const PANEL_PADDING = 24;
+// 좌석 원의 반지름(좌석 칸 대비). 칸을 거의 채워서 작은 화면에서도 누를 자리가 넓다.
+const SEAT_RADIUS = 0.44;
+// 칸 사이 간격, 칸의 좌우 안쪽 여백과 테두리 합(p-3 + 1px 테두리), 칸의 머리 줄과 위아래 안쪽 여백·테두리 합(h-6 + p-3 + 테두리)
+const GAP = 12;
+const PANEL_X = 24 + 2;
+const PANEL_CHROME = 24 + 24 + 2;
+// 좌석 화면 아래에 남겨 둘 높이(범례와 여백)
+const LEGEND_SPACE = 48;
 
 // 도면에 없는 구역(DB 에는 있는데 도면에 이름이 없는 구역)을 보여 줄 때 쓰는 임시 모양
 const FALLBACK_SHAPE = (name: string): ZoneShape => ({
@@ -33,6 +43,8 @@ const FALLBACK_SHAPE = (name: string): ZoneShape => ({
 // 좌석을 어디서 읽고 무엇을 고를 수 있는지. 판매자 보류석 화면이 바꿔 끼우고, 주지 않으면 예매자 화면의 동작이다.
 export type ArenaMapMode = {
   seatsPath: (scheduleId: string, zoneId: number) => string;
+  // 여러 구역 좌석을 한 번에 읽는 주소. 있으면 좌석 화면이 이것 하나로 읽고, 없으면 구역마다 seatsPath 를 부른다.
+  zonesSeatsPath?: (scheduleId: string, zoneIds: number[]) => string;
   seatLook: (seat: Seat) => { pickable: boolean; className: string; note: string };
   zoneStatus: (zone: Zone) => { text: string; dimmed: boolean };
   legend: React.ReactNode;
@@ -40,6 +52,8 @@ export type ArenaMapMode = {
 
 const BOOKER_MODE: ArenaMapMode = {
   seatsPath: (scheduleId, zoneId) => `/api/v1/schedules/${scheduleId}/zones/${zoneId}/seats`,
+  // 구역을 누르면 보이는 구역(최대 4개)을 한 번에 읽는다. (PFM-05)
+  zonesSeatsPath: (scheduleId, zoneIds) => `/api/v1/schedules/${scheduleId}/zones/seats?zoneIds=${zoneIds.join(",")}`,
   seatLook: (seat) =>
     seat.status === "AVAILABLE"
       ? { pickable: true, className: "arena-seat", note: "" }
@@ -75,48 +89,21 @@ export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, picked
       (n) => n === center || (zoneByName.get(n)?.price ?? null) !== null,
     );
     const cells = pickCells(center, group, shapeOf, MAX_ZONES);
-    const others = group.filter((n) => !cells.order.includes(n));
-    // 한 줄이면 화면 높이의 대부분을, 두 줄이면 반씩 쓴다. 넘치는 구역은 칸 안에서 스크롤한다.
-    const heightVh = cells.rows === 1 ? 64 : 34;
     return (
-      <section>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <button type="button" className="btn" onClick={() => setCenter(null)}>
-            전체 지도
-          </button>
-          {others.length > 0 && (
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <span className="text-xs text-muted">옆 구역</span>
-              {others.map((n) => (
-                <button key={n} type="button" className="chip" onClick={() => setCenter(n)}>
-                  {shapeOf(n).label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        {/* 칸 수를 고정하지 않는다. 구역마다 좌석이 최소 크기로 들어가는 너비를 정하고, 그만큼 들어가면 나란히, 아니면 다음 줄로 넘긴다.
-            좌석이 적은 구역(날개·플로어)은 나란히 놓이고, 한 줄에 40석이 넘는 넓은 구역은 한 줄을 다 쓴다. */}
-        <div className="flex flex-wrap gap-3">
-          {cells.order.map((name) => (
-            <ZonePanel
-              key={name}
-              name={name}
-              shape={shapeOf(name)}
-              zone={zoneByName.get(name)}
-              highlighted={name === center && cells.order.length > 1}
-              heightVh={heightVh}
-              scheduleId={scheduleId}
-              mode={mode}
-              venueCenterX={layout.viewBox[0] + layout.viewBox[2] / 2}
-              pickedIds={pickedIds}
-              onToggle={onToggle}
-              version={version}
-            />
-          ))}
-        </div>
-        {mode.legend}
-      </section>
+      <GroupView
+        key={center}
+        center={center}
+        cells={cells}
+        onBack={() => setCenter(null)}
+        zoneByName={zoneByName}
+        shapeOf={shapeOf}
+        scheduleId={scheduleId}
+        mode={mode}
+        venueCenterX={layout.viewBox[0] + layout.viewBox[2] / 2}
+        pickedIds={pickedIds}
+        onToggle={onToggle}
+        version={version}
+      />
     );
   }
 
@@ -207,9 +194,8 @@ function gradesIn(zones: Zone[]): string[] {
   return [...seen];
 }
 
-function centroid(points: Point[]): Point {
-  return [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length];
-}
+// 이름표 자리와 구역끼리의 거리 기준. 구역 모양이 좌석 배치를 따라가서(삼각형 등) 넓이 중심을 쓴다.
+const centroid = (points: Point[]): Point => shapeCenter(points);
 
 function Legend() {
   return (
@@ -229,7 +215,8 @@ function Legend() {
   );
 }
 
-type Cells = { order: string[]; rows: number };
+// order: 화면에 놓는 순서, lines: 도면의 줄(윗줄·아랫줄). 실제 배치는 화면 크기에 맞춰 GroupView 가 정한다.
+type Cells = { order: string[]; lines: string[][] };
 
 // 누른 구역을 포함해 최대 count 개를 도면에서 붙어 있는 2x2 묶음으로 고르고, 도면 위치대로 칸에 놓는다.
 //  - 윗줄(누른 구역의 줄): 누른 구역 + 같은 줄에서 가장 가까운 구역 하나
@@ -264,24 +251,92 @@ function pickCells(center: string, names: string[], shapeOf: (name: string) => Z
 
   // 좌우 날개처럼 열이 세로로 선 구역은 좁고 길어서, 2x2 로 놓으면 칸마다 스크롤이 생긴다. 한 줄로 나란히 놓는다.
   if (shown.length === 1 || shown.every((name) => shapeOf(name).rows === "vertical")) {
-    return { order: shown.sort(byX), rows: 1 };
+    const line = shown.sort(byX);
+    return { order: line, lines: [line] };
   }
   const rows = [top.sort(byX), bottom.sort(byX)]
     .filter((row) => row.length > 0)
     .sort((a, b) => y(a[0]) - y(b[0]));
-  // 윗줄 → 아랫줄, 각 줄은 왼쪽부터. 실제 칸 배치는 화면 너비에 따라 넘어간다(flex-wrap).
-  return { order: rows.flat(), rows: rows.length };
+  // 윗줄 → 아랫줄, 각 줄은 왼쪽부터
+  return { order: rows.flat(), lines: rows };
 }
 
 const STAGE_ARROW = { up: ArrowUp, left: ArrowLeft, right: ArrowRight } as const;
 
-// 구역 하나의 좌석 칸. 그 구역 좌석만 따로 불러와 반듯한 격자로 그리고, 칸 너비에 맞춰 키운다.
-function ZonePanel({
-  name,
-  shape,
-  zone,
-  highlighted,
-  heightVh,
+type Fit = { lines: string[][]; seat: number };
+type Dims = { cols: number; rows: number };
+
+// 고른 구역들을 어떻게 줄 세울지 몇 가지를 해 보고, 모두 스크롤 없이 들어가면서 좌석이 가장 커지는 것을 고른다.
+//  - 한 줄에 모두 / 도면의 줄 그대로 / 구역마다 한 줄 / (4개면) 두 개씩 두 줄
+// 좌석 크기는 모든 구역이 같다. 구역마다 크기가 다르면 같은 좌석이 다른 크기로 보여서 헷갈린다.
+function fitLayout(cells: Cells, dims: Map<string, Dims>, width: number, height: number): Fit {
+  const { order, lines } = cells;
+  const candidates: string[][][] = [[order], lines, order.map((name) => [name])];
+  if (order.length === 4) candidates.push([order.slice(0, 2), order.slice(2)]);
+  let best: Fit = { lines: [order], seat: 0 };
+  for (const candidate of candidates) {
+    // 가로: 줄마다 (좌석 칸 합 × 크기 + 칸 여백 + 칸 사이)가 너비를 넘지 않아야 한다
+    const byWidth = Math.min(
+      ...candidate.map((line) => {
+        const cols = line.reduce((sum, name) => sum + (dims.get(name)?.cols ?? 1), 0);
+        return (width - GAP * (line.length - 1) - PANEL_X * line.length) / cols;
+      }),
+    );
+    // 세로: 줄마다 가장 높은 구역의 (좌석 줄 × 크기 + 칸 머리)의 합이 높이를 넘지 않아야 한다
+    const tallest = candidate.reduce((sum, line) => sum + Math.max(...line.map((name) => dims.get(name)?.rows ?? 1)), 0);
+    const byHeight = (height - GAP * (candidate.length - 1) - PANEL_CHROME * candidate.length) / tallest;
+    const seat = Math.min(byWidth, byHeight, MAX_SEAT_PX);
+    if (seat > best.seat) best = { lines: candidate, seat };
+  }
+  const min = width < NARROW_WIDTH ? MIN_SEAT_PX_NARROW : MIN_SEAT_PX;
+  return { lines: best.lines, seat: Math.max(Math.floor(best.seat * 10) / 10, min) };
+}
+
+// 좌석 화면이 쓸 수 있는 크기. 너비는 칸을 놓는 상자, 높이는 창 아래 끝에서 상자 위 끝까지(범례 자리는 뺀다)다.
+// 처음 열 때 상자를 고정 머리글 바로 아래로 올려 두므로 보통은 머리글·도구 줄을 뺀 창 높이가 된다.
+// 페이지가 짧아 끝까지 올라가지 못하면 실제로 놓인 자리에서 재서 그래도 넘치지 않는다.
+// 창 크기가 바뀔 때는 스크롤 위치와 상관없이 같은 값이 나오도록 "올렸을 때의 위치"를 기준으로 다시 잰다.
+function useAvailableSize(sectionRef: React.RefObject<HTMLElement | null>, boxRef: React.RefObject<HTMLDivElement | null>) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    const box = boxRef.current;
+    if (!section || !box) return;
+    const header = stickyHeaderHeight();
+    const measure = () => {
+      // 칸이 그려지면 페이지가 길어져서 처음에 못 올라간 만큼 더 올라갈 수 있다. 잴 때마다 다시 맞춘다.
+      // (상자·창 크기가 바뀔 때만 불리고, 사용자가 스크롤할 때는 불리지 않는다)
+      window.scrollTo({ top: section.getBoundingClientRect().top + window.scrollY - header - 8, behavior: "instant" });
+      // 상자 위 끝이 문서에서 있는 자리와, 올렸을 때 창에서 있을 자리 중 아래쪽
+      const boxTopInPage = box.getBoundingClientRect().top + window.scrollY;
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      const sectionTopInPage = section.getBoundingClientRect().top + window.scrollY;
+      const scrolled = Math.min(Math.max(sectionTopInPage - header - 8, 0), Math.max(maxScroll, 0));
+      setSize({ width: box.clientWidth, height: window.innerHeight - (boxTopInPage - scrolled) - LEGEND_SPACE });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [sectionRef, boxRef]);
+  return size;
+}
+
+// 예매자 화면의 고정 머리글 높이. 판매자·관리자 화면에는 없다.
+function stickyHeaderHeight(): number {
+  return document.querySelector<HTMLElement>("header.sticky")?.getBoundingClientRect().height ?? 0;
+}
+
+function GroupView({
+  center,
+  cells,
+  onBack,
+  zoneByName,
+  shapeOf,
   scheduleId,
   mode,
   venueCenterX,
@@ -289,11 +344,11 @@ function ZonePanel({
   onToggle,
   version,
 }: {
-  name: string;
-  shape: ZoneShape;
-  zone: Zone | undefined;
-  highlighted: boolean;
-  heightVh: number;
+  center: string;
+  cells: Cells;
+  onBack: () => void;
+  zoneByName: Map<string, Zone>;
+  shapeOf: (name: string) => ZoneShape;
   scheduleId: string;
   mode: ArenaMapMode;
   venueCenterX: number;
@@ -301,56 +356,113 @@ function ZonePanel({
   onToggle: (seat: Seat, zone: Zone) => void;
   version: number;
 }) {
-  const path = zone ? mode.seatsPath(scheduleId, zone.zoneId) : null;
-  const seats = useApi<ZoneSeats>(path, version > 0 ? { v: version } : undefined);
-  const grid = useMemo(
-    () => (seats.data ? gridZoneSeats(shape, seats.data.seats, venueCenterX) : null),
-    [seats.data, shape, venueCenterX],
+  const sectionRef = useRef<HTMLElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // 열자마자 좌석 화면의 맨 위를 고정 머리글 바로 아래로 올리고, 남는 크기를 잰다.
+  const size = useAvailableSize(sectionRef, boxRef);
+
+  // 예매자 화면은 보이는 구역을 한 번에 읽는다(PFM-05). 판매자 보류석 화면은 여러 구역 API 가 없어서 구역마다 읽는다.
+  // 훅 개수가 렌더마다 같아야 해서 다섯 개를 모두 두고, 쓰지 않는 쪽은 주소를 비워(null) 부르지 않는다.
+  const query = version > 0 ? { v: version } : undefined;
+  const zones = cells.order.flatMap((name) => zoneByName.get(name) ?? []);
+  const batch = mode.zonesSeatsPath;
+  const together = useApi<ZoneSeats[]>(
+    batch && zones.length > 0 ? batch(scheduleId, zones.map((zone) => zone.zoneId)) : null,
+    query,
   );
-  const status = zone ? mode.zoneStatus(zone) : null;
-  // 좌석이 최소 크기로 다 들어가는 칸 너비(px). 좌석을 받기 전에는 대략 반 줄로 잡는다.
-  const basis = grid ? Math.round(((grid.width + 4) / PITCH) * MIN_SEAT_PX) + PANEL_PADDING : 320;
+  const pathOf = (index: number) => (!batch && zones[index] ? mode.seatsPath(scheduleId, zones[index].zoneId) : null);
+  const r0 = useApi<ZoneSeats>(pathOf(0), query);
+  const r1 = useApi<ZoneSeats>(pathOf(1), query);
+  const r2 = useApi<ZoneSeats>(pathOf(2), query);
+  const r3 = useApi<ZoneSeats>(pathOf(3), query);
+  const each = [r0, r1, r2, r3].slice(0, batch ? 0 : zones.length);
+  const grids = useMemo(() => {
+    const received = batch ? (together.data ?? []) : [r0.data, r1.data, r2.data, r3.data].flatMap((data) => data ?? []);
+    const map = new Map<string, SeatGrid>();
+    for (const name of cells.order) {
+      const zone = zoneByName.get(name);
+      const data = received.find((item) => item.zoneId === zone?.zoneId);
+      if (data) map.set(name, gridZoneSeats(shapeOf(name), data.seats, venueCenterX));
+    }
+    return map;
+    // shapeOf·zoneByName 은 렌더마다 새로 만들어지지만 같은 도면과 같은 구역 요약을 본다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cells.order, venueCenterX, batch, together.data, r0.data, r1.data, r2.data, r3.data]);
+  const loading = batch ? together.loading : each.some((r) => r.loading);
+  const failed = batch
+    ? together.error
+      ? cells.order
+      : []
+    : cells.order.filter((_, index) => each[index]?.error);
+
+  const dims = new Map(
+    [...grids].map(([name, grid]) => [name, { cols: (grid.width + 4) / PITCH, rows: (grid.height + 4) / PITCH }]),
+  );
+  const fit = size && !loading ? fitLayout(cells, dims, size.width, size.height) : null;
 
   return (
-    <section
-      className={`card flex min-w-0 flex-col p-3 ${highlighted ? "ring-2 ring-[var(--accent)]" : ""}`}
-      style={{ flex: `1 1 ${basis}px`, maxWidth: "100%" }}
-      aria-label={`${name} 좌석`}
-    >
-      <header className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="flex items-center gap-2 font-semibold">
-          <i className="size-3 rounded-sm" style={{ backgroundColor: gradeMapColor(zone?.grade) }} />
-          {shape.label}구역
-          {zone?.grade && (
-            <span className="text-sm font-normal text-secondary">
-              {gradeLabel(zone.grade)} {zone.price !== null && won(zone.price)}
-            </span>
-          )}
-        </h3>
-        {status && <span className="text-xs text-secondary">{status.text}</span>}
-      </header>
-      {seats.loading && <Loading label="좌석을 불러오는 중" />}
-      {seats.error && <p className="py-8 text-center text-sm text-accent-strong">좌석을 불러오지 못했습니다</p>}
-      {grid && zone && (
-        <SeatGridView grid={grid} name={name} zone={zone} heightVh={heightVh} mode={mode} pickedIds={pickedIds} onToggle={onToggle} />
-      )}
+    <section ref={sectionRef}>
+      {/* 다른 구역은 전체 지도로 돌아가서 고른다. 옆 구역으로 바로 넘어가는 버튼은 여러 개가 늘어서 헷갈려서 두지 않는다 */}
+      <div className="flex flex-wrap items-center gap-2 pb-3">
+        <button type="button" className="btn" onClick={onBack}>
+          전체 지도
+        </button>
+      </div>
+      <div ref={boxRef} className="flex flex-col gap-3">
+        {loading && <Loading label="좌석을 불러오는 중" />}
+        {failed.length > 0 && (
+          <p className="py-4 text-center text-sm text-accent-strong">
+            {failed.map((n) => shapeOf(n).label).join(", ")}구역 좌석을 불러오지 못했습니다
+          </p>
+        )}
+        {fit?.lines.map((line) => (
+          <div key={line.join()} className="flex justify-center gap-3">
+            {line.map((name) => {
+              const grid = grids.get(name);
+              const zone = zoneByName.get(name);
+              if (!grid || !zone) return null;
+              return (
+                <ZonePanel
+                  key={name}
+                  name={name}
+                  label={shapeOf(name).label}
+                  zone={zone}
+                  grid={grid}
+                  seat={fit.seat}
+                  highlighted={name === center && cells.order.length > 1}
+                  mode={mode}
+                  pickedIds={pickedIds}
+                  onToggle={onToggle}
+                />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {mode.legend}
     </section>
   );
 }
 
-function SeatGridView({
-  grid,
+// 구역 하나의 좌석 칸. 머리(구역·등급·남은 좌석·무대 방향)는 한 줄로 두어 좌석에 높이를 더 준다.
+function ZonePanel({
   name,
+  label,
   zone,
-  heightVh,
+  grid,
+  seat,
+  highlighted,
   mode,
   pickedIds,
   onToggle,
 }: {
-  grid: SeatGrid;
   name: string;
+  label: string;
   zone: Zone;
-  heightVh: number;
+  grid: SeatGrid;
+  // 좌석 한 칸의 크기(px). 모든 칸이 같은 값을 쓴다.
+  seat: number;
+  highlighted: boolean;
   mode: ArenaMapMode;
   pickedIds: Set<number>;
   onToggle: (seat: Seat, zone: Zone) => void;
@@ -358,21 +470,35 @@ function SeatGridView({
   const pad = 2;
   const w = grid.width + 2 * pad;
   const h = grid.height + 2 * pad;
+  const scale = seat / PITCH;
+  const status = mode.zoneStatus(zone);
   const Arrow = STAGE_ARROW[grid.stage];
-  // 칸 너비를 채우되 높이(heightVh)를 넘지 않게 하고, 좌석 한 칸이 MIN~MAX px 사이가 되게 한다.
-  const cols = w / PITCH;
-  const width = `clamp(${Math.round(cols * MIN_SEAT_PX)}px, min(100%, calc(${heightVh}vh * ${(w / h).toFixed(4)})), ${Math.round(cols * MAX_SEAT_PX)}px)`;
   return (
-    <>
-      <p className="mb-1 flex items-center justify-center gap-1 text-xs text-muted">
-        <Arrow size={14} strokeWidth={1.5} aria-hidden />
-        무대 쪽
-      </p>
-      <div className="overflow-auto" style={{ maxHeight: `${heightVh + 4}vh` }}>
+    <section
+      className={`card min-w-0 p-3 ${highlighted ? "ring-2 ring-[var(--accent)]" : ""}`}
+      style={{ width: w * scale + PANEL_X, maxWidth: "100%" }}
+      aria-label={`${name} 좌석`}
+    >
+      <header className="flex h-6 items-center gap-2 overflow-hidden text-sm whitespace-nowrap" title={`${name} ${status.text}`}>
+        <i className="size-3 shrink-0 rounded-sm" style={{ backgroundColor: gradeMapColor(zone.grade) }} />
+        <span className="font-semibold">{label}구역</span>
+        {zone.grade && (
+          <span className="truncate text-secondary">
+            {gradeLabel(zone.grade)} {zone.price !== null && won(zone.price)}
+          </span>
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted">
+          {status.text} · <Arrow size={12} strokeWidth={1.5} aria-label="무대 쪽" />
+          무대
+        </span>
+      </header>
+      {/* 좌석을 줄이지 않고, 칸보다 넓으면(폰) 이 안에서만 옆으로 넘긴다 */}
+      <div className="overflow-x-auto">
         <svg
           viewBox={`${-pad} ${-pad} ${w} ${h}`}
+          width={w * scale}
+          height={h * scale}
           className="mx-auto block"
-          style={{ width, aspectRatio: `${w} / ${h}` }}
           role="group"
           aria-label={`${name} 좌석 배치`}
         >
@@ -381,27 +507,27 @@ function SeatGridView({
               {r.label.replace("열", "")}
             </text>
           ))}
-          {grid.seats.map(({ seat, x, y }) => {
-            const chosen = pickedIds.has(seat.seatId);
-            const look = mode.seatLook(seat);
+          {grid.seats.map(({ seat: s, x, y }) => {
+            const chosen = pickedIds.has(s.seatId);
+            const look = mode.seatLook(s);
             return (
               <circle
-                key={seat.seatId}
+                key={s.seatId}
                 cx={x}
                 cy={y}
-                r={PITCH * 0.4}
+                r={PITCH * SEAT_RADIUS}
                 className={chosen ? "arena-seat arena-seat-picked" : look.className}
-                onClick={() => (look.pickable || chosen) && onToggle(seat, zone)}
+                onClick={() => (look.pickable || chosen) && onToggle(s, zone)}
               >
                 <title>
-                  {name} {seat.row} {seat.number}번{chosen ? "" : look.note}
+                  {name} {s.row} {s.number}번{chosen ? "" : look.note}
                 </title>
               </circle>
             );
           })}
         </svg>
       </div>
-    </>
+    </section>
   );
 }
 

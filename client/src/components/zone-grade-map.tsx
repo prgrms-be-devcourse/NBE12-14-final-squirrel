@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { gradeLabel, gradeMapColor, won } from "@/lib/format";
+import { shapeCenter } from "@/lib/seat-layout";
 import type { Grade, ZoneAssignment } from "@/lib/types";
 import type { Point, VenueLayout } from "@/lib/venue-layouts/types";
 
@@ -28,10 +29,8 @@ type Props = {
   disabled: boolean;
 };
 
-const centroid = (points: Point[]): Point => [
-  points.reduce((s, p) => s + p[0], 0) / points.length,
-  points.reduce((s, p) => s + p[1], 0) / points.length,
-];
+// 이름표 자리. 구역 모양이 좌석 배치를 따라가서 삼각형 같은 모양이 있으므로 넓이 중심을 쓴다.
+const centroid = (points: Point[]): Point => shapeCenter(points);
 
 export function ZoneGradeMap({ layout, zones, grades, edits, onEdits, disabled }: Props) {
   const [selected, setSelected] = useState<Set<number>>(new Set());

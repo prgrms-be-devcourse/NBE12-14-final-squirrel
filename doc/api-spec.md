@@ -90,6 +90,7 @@
 | PFM-02 | 공연 상세 | GET `/api/v1/performances/{performanceId}` | 구현됨 |
 | PFM-03 | 구역 요약 | GET `/api/v1/schedules/{scheduleId}/zones` | 구현됨 |
 | PFM-04 | 구역 좌석 상세 | GET `/api/v1/schedules/{scheduleId}/zones/{zoneId}/seats` | 구현됨 |
+| PFM-05 | 여러 구역 좌석 | GET `/api/v1/schedules/{scheduleId}/zones/seats?zoneIds=` | 구현됨 |
 | QUE-01 | 대기열 입장 (예매하기) | POST `/api/v1/schedules/{scheduleId}/queue` | 구현됨 |
 | QUE-02 | 내 대기열 상태 | GET `/api/v1/schedules/{scheduleId}/queue` | 구현됨 |
 | QUE-03 | 대기열 나가기 | DELETE `/api/v1/schedules/{scheduleId}/queue` | 구현됨 |
@@ -1303,6 +1304,33 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 `status`: `AVAILABLE` / `HELD` / `SOLD` / `BLOCKED` / `RESERVED`.
 
 **에러**: 404 `PERFORMANCE200` 볼 수 없는 회차 · 404 `PERFORMANCE201` 그 회차 공연장의 구역이 아님(없는 구역 포함) · 404 `PERFORMANCE202` 판매 좌석을 아직 만들지 않은 회차 · 400 `COMMON000` 번호가 숫자가 아님
+
+---
+
+### PFM-05 여러 구역 좌석 — `GET /api/v1/schedules/{scheduleId}/zones/seats?zoneIds=8,9,23,24` (공개, 구현됨, 2026-11-30)
+
+좌석 화면은 구역 하나를 누르면 붙어 있는 구역을 최대 4개까지 함께 보여 줍니다. PFM-04 를 구역마다 부르면 요청과 쿼리가 구역 수만큼 나가서, 한 번에 받습니다.
+
+- 볼 수 있는 회차, 판매 좌석을 만들지 않은 회차, 대기열 입장 확인은 **PFM-04 와 같습니다.** (`QUEUE000` 도 같은 조건)
+- `zoneIds`: 구역 번호 **1~4개**. 쉼표로 잇거나(`zoneIds=8,9`) 같은 이름을 반복합니다(`zoneIds=8&zoneIds=9`). 같은 번호는 한 번만 봅니다.
+- 구역이 **하나라도** 그 회차 공연장의 구역이 아니면 404 입니다. (일부만 주면 화면이 빠진 구역을 알 수 없습니다)
+- 응답 `data` 는 구역 목록입니다. **보낸 순서대로**, 각 구역은 PFM-04 의 `data` 와 같은 모양입니다. 좌석 쿼리는 구역 수와 상관없이 한 번입니다(`zone_id IN (...)`).
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": [
+    { "zoneId": 8, "name": "102구역", "seats": [ { "seatId": 9301, "row": "A열", "number": "1", "sortOrder": 1, "status": "AVAILABLE" } ] },
+    { "zoneId": 23, "name": "202구역", "seats": [ { "seatId": 9811, "row": "A열", "number": "1", "sortOrder": 1, "status": "SOLD" } ] }
+  ]
+}
+```
+
+**에러**: 404 `PERFORMANCE200` 볼 수 없는 회차 · 404 `PERFORMANCE201` 그 회차 공연장의 구역이 아닌 번호가 있음 · 404 `PERFORMANCE202` 판매 좌석을 아직 만들지 않은 회차 · 400 `COMMON000` 구역이 없거나 5개 이상, 번호가 숫자가 아님 · 403 `QUEUE000` 대기열에 입장하지 않음
 
 ---
 

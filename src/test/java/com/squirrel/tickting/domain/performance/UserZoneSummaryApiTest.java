@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 구역 요약(PFM-03)과 구역 좌석 상세(PFM-04). 공연장·구역·좌석·공연·등급·회차·판매 좌석을 SQL 로 직접 넣고 확인한다.
+ * 구역 요약(PFM-03), 구역 좌석 상세(PFM-04), 여러 구역 좌석(PFM-05). 공연장·구역·좌석·공연·등급·회차·판매 좌석을 SQL 로 직접 넣고 확인한다.
  * (공연장 생성·판매 좌석 생성 API 는 다른 파트 작업이라 기대지 않는다)
  * 테스트 트랜잭션 안에서 넣고 끝나면 되돌려서 시드 데이터는 그대로 남는다.
  */
@@ -22,6 +22,7 @@ class UserZoneSummaryApiTest extends IntegrationTestSupport {
 
 	private static final String URL = "/api/v1/schedules/%d/zones";
 	private static final String SEATS_URL = "/api/v1/schedules/%d/zones/%d/seats";
+	private static final String ZONES_SEATS_URL = "/api/v1/schedules/%d/zones/seats?zoneIds=%s";
 
 	private final LocalDateTime now = LocalDateTime.now().withNano(0);
 	private Long venueId;
@@ -113,6 +114,40 @@ class UserZoneSummaryApiTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.data.seats[1].status").value("HELD"));
 
 		mockMvc.perform(get(SEATS_URL.formatted(scheduleId, otherZone)))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("PERFORMANCE201"));
+	}
+
+	// ---- 여러 구역 좌석 (PFM-05) ----
+
+	@Test
+	@DisplayName("여러 구역 좌석은 보낸 구역 순서대로 구역마다 제 좌석만 나오고, 같은 번호는 한 번만, 다른 공연장의 구역이 섞이면 404 PERFORMANCE201 이다")
+	void zonesSeatsAreGroupedByZoneInRequestOrder() throws Exception {
+		Long front = saveZone("F1구역", "1층", 1);
+		Long back = saveZone("F2구역", "1층", 2);
+		Long otherVenue = saveVenue("other-arena");
+		Long otherZone = jdbc.queryForObject("""
+			INSERT INTO venue_zone (venue_id, name, floor, sort_order) VALUES (?, '다른 공연장 구역', NULL, 1) RETURNING id
+			""", Long.class, otherVenue);
+		Long scheduleId = saveSchedule(savePerformance("PUBLISHED"), "ON_SALE");
+		saveScheduleSeat(scheduleId, front, "1열", "2", 2, "SOLD");
+		saveScheduleSeat(scheduleId, front, "1열", "1", 1, "AVAILABLE");
+		saveScheduleSeat(scheduleId, back, "1열", "1", 1, "HELD");
+
+		// 뒤 구역을 먼저 보내고 앞 구역을 두 번 보낸다
+		mockMvc.perform(get(ZONES_SEATS_URL.formatted(scheduleId, back + "," + front + "," + front)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.length()").value(2))
+			.andExpect(jsonPath("$.data[0].zoneId").value(back.intValue()))
+			.andExpect(jsonPath("$.data[0].seats.length()").value(1))
+			.andExpect(jsonPath("$.data[0].seats[0].status").value("HELD"))
+			.andExpect(jsonPath("$.data[1].zoneId").value(front.intValue()))
+			.andExpect(jsonPath("$.data[1].name").value("F1구역"))
+			.andExpect(jsonPath("$.data[1].seats.length()").value(2))
+			.andExpect(jsonPath("$.data[1].seats[0].number").value("1"))
+			.andExpect(jsonPath("$.data[1].seats[1].status").value("SOLD"));
+
+		mockMvc.perform(get(ZONES_SEATS_URL.formatted(scheduleId, front + "," + otherZone)))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("PERFORMANCE201"));
 	}

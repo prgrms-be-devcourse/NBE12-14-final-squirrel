@@ -1,15 +1,20 @@
 package com.squirrel.tickting.domain.performance.controller;
 
 import com.squirrel.tickting.domain.performance.cache.UserPerformanceCache;
+import com.squirrel.tickting.domain.performance.dto.UserPerformanceRequest;
 import com.squirrel.tickting.domain.performance.dto.UserPerformanceResponse;
 import com.squirrel.tickting.domain.performance.service.UserPerformanceService;
 import com.squirrel.tickting.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -52,5 +57,19 @@ public class UserScheduleSeatController {
 	) {
 		UserPerformanceResponse.ZoneSeats response = userPerformanceService.getZoneSeats(scheduleId, zoneId);
 		return ResponseEntity.ok(ApiResponse.success(response));
+	}
+
+	/** 좌석 화면이 구역 하나를 누르면 붙어 있는 구역을 함께 보여 줘서, 구역마다 따로 부르지 않고 한 번에 받는다. */
+	@Operation(summary = "여러 구역 좌석",
+		description = "회차의 구역 1~4개의 좌석을 한 번에 준다. 구역은 보낸 순서대로, 각 구역 안은 구역 좌석 상세와 같은 표시 순서다. "
+			+ "같은 번호는 한 번만 준다. 볼 수 없는 회차·판매 좌석을 아직 만들지 않은 회차는 구역 좌석 상세와 같은 404 이고, "
+			+ "구역 하나라도 그 회차 공연장의 구역이 아니면 404 PERFORMANCE201, 구역이 없거나 5개 이상이면 400 이다.")
+	@GetMapping("/{scheduleId}/zones/seats")
+	public ResponseEntity<ApiResponse<List<UserPerformanceResponse.ZoneSeats>>> zonesSeats(
+		@Parameter(description = "회차 번호")
+		@PathVariable Long scheduleId,
+		@ParameterObject @Valid @ModelAttribute UserPerformanceRequest.ZoneSeatsSearch request
+	) {
+		return ResponseEntity.ok(ApiResponse.success(userPerformanceService.getZonesSeats(scheduleId, request.zoneIds())));
 	}
 }

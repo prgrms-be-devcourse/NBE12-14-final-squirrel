@@ -35,6 +35,24 @@ export function boundsOf(points: Point[]) {
   return { x0, y0, x1, y1, width: x1 - x0, height: y1 - y0 };
 }
 
+// 도형의 넓이 중심. 점의 평균은 한쪽에 점이 몰린 모양(삼각형 구역 등)에서 가장자리로 쏠려서 이름표 자리로 쓰지 않는다.
+export function shapeCenter(points: Point[]): Point {
+  let area = 0;
+  let cx = 0;
+  let cy = 0;
+  points.forEach(([x0, y0], i) => {
+    const [x1, y1] = points[(i + 1) % points.length];
+    const cross = x0 * y1 - x1 * y0;
+    area += cross;
+    cx += (x0 + x1) * cross;
+    cy += (y0 + y1) * cross;
+  });
+  if (Math.abs(area) < 1e-9) {
+    return [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length];
+  }
+  return [cx / (3 * area), cy / (3 * area)];
+}
+
 export function gridZoneSeats(shape: ZoneShape, seats: Seat[], venueCenterX: number): SeatGrid {
   const vertical = shape.rows === "vertical";
   const { x0, x1 } = boundsOf(shape.points);
