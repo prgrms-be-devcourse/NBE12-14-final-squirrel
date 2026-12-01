@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -245,6 +246,72 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		                      AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED)
 		""")
 	int markCanceled(@Param("id") Long id, @Param("now") LocalDateTime now);
+
+	/**
+	 * 회차 취소 환불이 끝난 예매를 전체 취소로 바꾼다. 취소 회차의 예매를 바꾸는 것이라 markCanceled 와 달리 회차 조건이 없다.
+	 * 결제 완료·일부 취소인 예매만 바꾸고 바뀐 행 수를 돌려준다.
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+		UPDATE Booking b
+		   SET b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.CANCELED,
+		       b.canceledAt = :now,
+		       b.updatedAt = :now
+		 WHERE b.id = :id
+		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		""")
+	int markCanceledBySchedule(@Param("id") Long id, @Param("now") LocalDateTime now);
+
+	/**
+	 * 결제 완료·일부 취소인 예매의 수정 시각만 바꿔 그 행을 트랜잭션이 끝날 때까지 잠근다. 0행이면 그 상태가 아니다.
+	 * 회차 취소 환불을 만들기 전에 부른다. 같은 예매를 바꾸는 중인 직접 취소가 있으면 그 커밋을 기다리게 되어,
+	 * 이 뒤에 읽는 남은 좌석에는 직접 취소가 반영돼 있다.
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+		UPDATE Booking b
+		   SET b.updatedAt = :now
+		 WHERE b.id = :id
+		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		""")
+	int lockPaid(@Param("id") Long id, @Param("now") LocalDateTime now);
+
+	/**
+	 * 한 취소 회차에서 회차 취소 환불을 만들 예매(결제 완료·일부 취소이고 그 환불이 없음)를 afterId 뒤부터 번호 순으로 읽는다.
+	 * 회차를 먼저 정해서 idx_booking_schedule 로 그 회차의 예매만 읽는다. 취소 회차만 넘겨야 하고,
+	 * 환불을 만들기 직전에 회차 상태를 다시 확인한다.
+	 */
+	@Query("""
+		SELECT b.id
+		  FROM Booking b
+		 WHERE b.scheduleId = :scheduleId
+		   AND b.id > :afterId
+		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND NOT EXISTS (SELECT r.id FROM b.refunds r
+		                    WHERE r.reasonType = com.squirrel.tickting.domain.payment.type.RefundReasonType.PERFORMANCE_CANCEL)
+		 ORDER BY b.id
+		""")
+	List<Long> findScheduleRefundTargetIds(@Param("scheduleId") Long scheduleId, @Param("afterId") Long afterId,
+		Limit limit);
+
+	/** 한 취소 회차에서 회차 취소 환불이 끝났는데 아직 반영되지 않은 예매를 afterId 뒤부터 번호 순으로 읽는다. */
+	@Query("""
+		SELECT b.id
+		  FROM Booking b
+		 WHERE b.scheduleId = :scheduleId
+		   AND b.id > :afterId
+		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND EXISTS (SELECT r.id FROM b.refunds r
+		                WHERE r.reasonType = com.squirrel.tickting.domain.payment.type.RefundReasonType.PERFORMANCE_CANCEL
+		                  AND r.status = com.squirrel.tickting.domain.payment.type.RefundStatus.DONE)
+		 ORDER BY b.id
+		""")
+	List<Long> findScheduleCancelApplyTargetIds(@Param("scheduleId") Long scheduleId, @Param("afterId") Long afterId,
+		Limit limit);
 
 	/** 주어진 회차들에서 주어진 상태인 예매 수. */
 	long countByScheduleIdInAndStatusIn(Collection<Long> scheduleIds, Collection<BookingStatus> statuses);
