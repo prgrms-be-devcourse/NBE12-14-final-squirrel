@@ -90,7 +90,7 @@ public class InquiryService {
 	/** 내 문의 목록. 삭제한 문의는 빠지고 최신 작성순이다. pageable 은 페이지 번호와 크기만 쓴다. */
 	@Transactional(readOnly = true)
 	public Page<UserInquiryResponse.Summary> getMyInquiries(Long userId, Pageable pageable) {
-		return inquiryRepository.findByAuthorTypeAndAuthorIdAndDeletedAtIsNull(AccountType.USER, userId, latest(pageable))
+		return inquiryRepository.findByAuthorIdAndAuthorTypeAndDeletedAtIsNull(userId, AccountType.USER, latest(pageable))
 			.map(UserInquiryResponse.Summary::from);
 	}
 

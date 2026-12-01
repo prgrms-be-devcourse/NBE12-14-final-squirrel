@@ -20,8 +20,11 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 	/** 내 문의만 찾는다. 남의 문의·삭제한 문의는 비어 있다. (호출한 쪽이 404 로 답해 번호가 있는지 알려주지 않는다) */
 	Optional<Inquiry> findByIdAndAuthorTypeAndAuthorIdAndDeletedAtIsNull(Long id, AccountType authorType, Long authorId);
 
-	/** 내 문의 목록. 삭제한 문의는 빠진다. 정렬은 호출한 쪽이 pageable 로 정한다. */
-	Page<Inquiry> findByAuthorTypeAndAuthorIdAndDeletedAtIsNull(AccountType authorType, Long authorId,
+	/**
+	 * 내 문의 목록. 삭제한 문의는 빠진다. 정렬은 호출한 쪽이 pageable 로 정한다.
+	 * 작성자로 찾는 인덱스가 없어 문의 전체를 훑으므로, 작성자 번호를 조건 앞에 둬서 대부분의 행을 문자열 비교 없이 거른다.
+	 */
+	Page<Inquiry> findByAuthorIdAndAuthorTypeAndDeletedAtIsNull(Long authorId, AccountType authorType,
 		Pageable pageable);
 
 	/** 우리 사업체 문의 하나. 사업체 번호는 판매자 문의에만 있어서 예매자 문의는 걸리지 않는다. 다른 사업체·삭제한 문의는 비어 있다. */
