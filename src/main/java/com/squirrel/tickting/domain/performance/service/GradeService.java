@@ -16,8 +16,11 @@ import com.squirrel.tickting.domain.performance.type.ZoneAssignmentStatus;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.CommonExceptionCode;
 import com.squirrel.tickting.global.exception.code.PerformanceExceptionCode;
+import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +37,7 @@ public class GradeService {
 	private final ZoneGradeRepository zoneGradeRepository;
 	private final PerformanceRepository performanceRepository;
 	private final PerformanceScheduleRepository performanceScheduleRepository;
+	private final EntityManager entityManager;
 
 	/**
 	 * 내 공연의 등급과 구역 설정.
@@ -159,13 +163,39 @@ public class GradeService {
 			throw new BusinessException(PerformanceExceptionCode.GRADE_LOCKED);
 		}
 
-		// 관리 중인 엔티티라 커밋 때 저장된다. 값이 그대로인 항목도 에러 없이 지나간다.
-		for (SellerGradeRequest.Item item : assignments) {
-			zoneGradeOf(zoneGrades, item.zoneId()).assign(item.assignmentStatus(),
-				item.gradeId() == null ? null : gradeOf(grades, item.gradeId()));
-		}
+		assign(zoneGrades, assignments, grades);
 		// 바로 위에서 locked 409 를 통과했으므로 false 다.
 		return SellerGradeResponse.Overview.from(performance, grades, zoneGrades, false);
+	}
+
+	/**
+	 * 값이 바뀌는 구역만 상태·등급이 같은 것끼리 묶어 저장한다. 변경 감지에 맡기면 구역 수만큼(수십 번) UPDATE 가 나간다.
+	 * 값을 바꾸기 전에 영속성 컨텍스트에서 떼어 내서 같은 UPDATE 가 커밋 때 한 번 더 나가지 않게 한다. 객체는 응답을 만드는 데 그대로 쓴다.
+	 */
+	private void assign(List<ZoneGrade> zoneGrades, List<SellerGradeRequest.Item> assignments, List<SeatGrade> grades) {
+		List<ZoneGrade> changed = new ArrayList<>();
+		for (SellerGradeRequest.Item item : assignments) {
+			ZoneGrade zoneGrade = zoneGradeOf(zoneGrades, item.zoneId());
+			SeatGrade grade = item.gradeId() == null ? null : gradeOf(grades, item.gradeId());
+			if (zoneGrade.getAssignmentStatus() != item.assignmentStatus()
+				|| !Objects.equals(zoneGrade.getGrade(), grade)) {
+				entityManager.detach(zoneGrade);
+				zoneGrade.assign(item.assignmentStatus(), grade);
+				changed.add(zoneGrade);
+			}
+		}
+		changed.stream()
+			.map(zoneGrade -> new Target(zoneGrade.getAssignmentStatus(), zoneGrade.getGrade()))
+			.distinct()
+			.forEach(target -> zoneGradeRepository.assignAll(changed.stream()
+					.filter(zoneGrade -> target.equals(new Target(zoneGrade.getAssignmentStatus(), zoneGrade.getGrade())))
+					.map(ZoneGrade::getId)
+					.toList(),
+				target.status(), target.grade()));
+	}
+
+	/** UPDATE 한 문장이 넣는 값 */
+	private record Target(ZoneAssignmentStatus status, SeatGrade grade) {
 	}
 
 	/**
@@ -210,14 +240,7 @@ public class GradeService {
 	 */
 	@Transactional
 	public void initializeZones(Performance performance, List<Long> zoneIds) {
-		List<ZoneGrade> zoneGrades = zoneIds.stream()
-			.map(zoneId -> ZoneGrade.builder()
-				.performance(performance)
-				.zoneId(zoneId)
-				.assignmentStatus(ZoneAssignmentStatus.UNSET)
-				.build())
-			.toList();
-		zoneGradeRepository.saveAll(zoneGrades);
+		zoneGradeRepository.insertUnset(performance.getId(), zoneIds.toArray(Long[]::new));
 	}
 
 	/**

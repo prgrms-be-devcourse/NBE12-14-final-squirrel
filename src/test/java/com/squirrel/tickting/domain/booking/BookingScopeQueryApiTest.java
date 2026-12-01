@@ -132,10 +132,14 @@ class BookingScopeQueryApiTest extends IntegrationTestSupport {
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("BOOKING006"));
 
-		mockMvc.perform(get("/api/v1/admin/bookings?from=2030-03-02&to=2030-03-03")
+		// 첫 쪽이 size 보다 작으면 개수 쿼리가 나가지 않아서 size=1 로 센다. 제목·상태를 비운 쪽과 고른 쪽은 쿼리가 다르다
+		mockMvc.perform(get("/api/v1/admin/bookings?from=2030-03-02&to=2030-03-03&size=1")
 				.cookie(adminToken()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.totalElements").value(2));
+		mockMvc.perform(get("/api/v1/admin/bookings?from=2030-03-02&to=2030-03-03&size=1&title=연극")
+				.cookie(adminToken()))
+			.andExpect(jsonPath("$.data.totalElements").value(1));
 		mockMvc.perform(get("/api/v1/admin/bookings/{id}", others).cookie(adminToken()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.businessId").value(OTHER_BUSINESS));
