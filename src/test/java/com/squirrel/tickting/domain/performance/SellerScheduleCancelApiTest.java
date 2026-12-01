@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * 판매자의 회차 취소(SLR-15). 결제·직접 취소 차단은 BookingCancelApiTest 가 확인한다. 환불은 추후 구현할 스케줄러가 만든다.
+ * 판매자의 회차 취소(SLR-15). 결제·직접 취소 차단은 BookingCancelApiTest 가 확인한다. 환불은 ScheduleCancelRefundTest 가 확인한다.
  * 끝나면 전용 공연장과 시드에 없는 사업체 번호의 공연·예매만 지운다.
  */
 class SellerScheduleCancelApiTest extends IntegrationTestSupport {

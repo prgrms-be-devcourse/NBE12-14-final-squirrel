@@ -73,6 +73,7 @@ public abstract class IntegrationTestSupport {
 			() -> "classpath:db/migration,classpath:db/seed,classpath:db/seed-demo,classpath:db/test-seed");
 		// 주기 작업이 테스트가 만든 데이터를 먼저 처리하지 않게 끈다. 작업이 하는 일은 파사드를 직접 불러서 확인한다.
 		registry.add("app.booking.expiry-enabled", () -> "false");
+		registry.add("app.booking.schedule-cancel.enabled", () -> "false");
 		registry.add("app.payment.refund-retry.enabled", () -> "false");
 		registry.add("app.payment.reconcile.enabled", () -> "false");
 		registry.add("app.performance.seat-generation.enabled", () -> "false");

@@ -36,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 예매 취소(BKG-06). 예매는 실제 좌석 점유·결제 준비·결제 승인 API 로 결제 완료까지 만들고, 토스 대신 Mock 게이트웨이를 쓴다.
  * 결제 키 접두사로 Mock 의 환불 결과를 고른다. (refund_reject_ 거절, 그 밖은 성공)
  * 기본 취소 규정: 7일 전까지 0%, 6~3일 10%, 2~1일 20%, 당일 취소 불가. 좌석 154,000원, 예매 수수료 장당 2,000원.
- * 판매자가 취소한 회차의 결제·직접 취소 차단도 여기서 확인한다. 환불은 추후 구현할 스케줄러가 만든다.
+ * 판매자가 취소한 회차의 결제·직접 취소 차단도 여기서 확인한다. 환불은 ScheduleCancelRefundTest 가 확인한다.
  */
 class BookingCancelApiTest extends BookingTestSupport {
 

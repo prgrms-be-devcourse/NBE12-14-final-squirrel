@@ -30,7 +30,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * 판매자의 공연 취소(SLR-16)와 작성 중 공연 삭제(SLR-25), 등급 추가(SLR-09)와 삭제의 겹침. 환불은 추후 구현할 스케줄러가 만든다.
+ * 판매자의 공연 취소(SLR-16)와 작성 중 공연 삭제(SLR-25), 등급 추가(SLR-09)와 삭제의 겹침. 환불은 ScheduleCancelRefundTest 가 확인한다.
  * 끝나면 전용 공연장과 시드에 없는 사업체 번호의 공연·예매만 지운다.
  */
 class SellerPerformanceCancelDeleteApiTest extends IntegrationTestSupport {

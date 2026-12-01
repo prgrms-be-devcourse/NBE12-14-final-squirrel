@@ -262,6 +262,35 @@ public interface PerformanceScheduleRepository extends JpaRepository<Performance
 		@Param("excludedStatus") ScheduleStatus excludedStatus, @Param("now") LocalDateTime now,
 		@Param("openUntil") LocalDateTime openUntil);
 
+	/**
+	 * 환불할 것이 남았을 수 있는 취소 회차. 부분 인덱스 idx_performance_schedule_refund_pending 을 타서 평상시에는 0건이고
+	 * 예매를 읽지 않는다. refunds_completed_at 은 이 조회와 markRefundsCompleted 만 써서 엔티티에 두지 않는다.
+	 */
+	@Query(value = """
+		SELECT id FROM performance_schedule
+		 WHERE status = 'CANCELED' AND refunds_completed_at IS NULL
+		 ORDER BY id
+		""", nativeQuery = true)
+	List<Long> findRefundPendingIds();
+
+	/**
+	 * 다시 볼 필요가 없는 취소 회차에 표시한다. 환불 대상이 될 수 있는 것이 하나라도 남으면 표시하지 않는다:
+	 * 결제 대기 예매, 준비·승인 중 결제(늦게 확정될 수 있다), 아직 취소로 바뀌지 않은 결제 완료 예매(환불이 끝나야 취소가 된다).
+	 */
+	@Modifying(flushAutomatically = true)
+	@Query(value = """
+		UPDATE performance_schedule s
+		   SET refunds_completed_at = :now
+		 WHERE s.id = :id
+		   AND s.status = 'CANCELED'
+		   AND s.refunds_completed_at IS NULL
+		   AND NOT EXISTS (SELECT 1 FROM booking b
+		                    WHERE b.schedule_id = s.id AND b.status IN ('PENDING', 'PAID', 'PARTIAL_CANCELED'))
+		   AND NOT EXISTS (SELECT 1 FROM booking b JOIN payment p ON p.booking_id = b.id
+		                    WHERE b.schedule_id = s.id AND p.status IN ('READY', 'PROCESSING'))
+		""", nativeQuery = true)
+	int markRefundsCompleted(@Param("id") Long id, @Param("now") LocalDateTime now);
+
 	/** findSeatGenerationTargets 의 결과 한 줄. */
 	interface SeatGenerationTarget {
 
