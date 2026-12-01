@@ -85,6 +85,18 @@ public class ScheduleService {
 		return performance;
 	}
 
+	/** 환불할 것이 남았을 수 있는 취소 회차 번호. */
+	@Transactional(readOnly = true)
+	public List<Long> findRefundPendingIds() {
+		return performanceScheduleRepository.findRefundPendingIds();
+	}
+
+	/** 취소 회차에 환불할 것이 남지 않았으면 완료로 표시해 다시 보지 않는다. 표시했으면 true 다. */
+	@Transactional
+	public boolean markRefundsCompleted(Long scheduleId, LocalDateTime now) {
+		return performanceScheduleRepository.markRefundsCompleted(scheduleId, now) == 1;
+	}
+
 	/** 회차의 지금 판매 상태. 없는 회차면 비어 있다. 대기열이 일시 중지·취소를 알아보는 데 쓴다. */
 	@Transactional(readOnly = true)
 	public Optional<ScheduleStatus> findStatus(Long scheduleId) {

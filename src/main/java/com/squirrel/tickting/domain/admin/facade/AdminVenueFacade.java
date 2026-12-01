@@ -40,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 관리자의 공연장 사용 중지·재개·영향 미리보기(ADM-11~13). 공연장(venue)·공연(performance)·예매·감사 로그를 엮는다.
  * 공연장 상태와 새 판매(공연 등록·공연장 변경·공개·회차 추가)가 엇갈리지 않게 공연장 락을, 전부 취소는 판매자의 취소·연기·중지와
- * 엇갈리지 않게 대상 공연의 락까지 함께 잡는다. 환불은 만들지 않는다. 취소 회차만 보고 처리하는 스케줄러(추후 구현)가 만든다.
+ * 엇갈리지 않게 대상 공연의 락까지 함께 잡는다. 환불은 만들지 않는다. 취소 회차만 보고 처리하는 ScheduleCancelScheduler 가 만든다.
  */
 @Component
 @RequiredArgsConstructor
