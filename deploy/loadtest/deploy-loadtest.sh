@@ -58,6 +58,7 @@ install -m 755 "$TMP/mode.sh" "$DIR/mode.sh"
 # 시험 도우미(psql 접속, 모니터링)와 시험 데이터 SQL 도 같이 꺼내 놓는다. 서버에 따로 파일을 올릴 필요가 없다.
 install -m 755 "$TMP/psql.sh" "$DIR/psql.sh"
 install -m 755 "$TMP/monitor.sh" "$DIR/monitor.sh"
+install -m 755 "$TMP/reset.sh" "$DIR/reset.sh"
 install -d "$DIR/sql"
 install -m 644 "$TMP"/sql/*.sql "$DIR/sql/"
 

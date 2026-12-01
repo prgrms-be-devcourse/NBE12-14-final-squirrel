@@ -42,7 +42,7 @@ cd /opt/tickting
 ./psql.sh loadtest < sql/10_extra_schedules.sql
 ./psql.sh loadtest -v users=21000 -v pw='시험 유저 비밀번호' < sql/20_users.sql
 ```
-시험 유저 비밀번호는 시험 도구(k6)가 로그인에 쓰는 값과 같아야 한다. 시험 사이의 초기화는 `./psql.sh loadtest < sql/30_reset.sql`.
+시험 유저 비밀번호는 시험 도구(k6)가 로그인에 쓰는 값과 같아야 한다. 시험 사이의 초기화는 `./reset.sh`(DB 예매·결제와 Redis 대기열·락 키를 비운다). **세션 키는 지우지 않는다.** Redis 1번 칸을 `FLUSHDB`로 비우면 미리 만든 로그인 세션이 모두 사라진다.
 
 ## 쓰는 법
 

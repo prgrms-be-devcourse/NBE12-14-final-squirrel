@@ -9,6 +9,13 @@ cd "${DEPLOY_DIR:-/opt/tickting}"
 
 COMPOSE_PROD=(docker compose -f compose.prod.yaml)
 COMPOSE_TEST=(docker compose -f compose.prod.yaml -f compose.loadtest.yaml)
+UP_TEST_ARGS=(up -d app)
+# ALB·ElastiCache 로 시험하는 서버에는 compose.alb.yaml 이 있다. (앱 8080 공개, 새 Redis 주소, HTTP 시험용 쿠키)
+# 이 파일을 빼먹으면 앱이 옛 Redis 컨테이너로 되돌아가므로 있으면 항상 얹는다. --no-deps 는 멈춰 둔 옛 Redis·Nginx 가 앱 때문에 다시 켜지지 않게 한다.
+if [[ -f compose.alb.yaml ]]; then
+	COMPOSE_TEST+=(-f compose.alb.yaml)
+	UP_TEST_ARGS=(up -d --no-deps app)
+fi
 
 env_val() { grep -m1 "^$1=" .env | cut -d= -f2-; }
 
@@ -60,7 +67,7 @@ case "${1:-status}" in
 			read -r -p "계속할까요? (yes 를 입력) " answer
 			[[ "$answer" == "yes" ]] || { echo "취소했습니다."; exit 1; }
 		fi
-		"${COMPOSE_TEST[@]}" up -d app
+		"${COMPOSE_TEST[@]}" "${UP_TEST_ARGS[@]}"
 		wait_healthy || { echo "시험용 앱이 건강해지지 않았습니다. 로그: docker compose -f compose.prod.yaml logs --tail 80 app"; exit 1; }
 		echo "시험 모드 시작. 끝나면 ./mode.sh prod"
 		;;
