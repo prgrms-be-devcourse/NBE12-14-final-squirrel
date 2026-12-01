@@ -75,7 +75,9 @@ public class BookingQueryService {
 				bookingQueryRepository.searchOfUser(user.userId(), statuses, from, to, title, page);
 			case BookingScope.OfBusiness business ->
 				bookingQueryRepository.searchOfBusiness(business.businessId(), statuses, from, to, title, page);
-			case BookingScope.All all -> bookingQueryRepository.searchAll(statuses, from, to, title, page);
+			case BookingScope.All all -> title.isEmpty() && statuses.size() == BookingStatus.values().length
+				? bookingQueryRepository.searchAllByPeriod(from, to, page)
+				: bookingQueryRepository.searchAll(statuses, from, to, title, page);
 		};
 		return bookings.map(toItem);
 	}

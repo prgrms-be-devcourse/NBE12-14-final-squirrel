@@ -86,6 +86,22 @@ public interface BookingQueryRepository extends Repository<Booking, Long> {
 		@Param("to") LocalDateTime to, @Param("title") String title, Pageable pageable);
 
 	/**
+	 * 제목·상태로 거르지 않는 관리자 목록(기본 화면). 전체 건수를 idx_booking_created 만 읽고 센다.
+	 * 상태 조건은 모든 상태를 넘겨도 DB 가 테이블을 읽고, 공연 조인은 예매마다 공연을 찾아서 searchAll 과 나눴다.
+	 */
+	@Query(value = """
+		SELECT b FROM Booking b
+		 WHERE b.createdAt >= :from AND b.createdAt < :to
+		 ORDER BY b.createdAt DESC, b.id DESC
+		""",
+		countQuery = """
+			SELECT COUNT(b) FROM Booking b
+			 WHERE b.createdAt >= :from AND b.createdAt < :to
+			""")
+	Page<Booking> searchAllByPeriod(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+		Pageable pageable);
+
+	/**
 	 * 예매자의 예매 하나. 남의 예매는 비어서 돌아온다.
 	 * 상세는 공연·회차를 늘 읽어서 같이 가져와 왕복 2번을 줄인다. 좌석·결제·환불 목록은 둘 이상 묶으면 Hibernate 가 막아서 지연 로딩으로 둔다.
 	 * @EntityGraph 로 붙이면 호출마다 쿼리를 다시 해석해서(부하 테스트 S1 JFR) JPQL JOIN FETCH 로 쓴다.
