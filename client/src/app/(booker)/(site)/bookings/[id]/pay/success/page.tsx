@@ -53,6 +53,8 @@ export default function PaySuccessPage() {
           router.push(loginHrefHere());
           return;
         }
+        // 결과를 모르면 결제 화면이 저장해 둔 예매 대신 서버의 예매 상세를 읽어 "결제 확인 중"을 보이게 한다.
+        if (error instanceof ApiError && error.code === "PAYMENT006") clearBooking(id);
         if (error instanceof ApiError && (error.code === SALE_PAUSED_CODE || error.code === SCHEDULE_POSTPONED_CODE)) {
           const cached = loadBooking(id);
           if (cached) setBlockedPerformanceId(cached.performanceId);

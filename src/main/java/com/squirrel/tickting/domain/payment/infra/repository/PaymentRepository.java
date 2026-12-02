@@ -46,6 +46,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 	/** 같은 예매의 다른 결제 중 주어진 상태인 것이 있는가. 한 결제가 닫혀도 예매를 살리는 다른 결제가 있는지 보는 데 쓴다. */
 	boolean existsByBookingIdAndIdNotAndStatusIn(Long bookingId, Long id, Collection<PaymentStatus> statuses);
 
+	/** 예매에 주어진 상태인 결제가 있는가. 승인 결과를 모르는 결제가 있는지 보는 데 쓴다. (idx_payment_booking) */
+	boolean existsByBookingIdAndStatus(Long bookingId, PaymentStatus status);
+
 	/** 예매의 결제 시도 횟수. 실패한 시도도 센다. 주문 ID 의 일련번호를 정하는 데 쓴다. */
 	long countByBookingId(Long bookingId);
 

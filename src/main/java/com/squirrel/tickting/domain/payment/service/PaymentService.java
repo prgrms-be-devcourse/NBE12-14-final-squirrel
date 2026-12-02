@@ -31,6 +31,10 @@ public class PaymentService {
 	 * 결제창을 닫았다 다시 열거나 화면을 새로고침해서 준비를 다시 요청해도 주문 ID 가 늘어나지 않게 하려는 것이다.
 	 * 이전 시도가 실패(FAILED)했다면 일련번호를 하나 올려 새 주문 ID 로 만든다. 토스에는 한 번 쓴 주문 ID 로 다시 결제할 수 없다고 가정한다.
 	 *
+	 * 승인 결과를 모르는(PROCESSING) 결제가 있으면 409 로 거절한다. 토스에서는 그 결제로 이미 돈이 나갔을 수 있어서, 새 결제를 승인하면
+	 * 보정 작업이 앞의 결제를 확인해 자동 환불하기 전까지 몇 분 동안 두 번 결제된 상태가 된다. 승인을 시작할 때가 아니라 여기서 막는 것은
+	 * 사용자가 결제창에서 카드 인증까지 마친 뒤에 거절당하지 않게 하려는 것이다.
+	 *
 	 * 같은 예매의 준비 요청이 동시에 들어오면 둘 다 "없다"고 보고 만들 수 있어서, 호출하는 쪽이 예매 단위 분산락 안에서 불러야 한다.
 	 * 그래도 뚫리면 주문 ID 의 UNIQUE 인덱스(uq_payment_order_id)가 같은 번호가 두 번 만들어지는 것을 막는다.
 	 *
@@ -38,6 +42,9 @@ public class PaymentService {
 	 */
 	@Transactional
 	public Payment prepare(Long bookingId, String bookingNo, int amount) {
+		if (paymentRepository.existsByBookingIdAndStatus(bookingId, PaymentStatus.PROCESSING)) {
+			throw new BusinessException(PaymentExceptionCode.PAYMENT_RESULT_PENDING);
+		}
 		return paymentRepository.findFirstByBookingIdAndStatusOrderByIdDesc(bookingId, PaymentStatus.READY)
 			.orElseGet(() -> paymentRepository.save(Payment.builder()
 				.bookingId(bookingId)

@@ -1,6 +1,7 @@
 package com.squirrel.tickting.domain.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -79,7 +80,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 		return prepareOrder(user, show, 0, seatCount);
 	}
 
-	/** 결제를 준비한다. 이전 결제가 승인 중이어도 새 주문 ID 가 만들어진다. */
+	/** 결제를 준비한다. 이전 결제가 실패했으면 새 주문 ID 가 만들어진다. */
 	private String prepareAgain(User user, Long bookingId) throws Exception {
 		MvcResult prepared = mockMvc.perform(post("/api/v1/bookings/" + bookingId + "/payments")
 				.cookie(user.session())
@@ -111,6 +112,17 @@ class PaymentReconcileTest extends BookingTestSupport {
 			.andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("PAYMENT006"));
 		assertThat(paymentStatus(order.orderId())).isEqualTo("PROCESSING");
 		return order;
+	}
+
+	/**
+	 * 승인 중인 결제 옆에 같은 예매의 두 번째 결제를 준비한다. 결제 준비는 승인 중 결제가 있으면 막아서(PAYMENT011),
+	 * 막기 전에 만들어진 중복 결제를 재현하려고 앞 결제를 잠깐 실패로 바꿨다가 되돌린다.
+	 */
+	private String prepareBesideProcessing(User user, Order first) throws Exception {
+		jdbc.update("UPDATE payment SET status = 'FAILED' WHERE order_id = ?", first.orderId());
+		String secondOrderId = prepareAgain(user, first.bookingId());
+		jdbc.update("UPDATE payment SET status = 'PROCESSING' WHERE order_id = ?", first.orderId());
+		return secondOrderId;
 	}
 
 	/** 토스에서는 결제된 것으로 조회되게 한다. */
@@ -163,6 +175,67 @@ class PaymentReconcileTest extends BookingTestSupport {
 		}
 		assertThat(refundCount()).isZero();
 		assertThat(gateway.cancelCalls()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("승인 응답을 잃으면 다시 결제를 준비할 수 없고(409 PAYMENT011) 내 예매는 결제 확인 중으로 보이며, 보정이 결제됨을 확인하면 결제·예매·좌석이 함께 확정된다")
+	void lostApprovalBlocksRetryAndShowsConfirmingUntilReconciled() throws Exception {
+		Show show = show(3);
+		User user = signup("first");
+		Order order = lostApproval(user, show, 2);
+
+		// 토스에서는 이미 돈이 나갔을 수 있어서 두 번째 결제를 만들지 않는다
+		mockMvc.perform(post("/api/v1/bookings/" + order.bookingId() + "/payments")
+				.cookie(user.session())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("receiveType", "ONSITE"))))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("PAYMENT011"));
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM payment WHERE booking_id = ?", Long.class,
+			order.bookingId())).isEqualTo(1);
+		expectConfirming(user, order.bookingId(), true, "PENDING");
+		expectConfirmingInList(user, order.bookingId(), true);
+
+		tossPaid(order, order.amount());
+		reconcileFacade.reconcileDue(later);
+
+		assertThat(paymentStatus(order.orderId())).isEqualTo("DONE");
+		for (Long seatId : show.seatIds().subList(0, 2)) {
+			assertThat(seatStatus(seatId)).isEqualTo("SOLD");
+		}
+		expectConfirming(user, order.bookingId(), false, "PAID");
+		expectConfirmingInList(user, order.bookingId(), false);
+		mockMvc.perform(get("/api/v1/bookings/" + order.bookingId()).cookie(user.session()))
+			.andExpect(jsonPath("$.data.payment.status").value("DONE"));
+	}
+
+	@Test
+	@DisplayName("보정이 결제 안 됨을 확인하면 결제 확인 중이 풀리고 예매는 만료로 보인다")
+	void confirmingClearsWhenReconciledAsNotPaid() throws Exception {
+		Show show = show(3);
+		User user = signup("first");
+		Order order = lostApproval(user, show, 2);
+
+		reconcileFacade.reconcileDue(later);
+
+		expectConfirming(user, order.bookingId(), false, "EXPIRED");
+	}
+
+	/** 내 예매 상세가 결제 확인 중 값과 예매 상태를 보여 주는지 확인한다. */
+	private void expectConfirming(User user, Long bookingId, boolean confirming, String bookingStatus)
+		throws Exception {
+		mockMvc.perform(get("/api/v1/bookings/" + bookingId).cookie(user.session()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.status").value(bookingStatus))
+			.andExpect(jsonPath("$.data.paymentConfirming").value(confirming));
+	}
+
+	/** 내 예매 목록도 같은 값을 보여 주는지 확인한다. 목록은 만료 예매를 보여 주지 않아서 상세와 나눴다. */
+	private void expectConfirmingInList(User user, Long bookingId, boolean confirming) throws Exception {
+		mockMvc.perform(get("/api/v1/bookings").cookie(user.session()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.content[0].bookingId").value(bookingId))
+			.andExpect(jsonPath("$.data.content[0].paymentConfirming").value(confirming));
 	}
 
 	@Test
@@ -311,7 +384,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 		User user = signup("first");
 		Order first = lostApproval(user, show, 1);
 		// 사용자가 다시 시도해서 두 번째 결제로 승인에 성공했다
-		String secondOrderId = prepareAgain(user, first.bookingId());
+		String secondOrderId = prepareBesideProcessing(user, first);
 		confirm(user, "pay_second", secondOrderId, first.amount()).andExpect(status().isOk());
 		assertThat(bookingStatus(first.bookingId())).isEqualTo("PAID");
 		// 첫 번째 결제도 사실은 토스에서 승인돼 있었다
@@ -355,7 +428,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 		Show show = show(2);
 		User user = signup("first");
 		Order first = lostApproval(user, show, 1);
-		String secondOrderId = prepareAgain(user, first.bookingId());
+		String secondOrderId = prepareBesideProcessing(user, first);
 
 		reconcileFacade.reconcileDue(later);
 
