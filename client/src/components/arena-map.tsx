@@ -32,6 +32,8 @@ const PANEL_X = 24 + 2;
 const PANEL_CHROME = 24 + 24 + 2;
 // 좌석 화면 아래에 남겨 둘 높이(범례와 여백)
 const LEGEND_SPACE = 48;
+// 구역마다 섞어 넣는 함정 좌석 수. 사람에게는 보이지 않고 DOM 에만 있다.
+const DECOYS_PER_ZONE = 2;
 
 // 도면에 없는 구역(DB 에는 있는데 도면에 이름이 없는 구역)을 보여 줄 때 쓰는 임시 모양
 const FALLBACK_SHAPE = (name: string): ZoneShape => ({
@@ -72,9 +74,12 @@ type Props = {
   onToggle: (seat: Seat, zone: Zone) => void;
   // 구역 좌석을 다시 읽게 하려고 올리는 값 (좌석을 놓쳤을 때)
   version: number;
+  // 주면 화면을 클릭하는 매크로를 막는다. 좌석을 그리는 순서를 섞고, 보이지 않는 함정 좌석을 섞어 넣는다.
+  // 좌석 번호를 그대로 주는 API 를 직접 부르는 매크로는 막지 못한다. 판매자 보류석 화면은 쓰지 않는다.
+  guard?: { onDecoy: () => void };
 };
 
-export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, pickedIds, onToggle, version }: Props) {
+export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, pickedIds, onToggle, version, guard }: Props) {
   // 좌석 화면의 기준 구역(사용자가 누른 구역). null 이면 전체 지도다.
   const [center, setCenter] = useState<string | null>(null);
 
@@ -103,6 +108,7 @@ export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, picked
         pickedIds={pickedIds}
         onToggle={onToggle}
         version={version}
+        guard={guard}
       />
     );
   }
@@ -343,6 +349,7 @@ function GroupView({
   pickedIds,
   onToggle,
   version,
+  guard,
 }: {
   center: string;
   cells: Cells;
@@ -355,6 +362,7 @@ function GroupView({
   pickedIds: Set<number>;
   onToggle: (seat: Seat, zone: Zone) => void;
   version: number;
+  guard?: { onDecoy: () => void };
 }) {
   const sectionRef = useRef<HTMLElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -376,18 +384,22 @@ function GroupView({
   const r2 = useApi<ZoneSeats>(pathOf(2), query);
   const r3 = useApi<ZoneSeats>(pathOf(3), query);
   const each = [r0, r1, r2, r3].slice(0, batch ? 0 : zones.length);
+  const guarded = guard !== undefined;
   const grids = useMemo(() => {
     const received = batch ? (together.data ?? []) : [r0.data, r1.data, r2.data, r3.data].flatMap((data) => data ?? []);
     const map = new Map<string, SeatGrid>();
     for (const name of cells.order) {
       const zone = zoneByName.get(name);
       const data = received.find((item) => item.zoneId === zone?.zoneId);
-      if (data) map.set(name, gridZoneSeats(shapeOf(name), data.seats, venueCenterX));
+      if (!data) continue;
+      const grid = gridZoneSeats(shapeOf(name), data.seats, venueCenterX);
+      map.set(name, guarded ? scramble(grid) : grid);
     }
     return map;
     // shapeOf·zoneByName 은 렌더마다 새로 만들어지지만 같은 도면과 같은 구역 요약을 본다
+    // 좌석을 받을 때만 다시 섞는다. 렌더마다 섞으면 좌석을 누를 때마다 DOM 이 바뀌어 매크로가 아닌 사람도 불편하다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cells.order, venueCenterX, batch, together.data, r0.data, r1.data, r2.data, r3.data]);
+  }, [cells.order, venueCenterX, batch, guarded, together.data, r0.data, r1.data, r2.data, r3.data]);
   const loading = batch ? together.loading : each.some((r) => r.loading);
   const failed = batch
     ? together.error
@@ -433,6 +445,7 @@ function GroupView({
                   mode={mode}
                   pickedIds={pickedIds}
                   onToggle={onToggle}
+                  onDecoy={guard?.onDecoy}
                 />
               );
             })}
@@ -455,6 +468,7 @@ function ZonePanel({
   mode,
   pickedIds,
   onToggle,
+  onDecoy,
 }: {
   name: string;
   label: string;
@@ -466,6 +480,7 @@ function ZonePanel({
   mode: ArenaMapMode;
   pickedIds: Set<number>;
   onToggle: (seat: Seat, zone: Zone) => void;
+  onDecoy?: () => void;
 }) {
   const pad = 2;
   const w = grid.width + 2 * pad;
@@ -508,6 +523,26 @@ function ZonePanel({
             </text>
           ))}
           {grid.seats.map(({ seat: s, x, y }) => {
+            if (isDecoy(s)) {
+              // 진짜 선택 가능한 좌석과 같은 클래스·제목이라 선택자나 문구로는 구별되지 않는다.
+              // 그림 밖(잘리는 자리)에 있고 마우스를 받지 않아서, 사람은 누를 수 없고 스크립트가 직접 보낸 click 이벤트만 닿는다.
+              return (
+                <circle
+                  key={s.seatId}
+                  cx={x}
+                  cy={y}
+                  r={PITCH * SEAT_RADIUS}
+                  className="arena-seat"
+                  style={{ pointerEvents: "none" }}
+                  aria-hidden
+                  onClick={onDecoy}
+                >
+                  <title>
+                    {name} {s.row} {s.number}번
+                  </title>
+                </circle>
+              );
+            }
             const chosen = pickedIds.has(s.seatId);
             const look = mode.seatLook(s);
             return (
@@ -529,6 +564,32 @@ function ZonePanel({
       </div>
     </section>
   );
+}
+
+// 함정 좌석은 음수 번호로 표시한다. 진짜 판매 좌석 번호(DB IDENTITY)는 항상 양수라 겹치지 않는다.
+const isDecoy = (seat: Seat) => seat.seatId < 0;
+
+// 좌석 그리는 순서를 섞고 함정 좌석을 끼워 넣는다. 좌석마다 좌표가 있어서 순서를 바꿔도 화면은 그대로다.
+// "n번째 좌석"처럼 DOM 순서에 기대는 매크로는 매번 다른 좌석을 고르게 된다.
+function scramble(grid: SeatGrid): SeatGrid {
+  if (grid.seats.length === 0) return grid;
+  const decoys = Array.from({ length: DECOYS_PER_ZONE }, (_, i) => {
+    // 진짜 좌석의 열·높이를 빌려 제목과 위치가 튀지 않게 하고, 가로는 그림 왼쪽 밖에 둬서 잘려 보이지 않는다.
+    // 번호는 그 열의 마지막 번호 다음이다. 구역 좌석 수처럼 큰 번호를 붙이면 번호만 보고 걸러낼 수 있다.
+    const like = grid.seats[Math.floor(Math.random() * grid.seats.length)];
+    const last = Math.max(0, ...grid.seats.filter((p) => p.seat.row === like.seat.row).map((p) => Number(p.seat.number) || 0));
+    return {
+      seat: { ...like.seat, seatId: -(i + 1), number: String(last + 1 + i), status: "AVAILABLE" as const },
+      x: -PITCH * 10,
+      y: like.y,
+    };
+  });
+  const seats = [...grid.seats, ...decoys];
+  for (let i = seats.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [seats[i], seats[j]] = [seats[j], seats[i]];
+  }
+  return { ...grid, seats };
 }
 
 export function ArenaMapLoading() {

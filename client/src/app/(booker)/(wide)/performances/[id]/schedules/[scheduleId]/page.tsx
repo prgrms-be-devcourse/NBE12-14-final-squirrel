@@ -67,6 +67,11 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
   const [picked, setPicked] = useState<Picked[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // 도면 화면의 함정 좌석(사람은 누를 수 없음)이 눌렸다. 서버에 알릴 곳이 없어서 이 화면에서만 예매를 막는다.
+  const [trapped, setTrapped] = useState(false);
+  // 주문 버튼을 화면을 열 때마다 위·아래 중 한 곳에 둔다. 좌표를 외워 누르는 매크로를 막는다.
+  // 대기열 입장 뒤에 브라우저에서만 그려지는 화면이라 서버 렌더링과 어긋날 일이 없다.
+  const [orderOnTop] = useState(() => Math.random() < 0.5);
 
   const p = performance.data;
   const schedule = p?.schedules.find((s) => String(s.scheduleId) === scheduleId);
@@ -103,6 +108,11 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
   }
 
   async function book() {
+    if (trapped) {
+      // 매크로에게 함정에 걸린 것을 알리지 않으려고 보통의 실패와 같은 문구를 쓴다
+      setMessage("예매에 실패했습니다");
+      return;
+    }
     setSubmitting(true);
     setMessage(null);
     try {
@@ -158,6 +168,24 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
   const floors = new Map<string, Zone[]>();
   zones.data.zones.forEach((z) => floors.set(z.floor, [...(floors.get(z.floor) ?? []), z]));
 
+  const orderButton =
+    account === null ? (
+      <button type="button" className="btn btn-primary btn-lg w-full" onClick={toLogin}>
+        로그인하고 예매하기
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="btn btn-primary btn-lg w-full"
+        disabled={paused || postponed || picked.length === 0 || submitting}
+        onClick={book}
+      >
+        {submitting ? "좌석 확인 중" : "주문 확인으로"}
+      </button>
+    );
+  // 위치 바꾸기는 도면 화면에서만 한다. 도면 없는 공연장 화면은 그대로 둔다.
+  const orderAtTop = layout !== null && orderOnTop;
+
   return (
     <div>
       <Link
@@ -180,6 +208,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
               pickedIds={new Set(picked.map((x) => x.seatId))}
               onToggle={toggle}
               version={mapVersion}
+              guard={{ onDecoy: () => setTrapped(true) }}
             />
           )}
           {/* 도면이 없는 공연장: 무대 아래로 층별 구역을 늘어놓는다 */}
@@ -299,6 +328,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
           <h2 className="font-semibold">
             선택한 좌석 <span className="text-muted">{picked.length}/{maxPerPerson}</span>
           </h2>
+          {orderAtTop && orderButton}
           {picked.length === 0 ? (
             <p className="text-sm text-muted">좌석을 선택하세요</p>
           ) : (
@@ -349,20 +379,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
             </SalePausedModal>
           )}
           {message && <p className="text-sm text-accent-strong">{message}</p>}
-          {account === null ? (
-            <button type="button" className="btn btn-primary btn-lg w-full" onClick={toLogin}>
-              로그인하고 예매하기
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-lg w-full"
-              disabled={paused || postponed || picked.length === 0 || submitting}
-              onClick={book}
-            >
-              {submitting ? "좌석 확인 중" : "주문 확인으로"}
-            </button>
-          )}
+          {!orderAtTop && orderButton}
           <p className="text-center text-xs text-muted">주문 확인으로 넘어가면 선택한 좌석을 7분간 잡아 둡니다</p>
         </aside>
       </div>
