@@ -263,6 +263,47 @@ public interface PerformanceScheduleRepository extends JpaRepository<Performance
 		@Param("openUntil") LocalDateTime openUntil);
 
 	/**
+	 * 판매 좌석을 지울 때가 된 회차 번호. 좌석을 만들었고 아직 지우지 않았으며 공연 일시가 cutoff 이전인 회차다. 오래된 회차부터다.
+	 * 취소된 회차도 포함한다. 그 좌석은 다시 팔 일이 없고, 회차 취소 환불은 좌석 행이 없어도 실패하지 않는다. (좌석 반환 UPDATE 가 0행으로 끝난다)
+	 * 일정 미정(POSTPONED) 회차는 뺀다. 새 일시를 정할 때까지 start_at 이 옛 일시로 남아 있어서, 지우면 새 일시에 팔 좌석이 없고
+	 * seats_generated_at 이 남아 다시 만들지도 않는다. 새 일시를 정하면 판매 중이 되어 그 일시로 다시 대상이 된다.
+	 */
+	@Query("""
+		SELECT s.id
+		  FROM PerformanceSchedule s
+		 WHERE s.seatsGeneratedAt IS NOT NULL
+		   AND s.seatsPurgedAt IS NULL
+		   AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED
+		   AND s.startAt < :cutoff
+		 ORDER BY s.startAt, s.id
+		""")
+	List<Long> findSeatPurgeTargets(@Param("cutoff") LocalDateTime cutoff);
+
+	/**
+	 * 회차를 "좌석 지움"으로 표시하고 지우기 직전의 상태별 좌석 수를 남긴다. 아직 지우지 않은 회차만 바꿔서,
+	 * 서버 여러 대가 같은 회차를 동시에 정리해도 한 서버만 1행을 얻는다. 0행을 받은 서버는 좌석을 지우지 않고 넘어간다.
+	 * 먼저 바꾼 서버가 커밋할 때까지 뒤에 온 UPDATE 는 행 잠금을 기다렸다가 조건을 다시 보고 0행이 된다.
+	 * 대상을 고른 뒤 일정 미정으로 연기되는 경우는 없다. (연기는 시작 전 회차만 할 수 있다)
+	 * 일괄 UPDATE 는 updated_at 을 자동으로 채우지 못해 직접 넣는다.
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+		UPDATE PerformanceSchedule s
+		   SET s.seatsPurgedAt = :now,
+		       s.finalSoldSeats = :sold,
+		       s.finalHeldSeats = :held,
+		       s.finalAvailableSeats = :available,
+		       s.finalReservedSeats = :reserved,
+		       s.finalBlockedSeats = :blocked,
+		       s.updatedAt = :now
+		 WHERE s.id = :scheduleId
+		   AND s.seatsPurgedAt IS NULL
+		""")
+	int markSeatsPurged(@Param("scheduleId") Long scheduleId, @Param("sold") int sold, @Param("held") int held,
+		@Param("available") int available, @Param("reserved") int reserved, @Param("blocked") int blocked,
+		@Param("now") LocalDateTime now);
+
+	/**
 	 * 환불할 것이 남았을 수 있는 취소 회차. 부분 인덱스 idx_performance_schedule_refund_pending 을 타서 평상시에는 0건이고
 	 * 예매를 읽지 않는다. refunds_completed_at 은 이 조회와 markRefundsCompleted 만 써서 엔티티에 두지 않는다.
 	 */
