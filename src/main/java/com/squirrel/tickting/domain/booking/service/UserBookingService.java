@@ -4,6 +4,9 @@ import com.squirrel.tickting.domain.booking.dto.UserBookingResponse;
 import com.squirrel.tickting.domain.booking.infra.entity.Booking;
 import com.squirrel.tickting.domain.booking.infra.repository.UserBookingRepository;
 import com.squirrel.tickting.domain.booking.type.BookingStatus;
+import com.squirrel.tickting.domain.payment.infra.entity.Refund;
+import com.squirrel.tickting.domain.payment.type.RefundReasonType;
+import com.squirrel.tickting.domain.payment.type.RefundStatus;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.BookingExceptionCode;
 import com.squirrel.tickting.global.exception.code.CommonExceptionCode;
@@ -83,6 +86,46 @@ public class UserBookingService {
 	@Transactional(readOnly = true)
 	public boolean hasOngoingBooking(Long userId, LocalDateTime now) {
 		return userBookingRepository.existsOngoing(userId, now);
+	}
+
+	/** 회원 정지 직전의 결제 대기 예매(결제 제한 시각이 남은 것). 회원 정지를 막는 사유다. */
+	@Transactional(readOnly = true)
+	public List<Booking> findUnexpiredPending(Long userId, LocalDateTime now) {
+		return userBookingRepository.findUnexpiredPending(userId, now);
+	}
+
+	/** 회원 정지를 막는 예매. 취소된 회차의 환불을 스케줄러가 아직 반영하지 않은 것이다. 응답을 만들 때 refunds 를 읽어서 트랜잭션 안에서 부른다. */
+	@Transactional(readOnly = true)
+	public List<Booking> findScheduleCancelRefunding(Long userId) {
+		return userBookingRepository.findScheduleCancelRefunding(userId);
+	}
+
+	/** 회원 정지로 환불할 수 있는 예매와 이미 발송한 예매. 호출하는 쪽이 shippedAt 으로 나눈다. 응답에 공연·회차·좌석을 꺼내서 트랜잭션 안에서 부른다. */
+	@Transactional(readOnly = true)
+	public List<Booking> findSuspendCandidates(Long userId, LocalDateTime now) {
+		return userBookingRepository.findSuspendCandidates(userId, now);
+	}
+
+	/** 예매에 남은(취소하지 않은) 좌석 수. */
+	@Transactional(readOnly = true)
+	public int activeSeatCount(Booking booking) {
+		return BookingService.activeSeats(booking).size();
+	}
+
+	/** 남은 좌석에 낸 돈(좌석 가격 + 예매 수수료). 회원 정지는 수수료 없이 이 금액을 모두 돌려준다. */
+	@Transactional(readOnly = true)
+	public int remainingPaidAmount(Booking booking) {
+		return BookingService.paidAmount(BookingService.activeSeats(booking));
+	}
+
+	/** 회차 취소 환불의 진행 상태. 환불을 아직 만들지 않았으면 null 이다. */
+	@Transactional(readOnly = true)
+	public RefundStatus scheduleCancelRefundStatus(Booking booking) {
+		return booking.getRefunds().stream()
+			.filter(refund -> refund.getReasonType() == RefundReasonType.PERFORMANCE_CANCEL)
+			.reduce((first, second) -> second)
+			.map(Refund::getStatus)
+			.orElse(null);
 	}
 
 	/**

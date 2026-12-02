@@ -18,6 +18,7 @@ import com.squirrel.tickting.domain.user.service.UserMemberService;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.BookingExceptionCode;
 import com.squirrel.tickting.global.exception.code.CommonExceptionCode;
+import com.squirrel.tickting.global.exception.code.UserExceptionCode;
 import com.squirrel.tickting.global.lock.DistributedLockExecutor;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -69,6 +70,10 @@ public class BookingFacade {
 
 		// 주문자 이름·연락처는 사람마다 따로 읽는 값이라 경쟁하지 않는다. 락 안에서 읽으면 그만큼 락을 오래 쥐므로 밖에서 읽는다.
 		UserMember user = userMemberService.getMe(userId);
+		// 정지하면 세션을 끊지만 그 직전에 받은 요청과 끊지 못한 경우를 여기서 막는다. 결제 쪽은 점유를 막으면 새로 생기지 않아 두지 않는다.
+		if (!user.isActive()) {
+			throw new BusinessException(UserExceptionCode.USER_SUSPENDED);
+		}
 
 		List<String> lockNames = new ArrayList<>();
 		seatIds.forEach(seatId -> lockNames.add("seat:" + seatId));

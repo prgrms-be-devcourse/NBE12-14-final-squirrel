@@ -265,6 +265,35 @@ public class BookingService {
 	}
 
 	/**
+	 * 회원 정지로 예매 하나를 전액 환불할 계획을 세운다. 취소 규정과 상관없이 수수료가 없고 남은 좌석을 모두 취소한다.
+	 * 아무것도 바꾸지 않는다. 호출한 쪽의 트랜잭션과 예매 단위 락 안에서 불러야 계산한 뒤 다른 취소가 끼어들지 않는다.
+	 * 대상을 읽은 뒤 락을 기다리는 사이에 바뀐 예매는 실패가 아니라 건너뛴다. (회원이 직접 전체 취소함, 발송됨, 공연이 시작됨)
+	 * 일부만 취소한 뒤라면 그 시점에 남은 좌석만 환불한다. 회차가 그 사이 취소됐으면 스케줄러가 환불할 예매라 409 다.
+	 *
+	 * @return 환불할 것이 없으면 비어 있다
+	 */
+	@Transactional
+	public Optional<BookingCancelPlan> planAdminCancel(Long bookingId, LocalDateTime now) {
+		Booking booking = getById(bookingId);
+		if (!PAID_STATUSES.contains(booking.getStatus()) || booking.getShippedAt() != null) {
+			return Optional.empty();
+		}
+		PerformanceSchedule schedule = booking.getSchedule();
+		if (schedule.getStatus() == ScheduleStatus.CANCELED) {
+			throw new BusinessException(BookingExceptionCode.BOOKING_NOT_CANCELABLE,
+				"취소된 회차입니다. 환불은 자동으로 처리됩니다.");
+		}
+		if (schedule.getStatus() != ScheduleStatus.POSTPONED && !schedule.getStartAt().isAfter(now)) {
+			return Optional.empty();
+		}
+		List<BookingSeat> activeSeats = activeSeats(booking);
+		List<BookingCancelPlan.Line> lines = activeSeats.stream()
+			.map(seat -> new BookingCancelPlan.Line(seat.getId(), seat.getScheduleSeatId(), 0))
+			.toList();
+		return Optional.of(new BookingCancelPlan(bookingId, 0, lines, 0, paidAmount(activeSeats), true, false));
+	}
+
+	/**
 	 * 계산한 취소를 반영한다. 좌석마다 취소 수수료와 환불 번호를 적고 예매 상태를 일부 취소·전체 취소로 바꾼다.
 	 * 상태 조건이 있는 UPDATE 라서 계산한 뒤 다른 요청이 먼저 취소했거나 회차가 취소됐으면 바뀐 행 수가 모자라고,
 	 * 예외로 트랜잭션 전체(환불 행 포함)를 되돌린다.
@@ -402,12 +431,12 @@ public class BookingService {
 		return booking.getRefunds().stream().map(Refund::getId).toList();
 	}
 
-	private static List<BookingSeat> activeSeats(Booking booking) {
+	static List<BookingSeat> activeSeats(Booking booking) {
 		return booking.getBookingSeats().stream().filter(BookingSeat::isActive).toList();
 	}
 
 	/** 좌석들에 낸 돈 = 좌석 가격 + 예매 수수료. 취소 수수료를 떼지 않은 금액이다. */
-	private static int paidAmount(List<BookingSeat> seats) {
+	static int paidAmount(List<BookingSeat> seats) {
 		return seats.stream().mapToInt(seat -> seat.getPrice() + seat.getBookingFee()).sum();
 	}
 
