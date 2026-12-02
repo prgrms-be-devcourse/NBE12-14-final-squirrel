@@ -73,14 +73,21 @@ public class PasswordChangeFacade {
 
 	/**
 	 * 틀린 횟수는 로그인 실패와 같은 키에 합쳐 센다. 따로 세면 로그인과 변경을 번갈아 시도해 기회가 두 배가 된다.
-	 * 로그인과 달리 성공해도 횟수를 지우지 않는다. 지우면 변경 성공으로 로그인 잠금을 풀 수 있다.
+	 * 로그인과 달리 성공해도 횟수를 지우지 않고 예약만 되돌린다. 지우면 변경 성공으로 로그인 잠금을 풀 수 있다.
 	 */
 	private void verifyCurrent(AccountType type, String email, String ip, String rawPassword, String storedHash) {
-		loginAttemptService.checkNotLocked(type, email, ip);
-		if (!passwordEncoder.matches(rawPassword, storedHash)) {
-			loginAttemptService.recordFailure(type, email, ip);
+		loginAttemptService.reserve(type, email, ip);
+		boolean matches;
+		try {
+			matches = passwordEncoder.matches(rawPassword, storedHash);
+		} catch (RuntimeException e) {
+			loginAttemptService.release(type, email, ip);
+			throw e;
+		}
+		if (!matches) {
 			throw new BusinessException(AuthExceptionCode.CURRENT_PASSWORD_MISMATCH);
 		}
+		loginAttemptService.release(type, email, ip);
 	}
 
 	private LocalDateTime now() {

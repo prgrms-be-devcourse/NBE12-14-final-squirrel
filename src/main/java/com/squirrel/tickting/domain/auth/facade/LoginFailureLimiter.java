@@ -20,19 +20,23 @@ class LoginFailureLimiter {
 	private final LoginAttemptService loginAttemptService;
 
 	/**
-	 * 잠겨 있으면 비밀번호를 비교하지 않고 막는다(AUTH004).
-	 * 비밀번호가 틀린 경우(AUTH001)만 센다. 비활성 계정·승인 대기처럼 비밀번호는 맞은 실패는 무차별 대입이 아니라서 세지 않는다.
+	 * 비교 전에 시도를 예약해 잠겨 있으면 비밀번호를 비교하지 않고 막는다(AUTH004).
+	 * 비밀번호가 틀린 경우(AUTH001)만 센다. 비활성 계정·승인 대기처럼 비밀번호는 맞은 실패나
+	 * BCrypt 자리가 없어 비교하지 못한 경우는 무차별 대입이 아니라서 예약을 되돌린다.
 	 */
 	CustomUserDetails login(AccountType type, String email, String ip, Supplier<CustomUserDetails> verify) {
-		loginAttemptService.checkNotLocked(type, email, ip);
+		loginAttemptService.reserve(type, email, ip);
 		try {
 			CustomUserDetails account = verify.get();
 			loginAttemptService.reset(type, email, ip);
 			return account;
 		} catch (BusinessException e) {
-			if (e.getExceptionCode() == AuthExceptionCode.INVALID_CREDENTIALS) {
-				loginAttemptService.recordFailure(type, email, ip);
+			if (e.getExceptionCode() != AuthExceptionCode.INVALID_CREDENTIALS) {
+				loginAttemptService.release(type, email, ip);
 			}
+			throw e;
+		} catch (RuntimeException e) {
+			loginAttemptService.release(type, email, ip);
 			throw e;
 		}
 	}

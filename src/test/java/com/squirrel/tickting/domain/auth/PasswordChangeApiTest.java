@@ -118,6 +118,20 @@ class PasswordChangeApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	@DisplayName("비밀번호 변경 성공은 실패 횟수를 올리지 않는다: 로그인 4번 틀림 → 변경 성공 → 1번 더 틀리면 401, 그다음은 429")
+	void successfulChangeDoesNotCountAsFailure() throws Exception {
+		Cookie user = signupUser();
+		for (int i = 0; i < 4; i++) {
+			login(USER_LOGIN, EMAIL, WRONG).andExpect(status().isUnauthorized());
+		}
+		changed(USER_URL, user, PASSWORD, NEW_PASSWORD);
+
+		login(USER_LOGIN, EMAIL, WRONG).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH001"));
+		login(USER_LOGIN, EMAIL, NEW_PASSWORD).andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.code").value("AUTH004"));
+	}
+
+	@Test
 	@DisplayName("잠긴 동안은 현재 비밀번호가 맞아도 429 AUTH004 이고 비밀번호는 그대로다")
 	void lockedEvenWithCorrectPassword() throws Exception {
 		Cookie user = signupUser();

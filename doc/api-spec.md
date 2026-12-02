@@ -420,7 +420,7 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 }
 ```
 
-**에러**: 401 `AUTH001` 불일치 · 401 `AUTH003` 비활성 계정 · 403 `SELLER003` 승인 대기 · 403 `SELLER004` 반려 · 403 `SELLER005` 정지 · 429 `AUTH004` 같은 IP 에서 같은 이메일로 5번 틀려 5분 동안 잠김 (비밀번호가 맞아도) · 400 `COMMON000` 요청 값 오류
+**에러**: 401 `AUTH001` 불일치 · 401 `AUTH003` 비활성 계정 · 403 `SELLER003` 승인 대기 · 403 `SELLER004` 반려 · 403 `SELLER005` 정지 · 429 `AUTH004` 같은 IP 에서 같은 이메일로 5번 틀려 5분 동안 잠김 (비밀번호가 맞아도) (동시 요청도 정확히 5번까지만 비교, 비교 전에 횟수를 먼저 잡음) · 400 `COMMON000` 요청 값 오류
 
 **로그아웃 응답 200**
 
@@ -738,6 +738,7 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 | --- | --- |
 | 현재 비밀번호를 틀리면 | **로그인 실패 잠금과 같이 셉니다.** 같은 이메일·IP로 로그인과 변경에서 틀린 횟수를 합쳐 5번이면 5분 동안 로그인과 변경이 모두 429 `AUTH004` |
 | 잠긴 동안 | 현재 비밀번호가 맞아도 429 (비밀번호를 비교하지 않음) |
+| 동시에 여러 번 보내면 | 비교 전에 횟수를 먼저 잡아서(2026-12-02) 동시 요청도 정확히 5번까지만 비교하고 나머지는 429 |
 | 변경에 성공하면 | 실패 횟수를 지우지 않음 (변경으로 로그인 잠금을 풀지 못하게). 재설정 링크를 모두 폐기하고 변경 알림 메일을 보냄 |
 | 새 비밀번호가 현재 비밀번호와 같으면 | 400 `AUTH312` |
 | 지금 세션 | 로그인 유지 (로그아웃하지 않음). 새 세션을 만들어 응답의 `Set-Cookie`로 새 `SESSION`이 내려가고 옛 세션은 끝냄. 최대 수명은 처음 로그인부터 셈. 응답을 받기 전에 옛 쿠키로 새로 보낸 요청은 401 |
@@ -1476,7 +1477,9 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 | 400 | `PAYMENT001` | `DELIVERY`인데 받는 사람 이름·연락처·주소 중 비어 있음 |
 | 400 | `COMMON000` | `receiveType`이 비었거나 알 수 없는 값 |
 | 409 | `COMMON004` | 같은 예매의 다른 결제 요청이 처리 중이라 락을 기다리는 시간(1초) 안에 못 잡음 |
+| 409 | `PAYMENT011` | 같은 예매에 승인 결과를 모르는(`PROCESSING`) 결제가 있음. 보정 작업이 결과를 확정할 때까지 새 결제를 만들지 않음 |
 
+- **승인 결과를 모르는 결제가 있으면 409 `PAYMENT011`**입니다. (2026-12-02) 토스에서는 그 결제로 이미 돈이 나갔을 수 있어서, 새 결제를 승인하면 보정 작업이 앞의 결제를 확인해 자동 환불하기 전까지 몇 분 동안 두 번 결제된 상태가 됩니다. 승인(BKG-03)이 아니라 준비에서 막는 것은 사용자가 결제창에서 카드 인증까지 마친 뒤에 거절당하지 않게 하려는 것입니다. 화면은 이런 예매를 `paymentConfirming`(BKG-04·05)으로 알아보고 결제 버튼을 보여 주지 않습니다.
 - 이미 결제 준비(`READY`) 건이 있으면 새로 만들지 않고 **같은 `paymentId`·`orderId`를 돌려줍니다.** (새로고침, 결제창 재오픈) 수령 방법과 배송 정보는 요청한 값으로 다시 확정합니다. 이전 시도가 `FAILED`일 때만 일련번호를 올려(`-02`) 새 주문 ID를 만듭니다.
 - `ONSITE`이면 받는 사람 정보는 무시하고 비웁니다.
 - 이 단계에서는 좌석 점유 시간을 늘리지 않습니다. (연장은 BKG-03 승인을 시작할 때 한 번)
@@ -1566,6 +1569,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 - 결제 대기(`PENDING`)는 나옵니다. 화면이 목록에서 결제 화면으로 이어 가서, 7분 안에는 결제를 마저 할 수 있어야 하기 때문입니다. `status`를 비우면 `PENDING`, `PAID`, `PARTIAL_CANCELED`, `CANCELED`가 모두 나옵니다.
 - 최신 예매순(`createdAt` 내림차순)이고, 같은 시각이면 번호가 큰 예매가 먼저라 페이지를 넘겨도 순서가 바뀌지 않습니다. 정렬은 고정이라 `sort`를 보내도 무시합니다.
 - `size` 기본 20, 최대 20. 크기가 20을 넘으면 에러가 아니라 20으로 줄어듭니다.
+- `paymentConfirming`은 결제 대기(`PENDING`) 예매에 승인 결과를 모르는(`PROCESSING`) 결제가 있으면 `true`입니다. 화면은 "결제 대기" 대신 "결제 확인 중"을 보여 주고 결제 화면 대신 상세로 보냅니다. (다시 결제하면 두 번 결제될 수 있어서. BKG-02의 `PAYMENT011`)
 - `seatCount`와 `totalAmount`는 **처음 예매 기준**입니다. 일부 취소해도 취소된 좌석까지 세고, 금액도 처음 결제 금액 그대로입니다. (둘의 기준을 맞추려는 것. 남은 좌석과 환불 금액은 상세 BKG-05에서 봅니다)
 - `performanceTitle`·`posterUrl`·`scheduleStartAt`은 예매 때 복사한 값이 아니라 지금 값입니다. 회차가 연기되면 바뀐 일시가 보이고(일정 미정이면 원래 일시이고 `scheduleStatus`가 `POSTPONED`라서 화면은 "일정 미정"으로 보여 줍니다), 예매한 뒤 공연이 취소돼도 내역에 남습니다. `scheduleStatus`가 `CANCELED`면 취소된 회차이고 화면은 전체 취소가 아닌 예매에 "회차 취소"를 표시하고 결제 대기 예매를 결제 화면 대신 상세로 보냅니다. 공연·회차는 예매의 읽기 전용 연관에서 꺼내므로 항상 있습니다. (행이 없는 깨진 데이터는 `null`이 아니라 500 입니다)
 
@@ -1582,6 +1586,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
         "bookingId": 1001,
         "bookingNo": "20261125KCZB03R",
         "status": "PAID",
+        "paymentConfirming": false,
         "performanceTitle": "가상 콘서트",
         "posterUrl": "https://cdn.example.com/posters/12.jpg",
         "scheduleStartAt": "2026-12-20T19:00:00",
@@ -1606,6 +1611,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 - 로그인한 예매자 본인의 예매만 봅니다. 남의 예매·없는 예매는 404입니다. (번호가 있는지 알려주지 않으려고 같은 응답)
 - 목록과 달리 **상태와 상관없이** 줍니다. 결제 화면이 결제 대기(`PENDING`) 예매를 이 API로 읽고, 7분이 지나면 `EXPIRED`로 받아 만료됐다고 보여 줍니다.
 - `expiresAt`은 결제 대기(`PENDING`)일 때만 있고 나머지는 `null`입니다.
+- `paymentConfirming`은 결제 대기 예매에 승인 결과를 모르는(`PROCESSING`) 결제가 있으면 `true`입니다. 이때는 `expiresAt`이 지나도 만료 정리가 좌석을 풀지 않고 보정 작업을 기다립니다. 보정이 결제됨을 확인하면 `PAID`, 결제 안 됨을 확인하면 `EXPIRED`가 되고 값은 `false`로 바뀝니다. 화면은 결제 버튼과 남은 시간 대신 확인 중 안내를 보여 줍니다.
 - `payment`는 승인된 결제(`DONE`, 환불되면 `PARTIAL_CANCELED`·`CANCELED`) 중 가장 최근 것입니다. 결제 대기·만료된 예매는 `null`입니다. 실패한 결제 시도는 보여 주지 않습니다.
 - `seats`는 취소된 좌석까지 모두 나오고(`active=false`), 구역·열·번호·등급·가격은 예매할 때 복사한 값입니다.
 - `cancelPolicy`는 예매할 때 복사한 취소 규정입니다. 판매자가 나중에 규정을 바꿔도 예매 당시 규정이 나옵니다. 공연에서 먼 구간부터(`daysFrom` 큰 순).
@@ -1628,6 +1634,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
     "bookingId": 1001,
     "bookingNo": "20261125KCZB03R",
     "status": "PAID",
+    "paymentConfirming": false,
     "performance": {
       "performanceId": 12,
       "title": "가상 콘서트",

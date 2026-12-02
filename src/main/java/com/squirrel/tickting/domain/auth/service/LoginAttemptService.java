@@ -29,23 +29,28 @@ import org.springframework.stereotype.Service;
 public class LoginAttemptService {
 
 	private static final String PREFIX = "tickting:login-fail:";
-	private static final DefaultRedisScript<Long> FAIL_SCRIPT = failScript();
+	private static final DefaultRedisScript<Long> RESERVE_SCRIPT = script("redis/login-attempt-reserve.lua");
+	private static final DefaultRedisScript<Long> RELEASE_SCRIPT = script("redis/login-attempt-release.lua");
 
 	private final StringRedisTemplate redis;
 	private final LoginAttemptProperties properties;
 
-	/** 잠겨 있으면 BusinessException(AUTH004). 비밀번호를 비교하기 전에 부른다. */
-	public void checkNotLocked(AccountType type, String email, String ip) {
-		String count = redis.opsForValue().get(key(type, email, ip));
-		if (count != null && Long.parseLong(count) >= properties.maxFailures()) {
+	/**
+	 * 비밀번호를 비교하기 전에 시도 한 번을 예약한다. 이미 잠겨 있으면 BusinessException(AUTH004).
+	 * 확인과 증가를 따로 하면 동시 요청이 모두 통과해 정해진 횟수를 넘게 비교하므로 Lua 하나로 한다.
+	 * 비밀번호가 틀렸으면 그대로 두고(실패로 센다), 틀린 게 아니면 {@link #release}로 되돌린다.
+	 */
+	public void reserve(AccountType type, String email, String ip) {
+		Long count = redis.execute(RESERVE_SCRIPT, List.of(key(type, email, ip)),
+			String.valueOf(properties.maxFailures()), String.valueOf(properties.lockDuration().toSeconds()));
+		if (count == null || count < 0) {
 			throw new BusinessException(AuthExceptionCode.LOGIN_TOO_MANY_ATTEMPTS);
 		}
 	}
 
-	/** 비밀번호가 틀렸을 때 부른다. 정해진 횟수에 닿으면 그때부터 잠금 시간 동안 막힌다. */
-	public void recordFailure(AccountType type, String email, String ip) {
-		redis.execute(FAIL_SCRIPT, List.of(key(type, email, ip)),
-			String.valueOf(properties.maxFailures()), String.valueOf(properties.lockDuration().toSeconds()));
+	/** 비밀번호가 틀린 게 아니어서 실패로 세지 않을 시도를 되돌린다. */
+	public void release(AccountType type, String email, String ip) {
+		redis.execute(RELEASE_SCRIPT, List.of(key(type, email, ip)));
 	}
 
 	/** 로그인에 성공하면 실패 횟수를 지운다. (가끔 틀리는 사람이 쌓인 횟수 때문에 잠기지 않게) */
@@ -70,9 +75,9 @@ public class LoginAttemptService {
 		}
 	}
 
-	private static DefaultRedisScript<Long> failScript() {
+	private static DefaultRedisScript<Long> script(String path) {
 		DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-		script.setLocation(new ClassPathResource("redis/login-fail.lua"));
+		script.setLocation(new ClassPathResource(path));
 		script.setResultType(Long.class);
 		return script;
 	}

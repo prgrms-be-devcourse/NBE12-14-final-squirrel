@@ -24,6 +24,16 @@ public class UserBookingResponse {
 	private UserBookingResponse() {
 	}
 
+	/**
+	 * 결제 대기 예매에 승인 결과를 모르는(PROCESSING) 결제가 있는가. 토스에서는 이미 돈이 나갔을 수 있어서, "결제 대기"로 보여
+	 * 다시 결제하게 하면 두 번 결제된다. 보정 작업이 결제됨을 확인하면 결제 완료, 결제 안 됨을 확인하면 만료로 바뀐다.
+	 * 결제 대기가 아니면 결제를 읽지 않는다. 목록에서 끝난 예매마다 결제를 불러오지 않으려는 것이다.
+	 */
+	private static boolean hasProcessingPayment(Booking booking) {
+		return booking.getStatus() == BookingStatus.PENDING && booking.getPayments().stream()
+			.anyMatch(payment -> payment.getStatus() == PaymentStatus.PROCESSING);
+	}
+
 	/** 내 예매 목록의 한 항목. (API 명세 BKG-04) 매수와 금액은 처음 예매 기준이고, 남은 좌석·환불 금액은 상세에서 본다. */
 	@Builder
 	@Schema(name = "UserBookingSummary", description = "내 예매 목록 항목")
@@ -34,6 +44,8 @@ public class UserBookingResponse {
 		String bookingNo,
 		@Schema(description = "예매 상태")
 		BookingStatus status,
+		@Schema(description = "결제 결과를 확인하는 중이면 true. 화면은 결제 버튼 대신 확인 중 안내를 보여 준다")
+		boolean paymentConfirming,
 		@Schema(description = "공연 제목. 공연 정보가 없으면 null", example = "가상 콘서트")
 		String performanceTitle,
 		@Schema(description = "포스터 이미지 주소. 공연 정보가 없으면 null")
@@ -59,6 +71,7 @@ public class UserBookingResponse {
 				.bookingId(booking.getId())
 				.bookingNo(booking.getBookingNo())
 				.status(booking.getStatus())
+				.paymentConfirming(hasProcessingPayment(booking))
 				.performanceTitle(booking.getPerformance().getTitle())
 				.posterUrl(booking.getPerformance().getPosterUrl())
 				.scheduleStartAt(booking.getSchedule().getStartAt())
@@ -83,6 +96,8 @@ public class UserBookingResponse {
 		String bookingNo,
 		@Schema(description = "예매 상태")
 		BookingStatus status,
+		@Schema(description = "결제 결과를 확인하는 중이면 true. 이때 expiresAt 이 지나도 좌석은 확인이 끝날 때까지 풀리지 않는다")
+		boolean paymentConfirming,
 		@Schema(description = "공연")
 		PerformanceInfo performance,
 		@Schema(description = "회차. 연기되면 바뀐 일시")
@@ -131,6 +146,7 @@ public class UserBookingResponse {
 				.bookingId(booking.getId())
 				.bookingNo(booking.getBookingNo())
 				.status(booking.getStatus())
+				.paymentConfirming(hasProcessingPayment(booking))
 				.performance(PerformanceInfo.from(booking.getPerformance()))
 				.schedule(ScheduleInfo.from(booking.getSchedule()))
 				.receiveType(booking.getReceiveType())
