@@ -1,10 +1,15 @@
 # 로컬·운영 공통 설정.
 # 환경마다 다른 값(DB 접속 정보, .env 로딩)은 프로필 파일로 나눴다.
-#   application-local.yaml  로컬 개발 (프로필을 안 주면 이게 켜진다)
-# 운영 프로필(application-prod.yaml)은 배포 방식을 정한 뒤 추가한다.
+#   application-local.yaml    로컬 개발 (프로필을 안 주면 이게 켜진다)
+#   application-prod-v2.yaml  운영 v2: ALB 뒤 앱 서버 여러 대 + 서버 밖 Redis(ElastiCache) (deploy/prod-v2)
+# 옛 v1 운영(Nginx 한 대, deploy/prod-v1)은 prod 프로필만 켜고 따로 덧씌우는 파일이 없다.
 spring:
   profiles:
     default: local
+    # prod-v2 를 켜면 prod 도 함께 켜진다.
+    # prod 가 꺼지면 목 결제·목 캡챠(@Profile("!prod"))가 켜져서 돈 없이 결제가 승인되므로, 프로필 이름을 하나만 적어도 빠지지 않게 한다.
+    group:
+      prod-v2: prod
   application:
     name: tickting
   task:
