@@ -1,0 +1,54 @@
+# 운영 v2: 앱 서버 한 대에서 앱 컨테이너만 띄우는 설계도. (옛 v1 은 앱 + Redis + Nginx 를 한 서버에 같이 띄웠다: deploy/prod-v1)
+#   - 로드밸런서(ALB)가 인터넷의 요청과 HTTPS 를 맡고, 이 서버의 8080 으로 보낸다.
+#   - Redis 는 서버 밖의 관리형 Redis(ElastiCache)다. 로그인 세션·좌석 락·대기열을 서버 여러 대가 같이 쓴다.
+#   - DB(RDS)도 서버 밖이다.
+# 서버의 같은 폴더에 .env 를 두고 `docker compose -f compose.app.yaml up -d` 로 실행한다. (.env 는 git 에 올리지 않는다)
+#
+# .env 에 있어야 하는 값(이름만 적는다. 값은 서버에서 직접 넣는다):
+#   APP_IMAGE                       실행할 앱 이미지. 예) 도커허브아이디/저장소:커밋해시  (배포할 때 바꾸는 값)
+#   REDIS_HOST                      Redis(ElastiCache) 접속 주소
+#   SPRING_DATASOURCE_URL           예) jdbc:postgresql://RDS엔드포인트:5432/tickting?sslmode=require
+#   SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD
+#   S3_BUCKET, AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, IMAGE_BASE_URL
+#   TOSS_SECRET_KEY                 토스 시크릿 키
+#   MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM   이메일 인증 메일(SMTP). 모두 필수라 하나라도 없으면 앱이 뜨지 않는다.
+#   RECAPTCHA_SECRET_KEY            구글 reCAPTCHA v3 시크릿 키. 운영은 캡챠 검증이 recaptcha 라서 필수다. 없으면 앱이 뜨지 않는다.
+#   FRONTEND_BASE_URL               프론트 주소. 비밀번호 재설정 메일 링크의 앞부분이다. 끝에 / 를 붙이지 않는다. 없으면 앱이 뜨지 않는다.
+#
+# 선택 값(없어도 뜬다):
+#   SPRINGDOC_SWAGGER_UI_PATH, SPRINGDOC_API_DOCS_PATH   API 문서 주소를 기본 주소 대신 바꾼다.
+#   SPRINGDOC_API_DOCS_ENABLED=false, SPRINGDOC_SWAGGER_UI_ENABLED=false   API 문서를 닫는다. (최종 배포 전에 넣는다)
+
+name: tickting-v2
+
+# 컨테이너 로그가 디스크를 채우지 않게 한다. 서버 디스크가 작아서(16GB) 로그가 쌓이면 서버가 멈춘다.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  app:
+    # 이미지 이름은 .env 의 APP_IMAGE 에서 읽는다. 없으면 실행을 멈춘다. (엉뚱한 기본 이미지가 뜨는 것을 막는다)
+    image: ${APP_IMAGE:?.env 에 APP_IMAGE 를 설정하세요}
+    # 비밀 값은 이미지가 아니라 서버의 .env 에서 넣는다.
+    env_file: .env
+    environment:
+      # prod-v2: ALB 뒤에서 쓰는 설정(application-prod-v2.yaml). prod 는 프로필 그룹으로 함께 켜져서 목 결제가 켜지지 않는다.
+      SPRING_PROFILES_ACTIVE: prod-v2
+      SPRING_DATA_REDIS_HOST: ${REDIS_HOST:?.env 에 REDIS_HOST 를 설정하세요}
+      SPRING_DATA_REDIS_PORT: "6379"
+      # DB 연결 풀. 부하 테스트에서 앱 한 대당 30 이 가장 좋았다. 서버 수 × 30 이 DB 의 최대 연결 수를 넘지 않게 한다.
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "30"
+    # 로드밸런서가 이 서버의 8080 으로 보낸다. 인터넷에서 직접 닿지 않게 보안 그룹이 로드밸런서에서 오는 8080 만 연다.
+    ports:
+      - "8080:8080"
+    # 죽거나 서버가 재부팅되면 자동으로 다시 시작한다. (서버를 껐다 켜는 운영이라 필요하다)
+    restart: unless-stopped
+    # 서버 메모리를 한 컨테이너가 다 먹어서 전체가 죽는 일을 막는다. JVM 힙은 이 한도의 60% (Dockerfile 의 JAVA_OPTS)
+    # 부하 테스트는 모두 이 한도(1,200MB)로 쟀다. 올리면 같은 값으로 다시 잰다.
+    mem_limit: 1200m
+    # 종료 신호를 받은 뒤 진행 중인 요청을 마칠 시간. 앱의 우아한 종료 시간(application-prod-v2.yaml)보다 길어야 한다.
+    stop_grace_period: 30s
+    logging: *default-logging

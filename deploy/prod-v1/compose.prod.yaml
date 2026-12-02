@@ -1,3 +1,4 @@
+# [LEGACY v1] 지금 구조(ALB + ElastiCache)는 deploy/prod-v2/compose.app.yaml 을 쓴다. 이 파일은 고치지 않고 두었다가 지운다. (deploy/README.md)
 # 운영 서버(EC2 한 대)에서 앱 + Redis + Nginx 를 같이 띄우는 설계도.
 # 서버의 같은 폴더에 .env 를 두고 `docker compose -f compose.prod.yaml up -d` 로 실행한다. (.env 는 git 에 올리지 않는다)
 # DB 는 이 파일에 없다. RDS 는 서버 밖에서 AWS 가 관리하고, 접속 정보는 .env 의 SPRING_DATASOURCE_* 로 넣는다.

@@ -21,7 +21,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.MountableFile;
 
 /**
- * 이전 버전으로 되돌릴 때 쓰는 deploy/delete-ended-sessions.sh 를 실제 Redis 컨테이너 안에서 돌린다.
+ * 이전 버전으로 되돌릴 때 쓰는 deploy/common/delete-ended-sessions.sh 를 실제 Redis 컨테이너 안에서 돌린다.
  * 지울 세션은 앱의 로그아웃 API 로 만들어서, 앱이 남기는 표시와 스크립트가 찾는 표시가 같은지도 함께 본다.
  */
 class DeleteEndedSessionsScriptTest extends IntegrationTestSupport {
@@ -54,7 +54,7 @@ class DeleteEndedSessionsScriptTest extends IntegrationTestSupport {
 			redis.delete(before);
 		}
 		redisContainer.copyFileToContainer(
-			MountableFile.forHostPath(Path.of("deploy/delete-ended-sessions.sh")), SCRIPT);
+			MountableFile.forHostPath(Path.of("deploy/common/delete-ended-sessions.sh")), SCRIPT);
 
 		Cookie alive = sessionCookie(postJson("/api/v2/auth/users/signup", userSignupBody("user@example.com"))
 			.andExpect(status().isCreated()).andReturn());
@@ -94,7 +94,7 @@ class DeleteEndedSessionsScriptTest extends IntegrationTestSupport {
 	@DisplayName("모드를 주지 않거나 Redis 에 접속하지 못하면 성공으로 끝나지 않는다")
 	void failsLoudly() throws Exception {
 		redisContainer.copyFileToContainer(
-			MountableFile.forHostPath(Path.of("deploy/delete-ended-sessions.sh")), SCRIPT);
+			MountableFile.forHostPath(Path.of("deploy/common/delete-ended-sessions.sh")), SCRIPT);
 
 		assertThat(redisContainer.execInContainer("sh", SCRIPT).getExitCode()).isEqualTo(2);
 		ExecResult unreachable = redisContainer.execInContainer("sh", "-c", "REDIS_PORT=1 sh " + SCRIPT + " --delete");

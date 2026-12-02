@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# [LEGACY v1] EC2 한 대에 앱 + Redis + Nginx 를 함께 띄우는 옛 배포. 지금 구조(ALB + ElastiCache)는 deploy/prod-v2 를 쓴다. 이 폴더는 고치지 않고 두었다가 지운다. (deploy/README.md)
 # 서버(EC2)에서 실행하는 배포 스크립트. GitHub Actions 가 SSH 로 이 스크립트를 부른다. 사람이 서버에서 직접 불러도 된다.
 #   사용법: /opt/tickting/deploy.sh <이미지 태그>      예) /opt/tickting/deploy.sh a1b2c3d4e5f6
 #
@@ -36,11 +37,11 @@ echo "배포: $NEW (이전: $PREV)"
 
 docker pull "$NEW"
 
-# 이미지 안의 /opt/deploy 에 이 커밋의 compose·Nginx 설정이 들어 있다. 꺼내서 서버의 파일을 바꾼다.
+# 이미지 안의 /opt/deploy/prod-v1 에 이 커밋의 compose·Nginx 설정이 들어 있다. 꺼내서 서버의 파일을 바꾼다.
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 CID="$(docker create "$NEW")"
-docker cp "$CID:/opt/deploy/." "$TMP"
+docker cp "$CID:/opt/deploy/prod-v1/." "$TMP"
 docker rm "$CID" >/dev/null
 install -m 644 "$TMP/compose.prod.yaml" "$DIR/compose.prod.yaml"
 install -D -m 644 "$TMP/nginx/conf.d/api.conf" "$DIR/nginx/conf.d/api.conf"
