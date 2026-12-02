@@ -35,7 +35,13 @@ public enum PaymentExceptionCode implements ExceptionCode {
 	 * 토스에서 실제 환불 여부를 확인한 뒤 토스 쪽에서 직접 처리한다
 	 */
 	REFUND_IDEMPOTENCY_EXPIRED("PAYMENT010", HttpStatus.CONFLICT,
-		"요청한 지 오래된 환불이라 다시 보낼 수 없습니다. 토스페이먼츠에서 실제 환불 여부를 확인해 주세요.");
+		"요청한 지 오래된 환불이라 다시 보낼 수 없습니다. 토스페이먼츠에서 실제 환불 여부를 확인해 주세요."),
+	/**
+	 * 같은 예매에 승인 결과를 모르는(PROCESSING) 결제가 있어 새 결제를 준비하지 않는다. 토스에서는 이미 돈이 나갔을 수 있어서
+	 * 새로 결제하면 보정 작업이 확인하기 전까지 두 번 승인된다. 보정 작업이 결과를 확정할 때까지 막는다
+	 */
+	PAYMENT_RESULT_PENDING("PAYMENT011", HttpStatus.CONFLICT,
+		"이전 결제의 결과를 확인하고 있습니다. 확인이 끝나면 내 예매에서 결과를 볼 수 있습니다.");
 
 	private final String code;
 	private final HttpStatus status;

@@ -216,6 +216,8 @@ export type BookingSummary = {
   bookingId: number;
   bookingNo: string;
   status: BookingStatus;
+  // 승인 결과를 모르는 결제가 있어 서버가 확인하는 중. 이때는 다시 결제하게 하면 안 된다.
+  paymentConfirming: boolean;
   performanceTitle: string;
   posterUrl: string | null;
   scheduleStartAt: string;
@@ -229,6 +231,7 @@ export type BookingDetail = {
   bookingId: number;
   bookingNo: string;
   status: BookingStatus;
+  paymentConfirming: boolean;
   performance: { performanceId: number; title: string; posterUrl: string | null };
   schedule: { scheduleId: number; startAt: string; status: ScheduleStatus };
   receiveType: "ONSITE" | "DELIVERY";
