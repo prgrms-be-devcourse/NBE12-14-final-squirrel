@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
 import { ApiError, api, useApi } from "@/lib/api";
 import { dateTimeText } from "@/lib/format";
-import { BUSINESS_BADGE, BUSINESS_LABEL } from "@/lib/console";
+import { BUSINESS_BADGE, BUSINESS_LABEL, MEMBER_LABEL } from "@/lib/console";
 import type { BusinessDetail } from "@/lib/types";
 import { ConsoleTitle, Field, Modal, Panel } from "@/components/console";
 import { ErrorBox, Loading } from "@/components/ui";
@@ -87,7 +87,7 @@ export default function BusinessDetailPage() {
           </dl>
         </Panel>
 
-        <Panel title="대표 계정" sub="신청과 함께 가입한 본인입니다. 승인되기 전에는 로그인할 수 없습니다">
+        <Panel title="대표 계정" sub={b.status === "PENDING" ? "신청과 함께 가입한 본인입니다. 승인되기 전에는 로그인할 수 없습니다" : "신청과 함께 가입한 본인입니다"}>
           {b.owner ? (
             <dl className="grid grid-cols-[104px_1fr] gap-x-4 gap-y-3 text-sm">
               <dt className="text-muted">로그인 이메일</dt>
@@ -95,7 +95,7 @@ export default function BusinessDetailPage() {
               <dt className="text-muted">본인인증 휴대폰</dt>
               <dd>{b.owner.phone}</dd>
               <dt className="text-muted">계정 상태</dt>
-              <dd>{b.owner.status}</dd>
+              <dd>{MEMBER_LABEL[b.owner.status] ?? b.owner.status}</dd>
             </dl>
           ) : (
             <p className="text-sm text-muted">탈퇴 처리된 대표 계정입니다</p>

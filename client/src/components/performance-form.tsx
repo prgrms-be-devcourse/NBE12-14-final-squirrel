@@ -218,7 +218,7 @@ export function PerformanceFormView({
         </div>
       </Panel>
 
-      <Panel title="판매 설정" sub="공개하기 전까지 모두 입력해야 합니다">
+      <Panel title="판매 설정" sub={locked ? undefined : "공개하기 전까지 모두 입력해야 합니다"}>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="예매 오픈">
             <input className="input" type="datetime-local" value={v.saleOpenAt} onChange={set("saleOpenAt")} />

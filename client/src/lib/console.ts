@@ -59,3 +59,17 @@ export const RECEIVE_LABEL = { ONSITE: "현장 수령", DELIVERY: "배송", BOTH
 // <input type="datetime-local"> 값(yyyy-MM-ddTHH:mm)과 서버 값(yyyy-MM-ddTHH:mm:ss)을 오간다
 export const toInputDateTime = (value: string | null): string => (value ? value.slice(0, 16) : "");
 export const toServerDateTime = (value: string): string | null => (value ? `${value}:00` : null);
+
+export const PAYMENT_LABEL: Record<string, string> = {
+  READY: "결제 준비",
+  PROCESSING: "승인 중",
+  DONE: "결제 완료",
+  FAILED: "실패",
+  PARTIAL_CANCELED: "일부 환불",
+  CANCELED: "전액 환불",
+};
+
+export const MEMBER_LABEL: Record<string, string> = { ACTIVE: "사용 중", INACTIVE: "비활성" };
+
+// 환불 실패 사유는 "토스코드: 한글 설명"으로 온다. 코드는 사람이 읽을 이름이 아니라 설명만 보여 준다.
+export const failReasonText = (reason: string | null) => reason?.replace(/^[A-Z][A-Z_]+: /, "") ?? null;

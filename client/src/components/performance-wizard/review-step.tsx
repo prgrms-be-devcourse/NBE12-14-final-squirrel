@@ -94,7 +94,7 @@ export function ReviewStep({ detail, grades, onBack, goTo }: StepProps) {
 
   return (
     <div className="space-y-6">
-      <Panel title="공개 전 확인" sub="공개하면 등급·구역·취소 규정은 되돌릴 수 없습니다">
+      <Panel title="공개 전 확인" sub="공개하면 취소 규정을 바꿀 수 없고, 판매 좌석을 만들면 등급·구역도 바꿀 수 없습니다">
         <ul className="space-y-3">
           {checks.map((c) => (
             <li key={c.label} className="flex items-start gap-3 text-sm">

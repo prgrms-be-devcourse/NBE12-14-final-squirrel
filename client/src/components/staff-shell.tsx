@@ -11,7 +11,7 @@ type StaffRole = "SELLER" | "ADMIN";
 
 const SHELL = {
   SELLER: { home: "/seller", login: "/seller/login", tag: "판매자 센터", bar: "bg-accent-soft text-accent-strong" },
-  ADMIN: { home: "/admin", login: "/admin/login", tag: "ADMIN", bar: "bg-foreground text-white" },
+  ADMIN: { home: "/admin", login: "/admin/login", tag: "관리자 센터", bar: "bg-foreground text-white" },
 } as const;
 
 export function StaffBar({ role }: { role: StaffRole }) {
@@ -41,7 +41,7 @@ export function StaffBar({ role }: { role: StaffRole }) {
         {signedIn && (
           <span className="ml-auto flex items-center gap-4 text-sm">
             {role === "SELLER" && account?.role && (
-              <span className="opacity-80">{account.role === "SELLER_OWNER" ? "대표" : "담당자"}</span>
+              <span className="opacity-80">{account.role === "OWNER" ? "대표" : "담당자"}</span>
             )}
             <button type="button" onClick={logout} className="underline-offset-4 hover:underline">
               로그아웃

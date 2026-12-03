@@ -75,7 +75,7 @@ export default function SellerDashboard() {
                   <li key={p.performanceId}>
                     <Link href={`/seller/performances/${p.performanceId}`} className="block rounded-xl bg-raised px-4 py-3 transition-colors duration-150 hover:bg-line">
                       <span className="font-medium">{p.title}</span>
-                      <span className="mt-1 block text-xs text-muted">회차, 등급, 구역을 정하고 공개하세요</span>
+                      <span className="mt-1 block text-xs text-muted">{p.scheduleCount === 0 ? "회차를 추가하고 등급, 구역을 정해 공개하세요" : "남은 설정을 확인하고 공개하세요"}</span>
                     </Link>
                   </li>
                 ))}

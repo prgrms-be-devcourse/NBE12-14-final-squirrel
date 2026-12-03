@@ -2,6 +2,7 @@
 
 import { useApi } from "@/lib/api";
 import type { Page, VenueItem } from "@/lib/types";
+import { getVenueLayout } from "@/lib/venue-layouts";
 import { ConsoleTitle, Table } from "@/components/console";
 import { Empty, ErrorBox, Loading } from "@/components/ui";
 import { VenueRequestNotice } from "@/components/venue-request-notice";
@@ -24,7 +25,7 @@ export default function SellerVenuesPage() {
               <td className="px-5 py-4">{v.region}</td>
               <td className="px-5 py-4 text-secondary">{v.address}</td>
               <td className="px-5 py-4">{v.totalSeats.toLocaleString("ko-KR")}석</td>
-              <td className="px-5 py-4 text-muted">{v.layoutKey}</td>
+              <td className="px-5 py-4 text-muted">{getVenueLayout(v.layoutKey) ? "좌석 배치도 있음" : "기본 격자"}</td>
             </tr>
           ))}
         </Table>

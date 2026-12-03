@@ -13,7 +13,8 @@ export class ApiError extends Error {
     // 서버가 준 응답 본문 전체. 화면에는 message 만 보여 주고, 원인을 찾을 때 콘솔에서 본다.
     public payload?: unknown,
   ) {
-    super(message);
+    // 입력 검증 실패(COMMON000)는 서버가 "nickname: 문구"처럼 필드 이름을 앞에 붙여 준다. 화면에는 문구만 보인다.
+    super(code === "COMMON000" ? message.replace(/(^|, )[A-Za-z_][\w.[\]]*: /g, "$1") : message);
   }
 }
 

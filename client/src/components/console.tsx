@@ -4,6 +4,7 @@ import {
   Briefcase,
   Building,
   FileText,
+  History,
   LayoutDashboard,
   MapPin,
   MessageCircle,
@@ -33,6 +34,7 @@ const SELLER_NAV: NavItem[] = [
   { href: "/seller/venues", label: "공연장", icon: MapPin },
   { href: "/seller/inquiries", label: "1:1 문의", icon: MessageCircle },
   { href: "/seller/members", label: "담당자", icon: Users },
+  { href: "/seller/audit-logs", label: "변경 이력", icon: History },
   { href: "/seller/account", label: "내 계정", icon: UserRound },
 ];
 

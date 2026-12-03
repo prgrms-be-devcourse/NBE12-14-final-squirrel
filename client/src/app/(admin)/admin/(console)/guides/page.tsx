@@ -13,15 +13,29 @@ const GUIDE_MAX = 2000;
 
 export default function AdminGuidesPage() {
   const { data, error, loading, reload } = useApi<CommonGuide[]>("/api/v1/admin/common-guides");
+  // 저장하면 편집기가 새 수정 시각으로 다시 만들어져서, 성공 문구는 편집기 밖(이 화면)에 둔다.
+  const [saved, setSaved] = useState<string | null>(null);
 
   return (
     <>
       <ConsoleTitle title="공통 안내" sub="모든 공연 상세에 함께 보이는 예매·환불 안내입니다. 공연 상세는 서버 캐시 때문에 몇 초 뒤에 바뀝니다" />
       {loading && <Loading />}
       {error && <ErrorBox error={error} onRetry={reload} />}
+      {saved && (
+        <p role="status" className="mb-6 rounded-xl bg-[var(--ok-soft)] px-4 py-3 text-sm text-ok">
+          {saved}
+        </p>
+      )}
       <div className="grid gap-6 xl:grid-cols-2">
         {data?.map((guide) => (
-          <GuideEditor key={`${guide.type}-${guide.updatedAt ?? "new"}`} guide={guide} onSaved={reload} />
+          <GuideEditor
+            key={`${guide.type}-${guide.updatedAt ?? "new"}`}
+            guide={guide}
+            onSaved={() => {
+              setSaved(`${guide.typeName}을(를) 저장했습니다`);
+              reload();
+            }}
+          />
         ))}
       </div>
     </>

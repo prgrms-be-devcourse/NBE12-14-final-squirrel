@@ -30,6 +30,8 @@ export default function BookingDetailPage() {
   const [selected, setSelected] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // 취소가 끝난 안내는 성공(초록), 실패·환불 지연은 경고(강조색)로 구분한다.
+  const [messageOk, setMessageOk] = useState(false);
 
   // 화면을 그리는 도중에 이동하면 React 가 경고한다. 로그인이 풀렸으면 그린 뒤에 이동한다.
   const unauthorized = error?.status === 401;
@@ -56,6 +58,7 @@ export default function BookingDetailPage() {
     }
     setBusy(true);
     setMessage(null);
+    setMessageOk(false);
     try {
       const result = await api<CancelResult>(`/api/v1/bookings/${b.bookingId}/cancel`, {
         method: "POST",
@@ -68,6 +71,7 @@ export default function BookingDetailPage() {
           ? `좌석은 취소했지만 환불 처리에 문제가 있어 ${won(result.refund.amount)} 환불이 지연되고 있습니다. 자동으로 다시 시도하며, 계속 안 되면 문의해 주세요. (수수료 ${won(result.cancelFeeTotal)})`
           : `취소했습니다. 환불 ${won(result.refund.amount)} (수수료 ${won(result.cancelFeeTotal)})`,
       );
+      setMessageOk(result.refund.status !== "FAILED");
       reload();
     } catch (e) {
       setMessage(e instanceof ApiError ? e.message : "취소에 실패했습니다");
@@ -248,7 +252,7 @@ export default function BookingDetailPage() {
         </section>
       )}
 
-      {message && <p className="text-sm text-accent-strong">{message}</p>}
+      {message && <p className={`text-sm ${messageOk ? "text-ok" : "text-accent-strong"}`}>{message}</p>}
 
       <p className="text-center text-sm text-secondary">
         이 예매에 대해 궁금한 점이 있나요?{" "}
