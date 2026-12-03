@@ -40,9 +40,22 @@ export function Footer() {
           </Link>
         </nav>
       </div>
-      <p className="border-t border-line py-6 text-center text-xs text-muted">
-        tickting · 취업 포트폴리오 프로젝트
-      </p>
+      <div className="space-y-1 border-t border-line px-4 py-6 text-center text-xs text-muted">
+        <p>tickting · 취업 포트폴리오 프로젝트</p>
+        {/* 시연 공연 일부의 정보·포스터를 공공누리 제1유형(출처표시) 데이터에서 가져와서 출처를 밝힌다 */}
+        <p>
+          공연 정보 출처:{" "}
+          <a
+            href="https://data.seoul.go.kr/dataList/OA-15486/S/1/datasetView.do"
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            서울특별시 서울 열린데이터광장 「서울시 문화행사 정보」
+          </a>{" "}
+          · 공공누리 제1유형
+        </p>
+      </div>
     </footer>
   );
 }
