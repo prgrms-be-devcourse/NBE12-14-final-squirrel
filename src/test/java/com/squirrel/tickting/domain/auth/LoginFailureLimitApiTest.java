@@ -100,7 +100,7 @@ class LoginFailureLimitApiTest extends IntegrationTestSupport {
 	@Test
 	@DisplayName("비밀번호는 맞지만 로그인할 수 없는 계정(이용 제한) 시도는 횟수에 남지 않아 몇 번을 해도 잠기지 않는다")
 	void inactiveAccountAttemptsAreNotCounted() throws Exception {
-		jdbc.update("UPDATE user_member SET status = 'SUSPENDED'");
+		jdbc.update("UPDATE user_member SET status = 'SUSPENDED', suspended_at = now(), suspend_reason = '테스트'");
 
 		for (int i = 0; i < 7; i++) {
 			v2Login(PASSWORD, IP).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH003"));

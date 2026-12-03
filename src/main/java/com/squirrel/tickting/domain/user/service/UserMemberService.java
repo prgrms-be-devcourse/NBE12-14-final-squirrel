@@ -3,16 +3,21 @@ package com.squirrel.tickting.domain.user.service;
 import com.squirrel.tickting.domain.user.dto.UserRequest;
 import com.squirrel.tickting.domain.user.infra.entity.UserMember;
 import com.squirrel.tickting.domain.user.infra.repository.UserMemberRepository;
+import com.squirrel.tickting.domain.user.infra.repository.UserMemberRepository.UserListRow;
 import com.squirrel.tickting.domain.user.type.UserStatus;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.AuthExceptionCode;
+import com.squirrel.tickting.global.exception.code.CommonExceptionCode;
 import com.squirrel.tickting.global.exception.code.UserExceptionCode;
 import com.squirrel.tickting.global.security.AccountType;
 import com.squirrel.tickting.global.security.CustomUserDetails;
 import com.squirrel.tickting.global.security.PasswordVerifier;
 import com.squirrel.tickting.global.util.EmailUtil;
 import java.time.LocalDateTime;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class UserMemberService {
+
+	private static final int MAX_EMAIL_LENGTH = 255;
+	/** shortcut: 골뱅이 앞뒤에 글자가 있는지만 본다. 검색 조건이라 틀린 형식은 어차피 결과가 없고, 가입 검증(@Email)과 똑같이 맞출 필요가 생기면 그때 바꾼다. */
+	private static final Pattern SIMPLE_EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+");
 
 	private final UserMemberRepository userMemberRepository;
 	private final PasswordEncoder passwordEncoder;
@@ -143,6 +152,44 @@ public class UserMemberService {
 	public void changePassword(Long userId, String currentHash, String rawPassword, LocalDateTime now) {
 		if (userMemberRepository.updatePasswordIfUnchanged(userId, currentHash, passwordEncoder.encode(rawPassword), now) == 0) {
 			throw new BusinessException(AuthExceptionCode.CURRENT_PASSWORD_MISMATCH);
+		}
+	}
+
+	/**
+	 * 관리자 회원 목록. 탈퇴한 회원은 뺀다. 이메일은 정확히 같은 것만(소문자로 비교)이고 형식이 맞지 않으면 400 이다.
+	 * 이메일·상태가 비어 있으면(null, 빈 문자열) 그 조건은 쓰지 않고, 둘 다 주면 둘 다 맞는 회원만 나온다.
+	 * 정렬은 쿼리에 고정되어 있어서 pageable 에는 정렬을 넣지 않는다.
+	 */
+	@Transactional(readOnly = true)
+	public Page<UserListRow> search(String rawEmail, UserStatus status, Pageable pageable) {
+		String email = rawEmail == null || rawEmail.isBlank() ? null : EmailUtil.normalize(rawEmail);
+		if (email == null) {
+			return status == null ? userMemberRepository.findList(pageable)
+				: userMemberRepository.findListByStatus(status, pageable);
+		}
+		if (email.length() > MAX_EMAIL_LENGTH || !SIMPLE_EMAIL.matcher(email).matches()) {
+			throw new BusinessException(CommonExceptionCode.INVALID_INPUT);
+		}
+		return status == null ? userMemberRepository.findListByEmail(email, pageable)
+			: userMemberRepository.findListByEmailAndStatus(email, status, pageable);
+	}
+
+	/**
+	 * 정지한다. 사용 중인 회원만 바뀌는 조건부 UPDATE 라서 이미 정지됐으면 ALREADY_SUSPENDED 다. 호출한 쪽의 트랜잭션에 참여한다.
+	 * 일괄 UPDATE 라서 이미 읽어 둔 엔티티에는 반영되지 않는다.
+	 */
+	@Transactional
+	public void suspend(Long userId, String reason, LocalDateTime now) {
+		if (userMemberRepository.suspend(userId, reason, now) == 0) {
+			throw new BusinessException(UserExceptionCode.ALREADY_SUSPENDED);
+		}
+	}
+
+	/** 정지를 푼다. 정지된 회원이 아니면 NOT_SUSPENDED 다. 호출한 쪽의 트랜잭션에 참여한다. */
+	@Transactional
+	public void unsuspend(Long userId, LocalDateTime now) {
+		if (userMemberRepository.unsuspend(userId, now) == 0) {
+			throw new BusinessException(UserExceptionCode.NOT_SUSPENDED);
 		}
 	}
 

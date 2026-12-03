@@ -2,6 +2,8 @@ package com.squirrel.tickting.domain.auth.mail;
 
 import com.squirrel.tickting.global.security.AccountType;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 이메일 인증번호 메일을 보낸다. 외부(메일 서버) 호출이라 인터페이스 뒤에 두고, 테스트는 가짜로 갈아 끼운다.
@@ -29,4 +31,23 @@ public interface EmailSender {
 	 * 초대받은 사람은 아직 계정이 없어서 이름 같은 개인정보는 넣지 않는다.
 	 */
 	void sendStaffInvitation(String to, String companyName, String link, Duration validFor);
+
+	/** 정지 메일에 적는 환불 한 건. 예매 번호와 공연 정보로 회원이 어느 예매인지 알아보게 한다. */
+	record SuspensionRefund(String bookingNo, String performanceTitle, LocalDateTime scheduleStartAt, int seatCount,
+							int amount, LocalDateTime refundedAt) {
+	}
+
+	/** 정지 메일에 적는, 이미 발송해서 환불하지 않은 예매 한 건. */
+	record SuspensionShipped(String bookingNo, String performanceTitle, LocalDateTime scheduleStartAt) {
+	}
+
+	/**
+	 * 관리자가 계정 이용을 제한했다는 메일. 이번에 환불한 예매(없으면 비어 있다)와 발송해서 환불하지 않은 예매를 알린다.
+	 * 정지 사유·이름·연락처는 넣지 않는다. 실패하면 RuntimeException.
+	 */
+	void sendUserSuspended(String to, LocalDateTime suspendedAt, List<SuspensionRefund> refunds,
+		List<SuspensionShipped> shipped);
+
+	/** 이용 제한이 풀렸다는 메일. 실패하면 RuntimeException. */
+	void sendUserUnsuspended(String to);
 }

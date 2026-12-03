@@ -4,6 +4,7 @@ import com.squirrel.tickting.domain.booking.infra.entity.Booking;
 import com.squirrel.tickting.domain.booking.type.BookingStatus;
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -62,6 +63,53 @@ public interface UserBookingRepository extends Repository<Booking, Long> {
 		                                   com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED))))
 		""")
 	boolean existsOngoing(@Param("userId") Long userId, @Param("now") LocalDateTime now);
+
+	/**
+	 * 회원 정지 직전의 결제 대기 예매. 결제 제한 시각이 남은 것만이다. (시각이 지났으면 이미 결제할 수 없다)
+	 * idx_booking_user (user_id, created_at DESC) 로 그 회원의 예매만 읽고 상태·시각은 거른다.
+	 */
+	@Query("""
+		SELECT b
+		FROM Booking b
+		WHERE b.userId = :userId
+		  AND b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING
+		  AND b.expiresAt > :now
+		ORDER BY b.id
+		""")
+	List<Booking> findUnexpiredPending(@Param("userId") Long userId, @Param("now") LocalDateTime now);
+
+	/**
+	 * 회원 정지 직전의 "취소된 회차인데 환불이 반영되지 않은" 예매. 이 환불은 스케줄러가 처리해서 정지가 직접 환불하면 이중 환불이 된다.
+	 * 환불이 반영되면 예매가 CANCELED 가 되어 빠진다. idx_booking_user 로 읽는다.
+	 */
+	@Query("""
+		SELECT b
+		FROM Booking b
+		WHERE b.userId = :userId
+		  AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                   com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		  AND b.schedule.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
+		ORDER BY b.id
+		""")
+	List<Booking> findScheduleCancelRefunding(@Param("userId") Long userId);
+
+	/**
+	 * 회원 정지로 환불할 수 있는 예매(결제 완료·일부 취소, 취소되지 않은 회차, 시작 전이거나 일정 미정)와 그 중 이미 발송한 예매.
+	 * 호출하는 쪽이 shippedAt 으로 나눈다. 일정 미정(POSTPONED)은 원래 시작 시각이 지났어도 공연이 다시 잡힐 예매라 포함한다.
+	 * idx_booking_user 로 읽는다.
+	 */
+	@Query("""
+		SELECT b
+		FROM Booking b
+		WHERE b.userId = :userId
+		  AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                   com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		  AND b.schedule.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
+		  AND (b.schedule.startAt > :now
+		    OR b.schedule.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED)
+		ORDER BY b.id
+		""")
+	List<Booking> findSuspendCandidates(@Param("userId") Long userId, @Param("now") LocalDateTime now);
 
 	/** 한 예매자의 예매 하나. 회원 번호를 조건에 넣어서 남의 예매는 없는 것처럼 비어서 돌아온다. */
 	Optional<Booking> findByIdAndUserId(Long id, Long userId);

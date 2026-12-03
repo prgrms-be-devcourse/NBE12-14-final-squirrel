@@ -146,7 +146,9 @@ erDiagram
 |  | 닉네임 | `nickname` | String | NOT NULL | 화면에 보이는 이름 |
 |  | 휴대폰 번호 | `phone` | String | NOT NULL |  |
 |  | 프로필 이미지 | `profile_img` | String | NULL | 이미지 주소 |
-|  | 상태 | `status` | enum | NOT NULL | ACTIVE 사용 중 / SUSPENDED 이용 제한 [확장] |
+|  | 상태 | `status` | enum | NOT NULL | ACTIVE 사용 중 / SUSPENDED 이용 제한. 관리자가 정지·해제한다 (ADM-21·22, 2026-12-02) |
+|  | 정지일 | `suspended_at` | LocalDateTime | NULL | 정지한 시각. `SUSPENDED`일 때만 값이 있다 (V31) |
+|  | 정지 사유 | `suspend_reason` | String(500) | NULL | 관리자가 적은 사유. `SUSPENDED`일 때만 값이 있고, 회원에게 보내는 메일에는 넣지 않는다 (V31) |
 |  | 이메일 인증일 | `email_verified_at` | LocalDateTime | NULL | 가입 이메일의 주인임을 인증한 시각. 가입 전에 이메일 인증을 마쳐야 가입할 수 있어서 가입 시각과 같게 채워진다 (V11). 미인증 회원이 생기는 길은 없다 |
 |  | 생성일 | `created_at` | LocalDateTime | NOT NULL |  |
 |  | 수정일 | `updated_at` | LocalDateTime | NOT NULL |  |
@@ -167,6 +169,15 @@ erDiagram
 **Q. 탈퇴하면 행을 지우나요?**
 
 지우지 않습니다. `deleted_at`에 탈퇴 시각을 남깁니다. 예매 내역이 이 회원을 가리키고 있어서, 행을 지우면 과거 예매 기록이 끊어집니다. `status`는 탈퇴가 아니라 **이용 제한**(의심 계정, 확장 기능)에 씁니다.
+
+**Q. 정지(이용 제한)는 어떻게 동작하나요? (2026-12-02)**
+
+관리자가 사유를 적어 정지하면 `status`가 `SUSPENDED`가 되고 `suspended_at`·`suspend_reason`이 채워집니다. 해제하면 `ACTIVE`로 돌아가고 두 컬럼은 비워집니다. 이 규칙은 CHECK `ck_user_member_suspension`이 마지막으로 지킵니다. (`SUSPENDED`면 둘 다 NOT NULL, 아니면 둘 다 NULL. 빈 문자열은 DTO가 막고 CHECK로는 막지 않는다.)
+
+- 정지하면 그 회원의 세션을 모두 끊고, 로그인은 `AUTH003`으로 막히며, 좌석 점유는 `USER004`(403)입니다. 결제·취소는 막지 않습니다.
+- 정지 전에 그 회원의 환불할 예매를 취소 규정과 상관없이 전액 환불하고, 환불이 모두 끝나야 정지합니다. 결제 대기 예매나 취소된 회차의 환불 대기가 있으면 정지하지 못합니다. 이미 발송한 예매는 환불하지 않습니다. 환불한 예매는 해제해도 되돌리지 않습니다.
+- 사유를 감사 로그에만 두지 않고 이 행에 둔 이유: 목록에서 정지 사유를 보여 주려고 감사 로그를 조인하지 않으려는 것입니다. 이력은 감사 로그에도 남습니다.
+- API와 정책의 상세는 `doc/api-spec.md` ADM-19~22입니다.
 
 **Q. 행이 남아 있으면 개인정보도 계속 남지 않나요?**
 

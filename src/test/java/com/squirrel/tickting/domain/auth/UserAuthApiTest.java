@@ -115,7 +115,7 @@ class UserAuthApiTest extends IntegrationTestSupport {
 	@DisplayName("이용이 제한된 회원은 비밀번호가 맞아도 로그인할 수 없다")
 	void suspendedUserCannotLogin() throws Exception {
 		signup("user@example.com");
-		jdbc.update("UPDATE user_member SET status = 'SUSPENDED'");
+		jdbc.update("UPDATE user_member SET status = 'SUSPENDED', suspended_at = now(), suspend_reason = '테스트'");
 
 		MvcResult result = login("user@example.com", PASSWORD);
 

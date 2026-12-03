@@ -677,3 +677,49 @@ export type QueueStatus = {
   // 대기 중일 때 다음 상태 확인까지 기다릴 시간(ms). 순번이 뒤일수록 길다. 없으면 2.5초로 한다.
   nextPollMs?: number | null;
 };
+
+// 관리자 회원 관리 (ADM-19~22)
+export type UserStatus = "ACTIVE" | "SUSPENDED";
+
+export type AdminUser = {
+  userId: number;
+  email: string;
+  name: string;
+  nickname: string;
+  status: UserStatus;
+  createdAt: string;
+  suspendedAt: string | null;
+  suspendReason: string | null;
+};
+
+export type UserSuspendImpact = {
+  userId: number;
+  email: string;
+  name: string;
+  nickname: string;
+  status: UserStatus;
+  refundTargets: {
+    bookingId: number;
+    bookingNo: string;
+    performanceTitle: string;
+    scheduleStartAt: string;
+    seatCount: number;
+    refundAmount: number;
+  }[];
+  refundTotal: number;
+  // 결제 제한 시각이 남은 결제 대기 예매. 시각이 지나야 정지할 수 있다
+  pendingBookings: { bookingId: number; expiresAt: string }[];
+  // 취소된 회차의 환불을 기다리는 예매. 환불이 끝나야 정지할 수 있다
+  scheduleCancelRefundBookings: { bookingId: number; refundStatus: RefundStatus | null }[];
+  shippedBookings: { bookingId: number; performanceTitle: string; scheduleStartAt: string }[];
+};
+
+export type UserSuspended = {
+  userId: number;
+  // 환불이 하나라도 끝나지 않으면 정지하지 않고 ACTIVE 로 온다
+  status: UserStatus;
+  refunds: { bookingId: number; refundId: number | null; amount: number | null; refundStatus: RefundStatus }[];
+  shippedBookingIds: number[];
+};
+
+export type UserUnsuspended = { userId: number; status: UserStatus };
