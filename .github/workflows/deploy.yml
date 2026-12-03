@@ -1,21 +1,31 @@
-# [LEGACY v1] 옛 운영(EC2 한 대에 앱 + Redis + Nginx)에 배포한다. 지금 구조(ALB + ElastiCache)는 deploy-v2.yml 을 쓴다. (deploy/README.md)
-# main 에 머지해도 자동으로 돌지 않는다. GitHub 의 Actions 탭에서 "Run workflow" 로 직접 실행할 때만 돈다.
-# (v2 와 옛 서버가 의도하지 않게 같이 배포되는 것을 막으려고 자동 실행을 껐다)
-#   jar 빌드 → 이미지 빌드 → Docker Hub 에 올리기 → 서버에 SSH 로 deploy.sh 호출(태그만 전달) → 바깥에서 헬스 확인
+# 운영 서버(ALB 뒤 앱 서버 여러 대, 서버 밖 Redis)에 배포한다. (deploy/README.md 참고)
+#   jar 빌드 → 이미지 빌드 → Docker Hub 에 올리기 → 서버마다 한 대씩 SSH 로 deploy.sh 호출(태그만 전달) → 바깥에서 헬스 확인
+# 지금은 GitHub 의 Actions 탭에서 "Run workflow" 로 직접 실행할 때만 돈다.
+# 도메인을 로드밸런서로 옮기고 안정화한 뒤, 아래 on: 의 push 줄 주석을 풀면 main 머지마다 자동으로 돈다.
 # 테스트는 여기서 돌리지 않는다. PR 과 dev 머지마다 CI 가 돌리므로, 배포하는 브랜치는 CI 가 통과한 것을 쓴다.
-# 서버를 켜 둔 시간(09~18시) 밖에 실행하면 SSH 가 닿지 않아 실패한다. 서버를 켠 뒤 다시 돌린다.
+# 서버를 꺼 둔 동안에는 SSH 가 닿지 않아 실패한다. 서버를 켠 뒤 직접 실행으로 다시 돌린다.
+#
+# 서버를 한 대씩 순서대로 배포한다. 한 대가 끝나 건강해진 뒤 다음 대로 넘어가서, 로드밸런서 뒤에 항상 건강한 서버가 남는다.
+# 한 대라도 실패하면 거기서 멈춘다. (나머지 서버는 이전 버전 그대로)
 #
 # 필요한 설정 (GitHub 저장소 Settings → Secrets and variables → Actions)
-#   Secrets:   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN(쓰기 권한), DEPLOY_SSH_KEY(배포 전용 SSH 개인 키), DEPLOY_KNOWN_HOSTS(서버의 호스트 키)
-#   Variables: DOCKERHUB_REPOSITORY(예: 아이디/저장소), DEPLOY_HOST(서버 주소)
-name: Deploy (v1 legacy)
+#   Secrets:   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN(쓰기 권한), DEPLOY_SSH_KEY(배포 전용 SSH 개인 키), DEPLOY_KNOWN_HOSTS(모든 서버의 호스트 키)
+#   Variables: DOCKERHUB_REPOSITORY(예: 아이디/저장소), DEPLOY_HOSTS(서버 주소를 공백으로 구분), DEPLOY_HEALTH_URL(바깥에서 확인할 주소)
+name: Deploy
 
 on:
+  # push:
+  #   branches: [main]
+  #   # 문서나 프론트만 바뀐 머지로 서버를 다시 띄우지 않는다. (프론트는 Vercel 이 따로 배포한다)
+  #   paths-ignore:
+  #     - 'doc/**'
+  #     - 'client/**'
+  #     - '**.md'
   workflow_dispatch:
 
 # 배포가 동시에 두 번 돌지 않게 한다. 진행 중인 배포를 취소하지 않고 기다린다.
 concurrency:
-  group: deploy-v1
+  group: deploy
   cancel-in-progress: false
 
 permissions:
@@ -24,7 +34,7 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -53,25 +63,33 @@ jobs:
           push: true
           tags: ${{ vars.DOCKERHUB_REPOSITORY }}:${{ env.TAG }}
 
-      # 서버에 배포를 시킨다. 이 SSH 키는 서버에서 deploy.sh 하나만 실행하도록 제한돼 있어서 넘기는 것은 태그뿐이다.
+      # 서버마다 한 대씩 배포를 시킨다. 이 SSH 키는 서버에서 deploy.sh 하나만 실행하도록 제한돼 있어서 넘기는 것은 태그뿐이다.
       # 호스트 키를 미리 저장해 두고 확인한다. (처음 접속하는 서버를 그냥 믿고 들어가지 않는다)
-      - name: Deploy to server
+      # deploy.sh 는 앱이 건강해질 때까지 기다린 뒤 끝나므로, 다음 서버는 이 서버가 건강해진 다음에 시작한다.
+      - name: Deploy to servers (one by one)
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_HOSTS: ${{ vars.DEPLOY_HOSTS }}
         run: |
+          [ -n "$DEPLOY_HOSTS" ] || { echo "Variables 에 DEPLOY_HOSTS 가 없습니다."; exit 1; }
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes "ubuntu@${DEPLOY_HOST}" "$TAG"
+          for host in $DEPLOY_HOSTS; do
+            echo "== $host"
+            ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes "ubuntu@${host}" "$TAG"
+          done
 
-      # 서버 안에서 건강하다고 끝난 뒤, 인터넷에서 HTTPS 로도 실제로 닿는지 확인한다. (Nginx·인증서·DNS 까지 포함)
+      # 서버 안에서 건강하다고 끝난 뒤, 인터넷에서도 실제로 닿는지 확인한다. (로드밸런서·인증서·DNS 까지 포함)
       - name: Check from outside
+        env:
+          DEPLOY_HEALTH_URL: ${{ vars.DEPLOY_HEALTH_URL }}
         run: |
+          [ -n "$DEPLOY_HEALTH_URL" ] || { echo "Variables 에 DEPLOY_HEALTH_URL 가 없습니다."; exit 1; }
           for _ in $(seq 1 12); do
-            if curl -fsS https://api.noresell.store/actuator/health | grep -q '"status":"UP"'; then
+            if curl -fsS "$DEPLOY_HEALTH_URL" | grep -q '"status":"UP"'; then
               echo "OK"
               exit 0
             fi

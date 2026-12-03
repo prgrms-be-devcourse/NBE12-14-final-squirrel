@@ -169,4 +169,4 @@ docker compose down -v
 ## 참고
 
 - 앱 2대는 같은 DB·Redis를 씁니다. 로그인 세션이 Redis에 있어서 어느 서버로 요청이 가도 로그인이 유지됩니다.
-- 운영도 Nginx로 서버 여러 대를 묶습니다. (`doc/project-log.md`의 로드밸런서 결정 참고)
+- 운영은 Nginx가 아니라 AWS 로드밸런서(ALB)로 서버 여러 대를 묶습니다. (`deploy/README.md`)

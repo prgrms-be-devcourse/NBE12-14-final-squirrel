@@ -143,7 +143,7 @@ V13에서 만든 것: `seat_grade`·`cancel_policy`·`cancel_policy_rule` UNIQUE
 0. **이 변경을 처음 배포한 직후** 스크립트를 서버에 꺼내 둔다. (되돌린 뒤에는 새 이미지가 정리될 수 있고, 옛 이미지에는 파일이 없다)
 
 ```bash
-CID=$(docker create "$(grep '^APP_IMAGE=' .env | cut -d= -f2-)") && docker cp "$CID:/opt/deploy/common/delete-ended-sessions.sh" . && docker rm "$CID"
+CID=$(docker create "$(grep '^APP_IMAGE=' .env | cut -d= -f2-)") && docker cp "$CID:/opt/deploy/delete-ended-sessions.sh" . && docker rm "$CID"
 ```
 
 1. 이전 이미지를 미리 받는다. (앱을 멈춘 뒤 받기에 실패하면 중단이 길어진다)
@@ -152,22 +152,23 @@ CID=$(docker create "$(grep '^APP_IMAGE=' .env | cut -d= -f2-)") && docker cp "$
 docker pull <이미지 저장소>:<이전 이미지 태그>
 ```
 
-2. 앱을 멈춘다. Redis는 그대로 둔다.
+2. 앱을 멈춘다. Redis(ElastiCache)는 서버 밖이라 그대로다.
 
 ```bash
 docker compose -f compose.prod.yaml stop app
 ```
 
-3. 지울 개수를 확인한다. (아무것도 지우지 않음)
+3. 지울 개수를 확인한다. (아무것도 지우지 않음) Redis가 서버 밖이라 redis 이미지를 잠깐 띄워 접속한다.
 
 ```bash
-docker compose -f compose.prod.yaml exec -T redis sh -s -- --dry-run < delete-ended-sessions.sh
+set -a && . ./.env && set +a
+docker run --rm -i -e REDIS_HOST="$REDIS_HOST" redis:7-alpine sh -s -- --dry-run < delete-ended-sessions.sh
 ```
 
 4. 지운다. "끝난 세션 N개를 지웠습니다"가 나와야 다음으로 간다. 실패하면 다시 실행한다. (여러 번 실행해도 됨)
 
 ```bash
-docker compose -f compose.prod.yaml exec -T redis sh -s -- --delete < delete-ended-sessions.sh
+docker run --rm -i -e REDIS_HOST="$REDIS_HOST" redis:7-alpine sh -s -- --delete < delete-ended-sessions.sh
 ```
 
 5. 이전 버전을 띄운다.
@@ -181,7 +182,7 @@ docker compose -f compose.prod.yaml exec -T redis sh -s -- --delete < delete-end
 **비상용** (스크립트를 쓸 수 없을 때, 3·4번 대신): 세션 전체를 지운다. **모두 다시 로그인**해야 한다. 대기열·락 등 다른 키는 남는다. `FLUSHALL`은 쓰지 않는다. 이것도 앱을 멈춘 상태에서 실행한다.
 
 ```bash
-docker compose -f compose.prod.yaml exec -T redis sh -c "redis-cli --scan --pattern 'tickting:session:sessions:*' | xargs -r -n 500 redis-cli del"
+docker run --rm -e REDIS_HOST="$REDIS_HOST" redis:7-alpine sh -c "redis-cli -h \$REDIS_HOST --scan --pattern 'tickting:session:sessions:*' | xargs -r -n 500 redis-cli -h \$REDIS_HOST del"
 ```
 
 - 버린 순서: 이전 버전으로 바꾼 직후 실행(위의 틈과 겹침이 생김).
