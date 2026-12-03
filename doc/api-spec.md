@@ -1048,7 +1048,7 @@ Body 없음. 응답 200은 AUTH-26의 항목 한 개(`status: ACTIVE`)입니다.
 
 ### PFM-01 공연 목록·검색 — `GET /api/v1/performances` (공개, 구현됨)
 
-Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, `keyword`, `page`, `size`
+Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `saleStatus`(`ON_SALE/UPCOMING`), `sort`(`LATEST/SALE_OPEN`), `region`, `keyword`, `page`, `size`
 
 - **응답은 몇 초 전 값일 수 있습니다.** Redis에 잠깐(지금 5초, 임시) 저장해 두고 같은 조건의 요청에 돌려줍니다. 판매자가 공연을 고치거나 판매 상태가 바뀌어도 그 시간이 지나야 반영됩니다. 예매 가능 여부는 점유·결제 단계에서 다시 확인하므로 낡은 화면이 잘못된 예매로 이어지지 않습니다. 검색어(`keyword`)가 있는 요청은 저장하지 않습니다. (설계: `doc/part3-performance-area.md` 3-10)
 
@@ -1056,7 +1056,14 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 - `genre`를 비우면 전체 장르, 주면 그 장르만 나옵니다.
 - `region`: 공연장 지역과 **정확히 같은** 공연만 (`서울`, `경기` …). 앞뒤 공백은 지웁니다. 사용 중지된 공연장의 공연도 나옵니다.
 - `keyword`: **제목 또는 출연진**에 들어 있으면 나옵니다. (부분 일치, 영문 대소문자 무시, `%`·`_`는 글자 그대로)
-- `sort` (기본 `LATEST`). 지금은 `LATEST` 최신 등록순(공연 등록 시각 내림차순)만 있습니다. 등록 시각이 같으면 번호가 큰(나중에 만든) 공연이 먼저 나와서 페이지를 넘겨도 순서가 바뀌지 않습니다. 그 밖의 값은 400 `COMMON000`입니다.
+- `saleStatus` (2026-12-03 추가): 아래 `saleStatus` 표의 계산값이 그 값인 공연만 나옵니다. 비우면 거르지 않습니다. 메인 화면의 "지금 예매 중"·"오픈 예정"이 섹션마다 따로 20개를 받으려고 둡니다. (한 목록을 나누면 최근 등록이 한쪽 상태에 몰렸을 때 다른 섹션이 빈다)
+  - `ON_SALE`: 판매 중이고 남은 좌석이 있는 공연. 매진(`SOLD_OUT`)은 지금 살 수 없어서 넣지 않습니다.
+  - `UPCOMING`: 판매 오픈 전 공연. 회차가 모두 일시 중지면 오픈 전이어도 `PAUSED`라 나오지 않습니다.
+  - 그 밖의 값(`SOLD_OUT`, `ENDED` 등)은 400 `COMMON000`입니다. 화면이 쓰는 두 가지만 받습니다.
+  - 판매 상태는 저장하지 않고 계산하므로 페이지를 자르기 전에 거르려고 같은 규칙을 목록 쿼리에 한 번 더 씁니다. 응답의 `saleStatus`와 필터가 어긋나지 않는지 통합 테스트로 확인합니다.
+- `sort` (기본 `LATEST`). 그 밖의 값은 400 `COMMON000`입니다. 두 기준 모두 값이 같으면 공연 번호로 순서를 고정해서 페이지를 넘겨도 순서가 바뀌지 않습니다.
+  - `LATEST`: 최신 등록순(공연 등록 시각 내림차순, 같으면 번호가 큰 공연 먼저)
+  - `SALE_OPEN` (2026-12-03 추가): 판매 오픈 임박순(판매 오픈 시각 오름차순, 같으면 번호가 작은 공연 먼저). 오픈 예정 목록(`saleStatus=UPCOMING`)에서 곧 열리는 공연을 앞에 두려고 씁니다.
   - 공연 임박순·이름순은 뺐습니다(2026-11-17). 다시 넣을 때 공연 테이블의 값(이름 등)으로 하는 정렬은 기준만 추가하면 되고, 회차 일시로 하는 정렬(임박순)은 목록 쿼리를 바꿔야 합니다.
 - `size` 기본 20, 최대 20. 페이지 번호는 0부터.
 - `firstStartAt`·`lastStartAt`은 취소된 회차를 뺀 첫·마지막 회차 일시입니다. (회차가 없으면 `null`)
@@ -1115,7 +1122,7 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 
 종료된 공연도 목록에 남고 `ENDED`로 표시됩니다. 일시 중지·재개(SLR-26·27)와 연기·확정(SLR-28·29)은 목록에서는 응답이 저장되는 시간(지금 5초)만큼 늦게 보일 수 있고(상세는 저장분을 지워 바로 반영), 그사이 점유와 결제는 서버가 막습니다.
 
-**에러**: 400 `COMMON000` 없는 `genre`·`sort` 값
+**에러**: 400 `COMMON000` 없는 `genre`·`saleStatus`·`sort` 값
 
 ### PFM-02 공연 상세 — `GET /api/v1/performances/{performanceId}` (공개, 구현됨)
 

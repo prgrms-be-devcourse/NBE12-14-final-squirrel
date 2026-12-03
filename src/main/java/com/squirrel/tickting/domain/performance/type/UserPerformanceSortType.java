@@ -19,7 +19,9 @@ import org.springframework.data.domain.Sort;
 public enum UserPerformanceSortType {
 
 	/** 최신 등록순 */
-	LATEST(Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+	LATEST(Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))),
+	/** 판매 오픈 임박순. 오픈 예정 목록(saleStatus=UPCOMING)에서 곧 열리는 공연을 앞에 두려고 쓴다 */
+	SALE_OPEN(Sort.by(Sort.Direction.ASC, "saleOpenAt").and(Sort.by(Sort.Direction.ASC, "id")));
 
 	private final Sort sort;
 }
