@@ -1,6 +1,5 @@
-# 운영 v2(deploy/prod-v2): 로드밸런서(ALB) 뒤에 앱 서버가 여러 대이고 Redis 가 서버 밖(ElastiCache)인 구조에서 덧씌우는 설정.
-# prod 프로필 위에 얹는다. (application.yaml 의 spring.profiles.group 이 prod-v2 를 켜면 prod 도 함께 켠다)
-# 옛 v1(Nginx 한 대)에서는 쓰지 않는다. 그쪽은 이 파일 없이 그대로 동작한다.
+# 운영(deploy/compose.prod.yaml): 로드밸런서(ALB) 뒤에 앱 서버가 여러 대이고 Redis 가 서버 밖(ElastiCache)인 구조에서 덧씌우는 설정.
+# 운영 프로필(prod)을 켜면 적용된다. (목 결제·목 캡챠도 prod 일 때 꺼진다: @Profile("!prod"))
 
 server:
   tomcat:
@@ -12,5 +11,5 @@ server:
 
 spring:
   lifecycle:
-    # 진행 중인 요청을 기다리는 시간. 컨테이너의 종료 대기(deploy/prod-v2/compose.app.yaml 의 stop_grace_period 30초)보다 짧게 둔다.
+    # 진행 중인 요청을 기다리는 시간. 컨테이너의 종료 대기(deploy/compose.prod.yaml 의 stop_grace_period 30초)보다 짧게 둔다.
     timeout-per-shutdown-phase: 25s
