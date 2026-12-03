@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError, api } from "@/lib/api";
-import { saveAccount } from "@/lib/auth";
+import { safeNext, saveAccount } from "@/lib/auth";
 import type { AccountType, LoginResult } from "@/lib/types";
 
 // 계정 종류마다 로그인 화면을 따로 둔다. (/login 예매자, /seller/login 판매자, /admin/login 관리자)
@@ -43,7 +43,10 @@ export function LoginForm({
       // 화면을 떠나도 이 페이지의 상태는 보관된다(cacheComponents). 로그아웃 뒤 다시 와도 비밀번호가 남지 않게 지운다.
       setEmail("");
       setPassword("");
-      router.push(home);
+      // 로그인 화면으로 보낸 곳이 있으면(?next=) 그리로 돌아간다. 예매자만 쓰고, 우리 사이트 안의 경로만 받는다.
+      // 로그인 화면이 기록에 남지 않게 replace 로 옮겨서, 뒤로 가기를 누르면 로그인 전 화면으로 간다.
+      const next = accountType === "USER" ? safeNext(new URLSearchParams(window.location.search).get("next")) : null;
+      router.replace(next ?? home);
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "로그인에 실패했습니다");
     } finally {

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, api, useApi } from "@/lib/api";
-import { clearAccount } from "@/lib/auth";
+import { clearAccount, loginHrefHere } from "@/lib/auth";
 import { dateText } from "@/lib/format";
 import type { UserMe } from "@/lib/types";
 import { ImageUpload } from "@/components/image-upload";
@@ -28,7 +28,7 @@ export default function MePage() {
   // 화면을 그리는 도중에 이동하면 React 가 경고한다. 로그인이 풀렸으면 그린 뒤에 이동한다.
   const unauthorized = error?.status === 401;
   useEffect(() => {
-    if (unauthorized) router.push("/login");
+    if (unauthorized) router.push(loginHrefHere());
   }, [unauthorized, router]);
   if (unauthorized) return null;
 

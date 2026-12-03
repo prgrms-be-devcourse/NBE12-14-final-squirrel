@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * 관리자의 공연장 사용 중지·재개(ADM-11·12)와 중지가 판매자의 새 판매(공개·회차 추가·등록·공연장 변경)를 막는 것.
- * 계정 종류별 403 은 SecurityConfigTest 가 확인한다. 환불은 추후 구현할 스케줄러가 만든다.
+ * 계정 종류별 403 은 SecurityConfigTest 가 확인한다. 환불은 ScheduleCancelRefundTest 가 확인한다.
  * 끝나면 전용 공연장과 시드에 없는 사업체 번호의 공연·예매만 지운다.
  */
 class AdminVenueApiTest extends IntegrationTestSupport {

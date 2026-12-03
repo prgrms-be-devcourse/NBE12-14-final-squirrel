@@ -4,7 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApi } from "@/lib/api";
-import { BOOKING_BADGE, BOOKING_LABEL, scheduleText, won } from "@/lib/format";
+import { loginHrefHere } from "@/lib/auth";
+import {
+  BOOKING_BADGE,
+  BOOKING_LABEL,
+  PAYMENT_CONFIRMING_BADGE,
+  PAYMENT_CONFIRMING_LABEL,
+  scheduleText,
+  won,
+} from "@/lib/format";
 import type { BookingStatus, BookingSummary, Page } from "@/lib/types";
 import { Empty, ErrorBox, ListSkeleton, PageTitle, Pagination, Poster } from "@/components/ui";
 
@@ -35,7 +43,7 @@ export default function BookingsPage() {
   // 화면을 그리는 도중에 이동하면 React 가 경고한다. 로그인이 풀렸으면 그린 뒤에 이동한다.
   const unauthorized = error?.status === 401;
   useEffect(() => {
-    if (unauthorized) router.push("/login");
+    if (unauthorized) router.push(loginHrefHere());
   }, [unauthorized, router]);
   if (unauthorized) return null;
 
@@ -125,8 +133,9 @@ export default function BookingsPage() {
                 <li key={b.bookingId}>
                   <Link
                     // 취소된 회차의 결제 대기 예매는 결제할 수 없어 안내가 있는 상세로 보낸다.
+                    // 결제 결과를 확인하는 중인 예매도 다시 결제하면 두 번 결제될 수 있어서 상세로 보낸다.
                     href={
-                      b.status === "PENDING" && !scheduleCanceled
+                      b.status === "PENDING" && !scheduleCanceled && !b.paymentConfirming
                         ? `/bookings/${b.bookingId}/pay`
                         : `/bookings/${b.bookingId}`
                     }
@@ -137,7 +146,11 @@ export default function BookingsPage() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className={BOOKING_BADGE[b.status]}>{BOOKING_LABEL[b.status]}</span>
+                        {b.paymentConfirming ? (
+                          <span className={PAYMENT_CONFIRMING_BADGE}>{PAYMENT_CONFIRMING_LABEL}</span>
+                        ) : (
+                          <span className={BOOKING_BADGE[b.status]}>{BOOKING_LABEL[b.status]}</span>
+                        )}
                         {scheduleCanceled && <span className="badge badge-accent">회차 취소</span>}
                         <span className="text-xs text-muted">{b.bookingNo}</span>
                       </div>

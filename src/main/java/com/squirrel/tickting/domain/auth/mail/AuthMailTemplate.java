@@ -1,5 +1,10 @@
 package com.squirrel.tickting.domain.auth.mail;
 
+import com.squirrel.tickting.domain.auth.mail.EmailSender.SuspensionRefund;
+import com.squirrel.tickting.domain.auth.mail.EmailSender.SuspensionShipped;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import org.springframework.web.util.HtmlUtils;
 
 /**
@@ -28,6 +33,8 @@ final class AuthMailTemplate {
 	private static final String LINE = "#e3e4e8";
 	private static final String WARN = "#965808";
 	private static final String WARN_SOFT = "#fbefd8";
+
+	private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
 	private static final String FONT = "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',Arial,sans-serif";
 
@@ -194,6 +201,123 @@ final class AuthMailTemplate {
 			content.replace("{{company}}", HtmlUtils.htmlEscape(companyName))
 				.replace("{{hours}}", String.valueOf(validHours))
 				.replace("{{link}}", HtmlUtils.htmlEscape(link)));
+	}
+
+	static String suspendedText(LocalDateTime suspendedAt, List<SuspensionRefund> refunds, List<SuspensionShipped> shipped) {
+		StringBuilder text = new StringBuilder();
+		text.append("계정 이용이 제한되었습니다.\n")
+			.append("제한 시각: ").append(DATE_TIME.format(suspendedAt)).append('\n')
+			.append("운영 정책 위반으로 이용이 제한되었습니다.\n");
+		if (!refunds.isEmpty()) {
+			text.append("\n[환불한 예매]\n");
+			for (SuspensionRefund refund : refunds) {
+				text.append("- ").append(refund.bookingNo()).append(" / ").append(refund.performanceTitle()).append(" / ")
+					.append(DATE_TIME.format(refund.scheduleStartAt())).append(" / ").append(refund.seatCount())
+					.append("석 / ").append(won(refund.amount())).append(" / 환불 완료 ")
+					.append(DATE_TIME.format(refund.refundedAt())).append('\n');
+			}
+			text.append("환불 합계: ").append(won(total(refunds))).append('\n')
+				.append("환불은 결제하신 수단으로 처리되었습니다.\n");
+		}
+		if (!shipped.isEmpty()) {
+			text.append("\n[이미 발송되어 환불하지 않은 예매]\n");
+			for (SuspensionShipped booking : shipped) {
+				text.append("- ").append(booking.bookingNo()).append(" / ").append(booking.performanceTitle())
+					.append(" / ").append(DATE_TIME.format(booking.scheduleStartAt())).append('\n');
+			}
+		}
+		return text.toString();
+	}
+
+	/** 공연 제목은 판매자가 적은 값이라 HTML 로 해석되지 않게 escape 한다. 환불이 없으면 환불 표는 빼고 알림만 보낸다. */
+	static String suspendedHtml(String brand, LocalDateTime suspendedAt, List<SuspensionRefund> refunds,
+		List<SuspensionShipped> shipped) {
+		StringBuilder rows = new StringBuilder();
+		for (SuspensionRefund refund : refunds) {
+			rows.append(tableRow(refund.bookingNo(), refund.performanceTitle(), DATE_TIME.format(refund.scheduleStartAt()),
+				refund.seatCount() + "석", won(refund.amount()), DATE_TIME.format(refund.refundedAt())));
+		}
+		StringBuilder shippedRows = new StringBuilder();
+		for (SuspensionShipped booking : shipped) {
+			shippedRows.append(tableRow(booking.bookingNo(), booking.performanceTitle(),
+				DATE_TIME.format(booking.scheduleStartAt())));
+		}
+		String refundSection = refunds.isEmpty() ? "" : """
+			<tr><td style="padding:20px 40px 0 40px;font-family:{{font}};">
+			  <div style="font-size:15px;font-weight:700;color:{{foreground}};padding-bottom:8px;">환불한 예매</div>
+			  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:12px;color:{{secondary}};">
+			    <tr style="color:{{muted}};"><td style="padding:6px 4px;">예매 번호</td><td style="padding:6px 4px;">공연</td><td style="padding:6px 4px;">회차</td><td style="padding:6px 4px;">좌석</td><td style="padding:6px 4px;">금액</td><td style="padding:6px 4px;">환불 완료</td></tr>
+			    {{refundRows}}
+			  </table>
+			  <div style="padding-top:10px;font-size:14px;color:{{foreground}};">환불 합계 <strong>{{total}}</strong><br>환불은 결제하신 수단으로 처리되었습니다.</div>
+			</td></tr>
+			""".replace("{{refundRows}}", rows).replace("{{total}}", HtmlUtils.htmlEscape(won(total(refunds))));
+		String shippedSection = shipped.isEmpty() ? "" : """
+			<tr><td style="padding:20px 40px 0 40px;font-family:{{font}};">
+			  <div style="font-size:15px;font-weight:700;color:{{foreground}};padding-bottom:8px;">이미 발송되어 환불하지 않은 예매</div>
+			  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:12px;color:{{secondary}};">
+			    {{shippedRows}}
+			  </table>
+			</td></tr>
+			""".replace("{{shippedRows}}", shippedRows);
+		String content = """
+			<tr><td style="padding:36px 40px 8px 40px;font-family:{{font}};">
+			  <div style="font-size:22px;line-height:1.4;font-weight:700;color:{{foreground}};">계정 이용이 제한되었습니다</div>
+			  <div style="padding-top:14px;font-size:15px;line-height:1.7;color:{{secondary}};">
+			    {{suspendedAt}}에 운영 정책 위반으로 이용이 제한되었습니다.
+			  </div>
+			</td></tr>
+			{{refundSection}}
+			{{shippedSection}}
+			<tr><td style="padding:28px 40px 36px 40px;font-family:{{font}};">
+			  <div style="padding-top:20px;border-top:1px solid {{line}};font-size:13px;line-height:1.6;color:{{muted}};">
+			    이 메일은 이용이 제한된 계정으로 자동으로 발송되었습니다.
+			  </div>
+			</td></tr>
+			""".replace("{{refundSection}}", refundSection)
+			.replace("{{shippedSection}}", shippedSection)
+			.replace("{{suspendedAt}}", HtmlUtils.htmlEscape(DATE_TIME.format(suspendedAt)));
+		return layout(brand, "계정 이용이 제한되었습니다.", content);
+	}
+
+	static String unsuspendedText() {
+		return "계정 이용 제한이 해제되었습니다.\n다시 로그인해 서비스를 이용할 수 있습니다.\n환불한 예매는 되돌려지지 않습니다.\n";
+	}
+
+	static String unsuspendedHtml(String brand) {
+		String content = """
+			<tr><td style="padding:36px 40px 8px 40px;font-family:{{font}};">
+			  <div style="font-size:22px;line-height:1.4;font-weight:700;color:{{foreground}};">이용 제한이 해제되었습니다</div>
+			  <div style="padding-top:14px;font-size:15px;line-height:1.7;color:{{secondary}};">
+			    다시 로그인해 서비스를 이용할 수 있습니다.<br>
+			    제한되면서 환불한 예매는 되돌려지지 않습니다.
+			  </div>
+			</td></tr>
+			<tr><td style="padding:28px 40px 36px 40px;font-family:{{font}};">
+			  <div style="padding-top:20px;border-top:1px solid {{line}};font-size:13px;line-height:1.6;color:{{muted}};">
+			    이 메일은 이용 제한이 해제된 계정으로 자동으로 발송되었습니다.
+			  </div>
+			</td></tr>
+			""";
+		return layout(brand, "계정 이용 제한이 해제되었습니다.", content);
+	}
+
+	/** 표 한 줄. 칸의 값은 모두 escape 한다. */
+	private static String tableRow(String... cells) {
+		StringBuilder row = new StringBuilder("<tr>");
+		for (String cell : cells) {
+			row.append("<td style=\"padding:6px 4px;border-top:1px solid {{line}};\">")
+				.append(HtmlUtils.htmlEscape(cell)).append("</td>");
+		}
+		return row.append("</tr>").toString();
+	}
+
+	private static int total(List<SuspensionRefund> refunds) {
+		return refunds.stream().mapToInt(SuspensionRefund::amount).sum();
+	}
+
+	private static String won(int amount) {
+		return String.format("%,d원", amount);
 	}
 
 	/** 두 메일이 같이 쓰는 바깥 틀. 맨 위 강조색 띠와 글자 로고, 아래 서비스 이름을 둔다. */

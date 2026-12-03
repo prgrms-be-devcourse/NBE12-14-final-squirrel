@@ -13,6 +13,7 @@ import com.squirrel.tickting.domain.performance.service.GradeService;
 import com.squirrel.tickting.global.security.AccountType;
 import com.squirrel.tickting.global.security.CustomUserDetails;
 import com.squirrel.tickting.support.IntegrationTestSupport;
+import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,9 +41,9 @@ class SellerPerformanceCreateRollbackTest extends IntegrationTestSupport {
 		@Primary
 		GradeService failingGradeService(SeatGradeRepository seatGradeRepository,
 			ZoneGradeRepository zoneGradeRepository, PerformanceRepository performanceRepository,
-			PerformanceScheduleRepository performanceScheduleRepository) {
+			PerformanceScheduleRepository performanceScheduleRepository, EntityManager entityManager) {
 			return new GradeService(seatGradeRepository, zoneGradeRepository, performanceRepository,
-				performanceScheduleRepository) {
+				performanceScheduleRepository, entityManager) {
 				@Override
 				public void initializeZones(Performance performance, List<Long> zoneIds) {
 					throw new IllegalStateException("구역 설정 저장 실패");

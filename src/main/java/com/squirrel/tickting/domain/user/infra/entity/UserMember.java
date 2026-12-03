@@ -56,6 +56,14 @@ public class UserMember extends SoftDeletableEntity {
 	@Column(name = "email_verified_at")
 	private LocalDateTime emailVerifiedAt;
 
+	/** 관리자가 정지한 시각. 정지 상태일 때만 값이 있다. (CHECK ck_user_member_suspension) 정지·해제는 UserMemberRepository 의 조건부 UPDATE 로만 바꾼다. */
+	@Column(name = "suspended_at")
+	private LocalDateTime suspendedAt;
+
+	/** 관리자가 적은 정지 사유. 정지 상태일 때만 값이 있다. */
+	@Column(name = "suspend_reason", length = 500)
+	private String suspendReason;
+
 	public boolean isActive() {
 		return status == UserStatus.ACTIVE && !isDeleted();
 	}
@@ -85,7 +93,4 @@ public class UserMember extends SoftDeletableEntity {
 		delete();
 	}
 
-	public void suspend() {
-		this.status = UserStatus.SUSPENDED;
-	}
 }

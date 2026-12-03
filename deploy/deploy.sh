@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# 서버(EC2)에서 실행하는 배포 스크립트. GitHub Actions 가 SSH 로 이 스크립트를 부른다. 사람이 서버에서 직접 불러도 된다.
+# 운영 앱 서버(EC2)에서 실행하는 배포 스크립트. GitHub Actions 가 SSH 로 이 스크립트를 부른다. 사람이 서버에서 직접 불러도 된다.
 #   사용법: /opt/tickting/deploy.sh <이미지 태그>      예) /opt/tickting/deploy.sh a1b2c3d4e5f6
 #
-# 하는 일: 새 이미지를 받고 → 이미지 안의 배포 파일(compose·Nginx 설정)을 꺼내 놓고 → .env 의 APP_IMAGE 를 바꾸고 → 컨테이너를 교체한다.
+# 하는 일: 새 이미지를 받고 → 이미지 안의 배포 파일(compose)을 꺼내 놓고 → .env 의 APP_IMAGE 를 바꾸고 → 컨테이너를 교체한다.
 #          앱이 건강해지지 않으면 이전 이미지로 되돌리고 실패로 끝낸다.
 #
 # 배포 전용 SSH 키는 서버의 ~/.ssh/authorized_keys 에서 이 스크립트 하나만 실행하도록 제한한다.
 #   command="/opt/tickting/deploy.sh",restrict ssh-ed25519 AAAA... github-actions-deploy
 # 그러면 SSH 로 넘길 수 있는 것은 이미지 태그뿐이다. (SSH_ORIGINAL_COMMAND 로 들어온다) 키가 유출돼도 임의의 명령이나 컨테이너를 실행할 수 없다.
-# 그래서 설정 파일(compose.prod.yaml 등)을 SSH 로 보내지 않고, 이미 Docker Hub 에서 받은 이미지 안에서 꺼내 쓴다.
+# 그래서 설정 파일(compose.prod.yaml)을 SSH 로 보내지 않고, 이미 Docker Hub 에서 받은 이미지 안에서 꺼내 쓴다.
 #
 # 이 스크립트는 이미지 안에 들어 있지만 서버에서 자동으로 바뀌지 않는다. 고치면 서버의 파일을 직접 다시 놓는다.
 set -Eeuo pipefail
@@ -36,14 +36,13 @@ echo "배포: $NEW (이전: $PREV)"
 
 docker pull "$NEW"
 
-# 이미지 안의 /opt/deploy 에 이 커밋의 compose·Nginx 설정이 들어 있다. 꺼내서 서버의 파일을 바꾼다.
+# 이미지 안의 /opt/deploy 에 이 커밋의 compose 설정이 들어 있다. 꺼내서 서버의 파일을 바꾼다.
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 CID="$(docker create "$NEW")"
 docker cp "$CID:/opt/deploy/." "$TMP"
 docker rm "$CID" >/dev/null
 install -m 644 "$TMP/compose.prod.yaml" "$DIR/compose.prod.yaml"
-install -D -m 644 "$TMP/nginx/conf.d/api.conf" "$DIR/nginx/conf.d/api.conf"
 
 COMPOSE=(docker compose -f "$DIR/compose.prod.yaml")
 
@@ -62,17 +61,10 @@ rollback() {
 	exit 1
 }
 
-# Nginx 가 앱이 건강해진 뒤에 뜨도록 걸려 있어서(depends_on), 앱이 건강해지지 않으면 up 이 여기서 실패한다.
-# set -e 로 그냥 끝나면 되돌리지 못하고 고장 난 이미지가 남는다.
 "${COMPOSE[@]}" up -d || rollback
 
-# Nginx 는 설정 파일이 바뀌어도 컨테이너가 그대로라 다시 읽게 한다. (설정이 틀리면 reload 하지 않고 실패한다)
-if [[ -n "$("${COMPOSE[@]}" ps -q nginx)" ]]; then
-	"${COMPOSE[@]}" exec -T nginx nginx -t
-	"${COMPOSE[@]}" exec -T nginx nginx -s reload
-fi
-
 # 앱이 건강해질 때까지 기다린다. (Flyway 와 기동에 시간이 걸린다) 최대 5분
+# 로드밸런서도 이 서버의 /actuator/health 로 건강을 확인해서, 건강해져야 요청을 보낸다.
 healthy=0
 for _ in $(seq 1 60); do
 	APP_CID="$("${COMPOSE[@]}" ps -q app)"

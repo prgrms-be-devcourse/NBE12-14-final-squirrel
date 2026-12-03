@@ -5,9 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
+import { loginHrefHere } from "@/lib/auth";
 import { ApiError, api, useApi } from "@/lib/api";
 import { carrierName } from "@/lib/delivery";
-import { BOOKING_BADGE, BOOKING_LABEL, dateTimeText, gradeLabel, won, scheduleText } from "@/lib/format";
+import {
+  BOOKING_BADGE,
+  BOOKING_LABEL,
+  PAYMENT_CONFIRMING_BADGE,
+  PAYMENT_CONFIRMING_LABEL,
+  dateTimeText,
+  gradeLabel,
+  won,
+  scheduleText,
+} from "@/lib/format";
 import type { BookingDetail, CancelResult } from "@/lib/types";
 import { Ticket } from "@/components/ticket";
 import { ErrorBox, Loading } from "@/components/ui";
@@ -24,7 +34,7 @@ export default function BookingDetailPage() {
   // 화면을 그리는 도중에 이동하면 React 가 경고한다. 로그인이 풀렸으면 그린 뒤에 이동한다.
   const unauthorized = error?.status === 401;
   useEffect(() => {
-    if (unauthorized) router.push("/login");
+    if (unauthorized) router.push(loginHrefHere());
   }, [unauthorized, router]);
 
   if (loading) return <Loading />;
@@ -78,6 +88,18 @@ export default function BookingDetailPage() {
       {b.status === "PENDING" &&
         (scheduleCanceled ? (
           <p className="card p-6 text-sm">취소된 회차라 결제할 수 없습니다.</p>
+        ) : b.paymentConfirming ? (
+          // 토스에서는 이미 결제됐을 수 있어서 결제 버튼을 보여 주지 않는다. 서버의 보정 작업이 결과를 확정한다.
+          <div className="card space-y-3 p-6 text-sm">
+            <p className="font-medium">결제 결과를 확인하고 있습니다</p>
+            <p className="text-secondary">
+              결제가 확인되면 예매가 완료되고, 결제되지 않은 것으로 확인되면 예매가 만료되고 좌석이 풀립니다. 확인하는
+              동안 좌석은 그대로 유지됩니다.
+            </p>
+            <button type="button" className="btn" onClick={reload}>
+              결과 다시 확인
+            </button>
+          </div>
         ) : (
           <Link href={`/bookings/${b.bookingId}/pay`} className="btn btn-primary btn-lg w-full">
             결제하러 가기
@@ -88,7 +110,11 @@ export default function BookingDetailPage() {
         head={
           <>
             <div className="flex items-center gap-2">
-              <span className={BOOKING_BADGE[b.status]}>{BOOKING_LABEL[b.status]}</span>
+              {b.paymentConfirming ? (
+                <span className={PAYMENT_CONFIRMING_BADGE}>{PAYMENT_CONFIRMING_LABEL}</span>
+              ) : (
+                <span className={BOOKING_BADGE[b.status]}>{BOOKING_LABEL[b.status]}</span>
+              )}
               <span className="text-xs text-muted">{b.bookingNo}</span>
             </div>
             <h1 className="mt-4 text-2xl leading-snug font-semibold">{b.performance.title}</h1>

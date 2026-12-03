@@ -1,7 +1,9 @@
+import { parseSeatRows, seatOutline } from "@/lib/venue-layouts/seat-outline";
 import type { Decoration, Point, VenueLayout, ZoneShape } from "@/lib/venue-layouts/types";
 
 // 인스파이어 아레나(시드 V105, layout_key = concert-arena-44). 구역 44개.
-// 좌표는 사진을 보고 옮긴 근사값이라 구역별로 다듬을 수 있다. 좌표계는 viewBox 와 같다.
+// 아래 POLYGONS 는 구역의 "자리"다. 사진을 보고 옮긴 근사값이라 구역별로 다듬을 수 있다. 좌표계는 viewBox 와 같다.
+// 지도에 그리는 모양은 이 자리 안에 좌석 배치(SEAT_ROWS)를 맞춰 넣어서 만든다. (seat-outline.ts)
 
 const nameOf = (id: string) => (/^[A-F]$/.test(id) ? `플로어 ${id}구역` : `${id}구역`);
 
@@ -72,11 +74,72 @@ const GROUPS: string[][] = [
   ["E", "F"],
 ];
 
+// 구역별 열의 좌석 칸(from-to, x 는 같은 열이 이어지는 수). 시드(doc/venue-seed-concert-arena-44.json)의 rows 를 줄인 것이다.
+// 시드의 좌석 배치를 바꾸면 여기도 같이 고친다. 좌석 화면은 서버의 좌석으로 그리므로, 여기가 틀리면 지도와 좌석 화면의 모양이 달라진다.
+const SEAT_ROWS: Record<string, string> = {
+  "A": "1-18x7,1-14x5",
+  "B": "1-18x7,5-18x5",
+  "C": "1-14x6,1-26x6",
+  "D": "13-26x6,1-26x6",
+  "E": "1-26x12",
+  "F": "1-26x12",
+  "101": "1-2,1-3x2,1-4,1-5,1-6x2,1-7,1-8x2,1-9",
+  "102": "1-20x14",
+  "103": "1-24x14",
+  "104": "1-18x14",
+  "105": "1-18,1-17,1-16x2,1-15,1-14,1-13x2,1-12,1-11,1-10x2,1-9,1-8",
+  "106": "1-4,1-5,1-6,1-7,1-8,1-9,1-10x2,1-11,1-12,1-13,1-14,1-15,1-16",
+  "107": "1-12,1-13,1-14,1-15x2,1-16,1-17,1-18,1-19,1-20x2,1-21,1-22,1-23",
+  "108": "1-30x14",
+  "109": "12-23,11-23,10-23,9-23x2,8-23,7-23,6-23,5-23,4-23x2,3-23,2-23,1-23",
+  "110": "1-6,1-7,1-8,1-9,1-10,1-11,1-12x2,1-13,1-14,1-15,1-16,1-17,1-18",
+  "111": "8-15,7-15x2,6-15x2,5-15x2,4-15x2,3-15x2,2-15x2,1-15",
+  "112": "1-19x14",
+  "113": "1-24x14",
+  "114": "1-21x14",
+  "115": "1-2,1-3,1-4,1-5,1-6,1-7,1-8,1-9,1-10,1-11,1-12",
+  "201": "1-6,1-8,1-9,1-11,1-12,1-14,1-15,1-17,1-18,1-20,1-21,1-23,1-24",
+  "202": "1-20x8",
+  "203": "1-24x8",
+  "204": "1-18x8",
+  "205": "1-22,1-21,1-19,1-18,1-17,1-15,1-14,1-13,1-11,1-10,1-9,1-7,1-6",
+  "206": "1-30x10",
+  "207": "1-24,1-25,1-27,1-28,1-29,1-31,1-32,1-33,1-35,1-36,1-37,1-39,1-40",
+  "208": "1-28x10",
+  "209": "20-40,18-40,17-40,15-40,14-40,12-40,10-40,9-40,7-40,6-40,4-40,3-40,1-40",
+  "210": "1-22x10",
+  "211": "1-22x8,1-20,1-18,1-16,1-14,1-12",
+  "212": "1-20x10",
+  "213": "1-24x10",
+  "214": "1-22x10",
+  "215": "1-24,1-22,1-21,1-19,1-17,1-15,1-14,1-12,1-10,1-8,1-7,1-5,1-3",
+  "308": "1-40x11",
+  "309": "19-44,17-44,15-44,14-44,12-44,10-44,8-44,6-44,5-44,3-44,1-44",
+  "310": "1-16x10",
+  "311": "1-28x11",
+  "312": "1-19x11",
+  "313": "1-26x11",
+  "314": "1-22x11",
+  "315": "1-38,1-35,1-32,1-28,1-25,1-22,1-19,1-16,1-12,1-9,1-6",
+};
+
+// 지도 가운데 선(좌우 날개의 1열 방향)과 무대 가운데(가로 열 구역의 1열 방향)
+const VIEW_BOX: [number, number, number, number] = [20, 10, 640, 680];
+const CENTER_X = VIEW_BOX[0] + VIEW_BOX[2] / 2;
+const STAGE_CENTER: Point = [242 + 251 / 2, 17 + 75 / 2];
+
 const parse = (raw: string): Point[] => raw.split(" ").map((p) => p.split(",").map(Number) as Point);
 
 const zones: Record<string, ZoneShape> = {};
 for (const [id, raw] of POLYGONS) {
-  zones[nameOf(id)] = { label: id, points: parse(raw), rows: VERTICAL.has(id) ? "vertical" : "horizontal" };
+  const vertical = VERTICAL.has(id);
+  const area = parse(raw);
+  const seatRows = SEAT_ROWS[id];
+  zones[nameOf(id)] = {
+    label: id,
+    points: seatRows ? seatOutline(area, parseSeatRows(seatRows), vertical, CENTER_X, STAGE_CENTER) : area,
+    rows: vertical ? "vertical" : "horizontal",
+  };
 }
 
 const decorations: Decoration[] = [
@@ -88,7 +151,7 @@ const decorations: Decoration[] = [
 
 export const concertArena44: VenueLayout = {
   key: "concert-arena-44",
-  viewBox: [20, 10, 640, 680],
+  viewBox: VIEW_BOX,
   decorations,
   zones,
   groups: GROUPS.map((group) => group.map(nameOf)),

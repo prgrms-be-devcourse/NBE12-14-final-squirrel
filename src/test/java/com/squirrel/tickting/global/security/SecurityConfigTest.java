@@ -126,6 +126,7 @@ class SecurityConfigTest {
 		// 공개 조회 경로. 실제 컨트롤러가 만들어지기 전에도 접근 규칙을 확인하려고 같은 경로로 둔다.
 		@GetMapping({"/api/v1/terms", "/api/v1/performances", "/api/v1/performances/{id}",
 			"/api/v1/schedules/{id}/zones", "/api/v1/schedules/{id}/zones/{zoneId}/seats",
+			"/api/v1/schedules/{id}/zones/seats",
 			"/api/v1/bookings"})
 		String publicRead() {
 			return "ok";
@@ -224,10 +225,11 @@ class SecurityConfigTest {
 	}
 
 	@Test
-	@DisplayName("약관, 공연 목록·상세, 구역 요약, 구역 좌석 상세는 로그인 없이 GET 으로 볼 수 있다")
+	@DisplayName("약관, 공연 목록·상세, 구역 요약, 구역 좌석 상세(하나·여러 개)는 로그인 없이 GET 으로 볼 수 있다")
 	void publicReadPathsAreOpen() throws Exception {
 		for (String path : List.of("/api/v1/terms", "/api/v1/performances", "/api/v1/performances/12",
-			"/api/v1/schedules/31/zones", "/api/v1/schedules/31/zones/12/seats")) {
+			"/api/v1/schedules/31/zones", "/api/v1/schedules/31/zones/12/seats",
+			"/api/v1/schedules/31/zones/seats?zoneIds=12,13")) {
 			mockMvc.perform(get(path)).andExpect(status().isOk());
 		}
 	}

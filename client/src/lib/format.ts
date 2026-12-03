@@ -71,6 +71,10 @@ export const BOOKING_LABEL: Record<BookingStatus, string> = {
   EXPIRED: "기한 만료",
 };
 
+// 결제 대기 예매 중 승인 결과를 서버가 확인하고 있는 것. 예매 상태는 아니라서 따로 둔다.
+export const PAYMENT_CONFIRMING_BADGE = "badge badge-warn";
+export const PAYMENT_CONFIRMING_LABEL = "결제 확인 중";
+
 // 포스터가 없을 때 장르별로 쓰는 색. 제목마다 색이 바뀌면 산만해서 장르당 하나로 고정한다.
 export const GENRE_COLOR: Record<Genre, string> = {
   CONCERT: "#c2361c",

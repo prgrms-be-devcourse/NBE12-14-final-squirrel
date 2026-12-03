@@ -10,9 +10,9 @@
 # 사용법: sh delete-ended-sessions.sh --dry-run   지울 개수만 센다 (아무것도 지우지 않는다)
 #         sh delete-ended-sessions.sh --delete    지운다
 #
-# 운영 서버(EC2)에서는 Redis 컨테이너 안에서 돌린다. 비밀번호는 컨테이너에 있는 REDISCLI_AUTH 를 redis-cli 가 읽는다.
-#   cd /opt/tickting
-#   docker compose -f compose.prod.yaml exec -T redis sh -s -- --dry-run < delete-ended-sessions.sh
+# Redis 가 서버 밖(ElastiCache)이라, 앱 서버에서 redis 이미지를 잠깐 띄워 엔드포인트로 접속한다. (이 스크립트는 REDIS_HOST 환경 변수를 읽는다)
+#   cd /opt/tickting && set -a && . ./.env && set +a
+#   docker run --rm -i -e REDIS_HOST="$REDIS_HOST" redis:7-alpine sh -s -- --dry-run < delete-ended-sessions.sh
 #
 # 환경 변수(선택): REDIS_HOST(기본 127.0.0.1), REDIS_PORT(6379), SESSION_NAMESPACE(tickting:session), REDISCLI_AUTH
 # Redis 한 대(클러스터가 아닌 구성)를 전제로 한다.

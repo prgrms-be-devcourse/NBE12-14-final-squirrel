@@ -2,6 +2,7 @@ package com.squirrel.tickting.domain.performance.infra.repository;
 
 import com.squirrel.tickting.domain.performance.infra.entity.SeatGrade;
 import com.squirrel.tickting.domain.performance.infra.entity.ZoneGrade;
+import com.squirrel.tickting.domain.performance.type.ZoneAssignmentStatus;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -16,6 +17,23 @@ public interface ZoneGradeRepository extends JpaRepository<ZoneGrade, Long> {
 	 */
 	@Query("SELECT z FROM ZoneGrade z LEFT JOIN FETCH z.grade WHERE z.performance.id = :performanceId")
 	List<ZoneGrade> findAllWithGradeByPerformanceId(@Param("performanceId") Long performanceId);
+
+	/**
+	 * 구역마다 UNSET 설정 행을 한 문장으로 만든다. ID 가 IDENTITY 라 saveAll 은 구역 수만큼(수십 번) INSERT 를 보낸다.
+	 * 영속성 컨텍스트에는 올라가지 않는다.
+	 */
+	@Modifying(flushAutomatically = true)
+	@Query(value = """
+		INSERT INTO zone_grade (performance_id, zone_id, assignment_status)
+		SELECT :performanceId, zone_id, 'UNSET' FROM unnest(:zoneIds) AS zone_id
+		""", nativeQuery = true)
+	void insertUnset(@Param("performanceId") Long performanceId, @Param("zoneIds") Long[] zoneIds);
+
+	/** 같은 상태·등급으로 바뀌는 구역 설정을 한 문장으로 고친다. 영속성 컨텍스트의 엔티티는 바뀌지 않으므로 호출한 쪽이 맞춘다. */
+	@Modifying(flushAutomatically = true)
+	@Query("UPDATE ZoneGrade z SET z.assignmentStatus = :status, z.grade = :grade WHERE z.id IN :ids")
+	void assignAll(@Param("ids") List<Long> ids, @Param("status") ZoneAssignmentStatus status,
+		@Param("grade") SeatGrade grade);
 
 	/**
 	 * 공연의 구역 설정을 모두 지운다. 작성 중 공연의 공연장을 바꿀 때 새 공연장 구역 기준으로 다시 만들려고 쓴다. (등급은 지우지 않는다)

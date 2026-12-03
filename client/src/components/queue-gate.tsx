@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
+import { loginHref } from "@/lib/auth";
 import { CAPTCHA_HEADER, getCaptchaToken } from "@/lib/captcha";
 import type { QueueStatus } from "@/lib/types";
 import { SALE_PAUSED_CODE, SCHEDULE_POSTPONED_CODE, SalePausedModal } from "@/components/sale-paused-modal";
@@ -39,7 +40,8 @@ export function QueueGate({
   children: (reenter: () => void) => React.ReactNode;
 }) {
   const router = useRouter();
-  const toLogin = () => router.push("/login");
+  // 로그인하면 공연 상세로 돌아오게 한다. 다시 예매하기를 누르면 대기열부터 새로 선다.
+  const toLogin = () => router.push(loginHref(backHref));
   const [phase, setPhase] = useState<Phase>({ kind: "entering" });
   // 입장을 다시 시도하려고 효과를 다시 돌린다.
   const [attempt, setAttempt] = useState(0);

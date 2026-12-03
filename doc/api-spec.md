@@ -90,6 +90,7 @@
 | PFM-02 | 공연 상세 | GET `/api/v1/performances/{performanceId}` | 구현됨 |
 | PFM-03 | 구역 요약 | GET `/api/v1/schedules/{scheduleId}/zones` | 구현됨 |
 | PFM-04 | 구역 좌석 상세 | GET `/api/v1/schedules/{scheduleId}/zones/{zoneId}/seats` | 구현됨 |
+| PFM-05 | 여러 구역 좌석 | GET `/api/v1/schedules/{scheduleId}/zones/seats?zoneIds=` | 구현됨 |
 | QUE-01 | 대기열 입장 (예매하기) | POST `/api/v1/schedules/{scheduleId}/queue` | 구현됨 |
 | QUE-02 | 내 대기열 상태 | GET `/api/v1/schedules/{scheduleId}/queue` | 구현됨 |
 | QUE-03 | 대기열 나가기 | DELETE `/api/v1/schedules/{scheduleId}/queue` | 구현됨 |
@@ -128,6 +129,7 @@
 | SLR-40 | 배송 대상 목록 | GET `/api/v1/seller/performances/{performanceId}/deliveries` | 구현됨 |
 | SLR-41 | 송장 입력 (단건) | PUT `/api/v1/seller/bookings/{bookingId}/delivery` | 구현됨 |
 | SLR-42 | 송장 일괄 입력 | PUT `/api/v1/seller/performances/{performanceId}/deliveries` | 구현됨 |
+| SLR-43 | 내 사업체 변경 이력 | GET `/api/v1/seller/audit-logs` | 구현됨 |
 | SLR-28 | 회차 연기 | POST `/api/v1/seller/schedules/{scheduleId}/postpone` | 구현됨 |
 | SLR-29 | 연기 회차 새 일정 확정 | POST `/api/v1/seller/schedules/{scheduleId}/postpone/confirm` | 구현됨 |
 | SLR-30 | 회차 구역별 보류석 현황 | GET `/api/v1/seller/schedules/{scheduleId}/zones` | 구현됨 |
@@ -149,6 +151,10 @@
 | ADM-13 | 공연장 중지 영향 미리보기 | GET `/api/v1/admin/venues/{venueId}/impact` | 구현됨 |
 | ADM-17 | 공통 안내 목록 | GET `/api/v1/admin/common-guides` | 구현됨 |
 | ADM-18 | 공통 안내 수정 | PUT `/api/v1/admin/common-guides/{type}` | 구현됨 |
+| ADM-19 | 회원 목록 | GET `/api/v1/admin/users` | 구현됨 |
+| ADM-20 | 회원 정지 영향 미리보기 | GET `/api/v1/admin/users/{userId}/suspend-impact` | 구현됨 |
+| ADM-21 | 회원 정지 | POST `/api/v1/admin/users/{userId}/suspend` | 구현됨 |
+| ADM-22 | 회원 정지 해제 | POST `/api/v1/admin/users/{userId}/unsuspend` | 구현됨 |
 | IMG-01 | 이미지 업로드 | POST `/api/v1/images` | 구현됨 |
 | INQ-01 | 문의 유형 목록 (예매자) | GET `/api/v1/inquiries/categories` | 구현됨 |
 | INQ-02 | 문의 작성 (예매자) | POST `/api/v1/inquiries` | 구현됨 |
@@ -419,7 +425,7 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 }
 ```
 
-**에러**: 401 `AUTH001` 불일치 · 401 `AUTH003` 비활성 계정 · 403 `SELLER003` 승인 대기 · 403 `SELLER004` 반려 · 403 `SELLER005` 정지 · 429 `AUTH004` 같은 IP 에서 같은 이메일로 5번 틀려 5분 동안 잠김 (비밀번호가 맞아도) · 400 `COMMON000` 요청 값 오류
+**에러**: 401 `AUTH001` 불일치 · 401 `AUTH003` 비활성 계정 · 403 `SELLER003` 승인 대기 · 403 `SELLER004` 반려 · 403 `SELLER005` 정지 · 429 `AUTH004` 같은 IP 에서 같은 이메일로 5번 틀려 5분 동안 잠김 (비밀번호가 맞아도) (동시 요청도 정확히 5번까지만 비교, 비교 전에 횟수를 먼저 잡음) · 400 `COMMON000` 요청 값 오류
 
 **로그아웃 응답 200**
 
@@ -737,6 +743,7 @@ Query: `type`(선택) `SERVICE` / `PRIVACY` / `WITHDRAW`. 종류별 최신 버�
 | --- | --- |
 | 현재 비밀번호를 틀리면 | **로그인 실패 잠금과 같이 셉니다.** 같은 이메일·IP로 로그인과 변경에서 틀린 횟수를 합쳐 5번이면 5분 동안 로그인과 변경이 모두 429 `AUTH004` |
 | 잠긴 동안 | 현재 비밀번호가 맞아도 429 (비밀번호를 비교하지 않음) |
+| 동시에 여러 번 보내면 | 비교 전에 횟수를 먼저 잡아서(2026-12-02) 동시 요청도 정확히 5번까지만 비교하고 나머지는 429 |
 | 변경에 성공하면 | 실패 횟수를 지우지 않음 (변경으로 로그인 잠금을 풀지 못하게). 재설정 링크를 모두 폐기하고 변경 알림 메일을 보냄 |
 | 새 비밀번호가 현재 비밀번호와 같으면 | 400 `AUTH312` |
 | 지금 세션 | 로그인 유지 (로그아웃하지 않음). 새 세션을 만들어 응답의 `Set-Cookie`로 새 `SESSION`이 내려가고 옛 세션은 끝냄. 최대 수명은 처음 로그인부터 셈. 응답을 받기 전에 옛 쿠키로 새로 보낸 요청은 401 |
@@ -1306,6 +1313,33 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 
 ---
 
+### PFM-05 여러 구역 좌석 — `GET /api/v1/schedules/{scheduleId}/zones/seats?zoneIds=8,9,23,24` (공개, 구현됨, 2026-11-30)
+
+좌석 화면은 구역 하나를 누르면 붙어 있는 구역을 최대 4개까지 함께 보여 줍니다. PFM-04 를 구역마다 부르면 요청과 쿼리가 구역 수만큼 나가서, 한 번에 받습니다.
+
+- 볼 수 있는 회차, 판매 좌석을 만들지 않은 회차, 대기열 입장 확인은 **PFM-04 와 같습니다.** (`QUEUE000` 도 같은 조건)
+- `zoneIds`: 구역 번호 **1~4개**. 쉼표로 잇거나(`zoneIds=8,9`) 같은 이름을 반복합니다(`zoneIds=8&zoneIds=9`). 같은 번호는 한 번만 봅니다.
+- 구역이 **하나라도** 그 회차 공연장의 구역이 아니면 404 입니다. (일부만 주면 화면이 빠진 구역을 알 수 없습니다)
+- 응답 `data` 는 구역 목록입니다. **보낸 순서대로**, 각 구역은 PFM-04 의 `data` 와 같은 모양입니다. 좌석 쿼리는 구역 수와 상관없이 한 번입니다(`zone_id IN (...)`).
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": [
+    { "zoneId": 8, "name": "102구역", "seats": [ { "seatId": 9301, "row": "A열", "number": "1", "sortOrder": 1, "status": "AVAILABLE" } ] },
+    { "zoneId": 23, "name": "202구역", "seats": [ { "seatId": 9811, "row": "A열", "number": "1", "sortOrder": 1, "status": "SOLD" } ] }
+  ]
+}
+```
+
+**에러**: 404 `PERFORMANCE200` 볼 수 없는 회차 · 404 `PERFORMANCE201` 그 회차 공연장의 구역이 아닌 번호가 있음 · 404 `PERFORMANCE202` 판매 좌석을 아직 만들지 않은 회차 · 400 `COMMON000` 구역이 없거나 5개 이상, 번호가 숫자가 아님 · 403 `QUEUE000` 대기열에 입장하지 않음
+
+---
+
 ### QUE-01~03 대기열 (예매자, 구현됨)
 
 회차를 고르고 예매하기를 누르면 줄을 서고, 입장한 예매자만 구역 요약·구역 좌석 조회·좌석 점유(PFM-03·04, BKG-01)를 쓸 수 있습니다. 입장하지 않고 부르면 403 `QUEUE000`입니다. 자세한 동작(Redis, 입장 시간, 설정)은 `doc/queue-design.md`에 있습니다.
@@ -1392,6 +1426,7 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 | 400 | `BOOKING003` | 판매 제외 좌석 (`BLOCKED`, `RESERVED`) |
 | 404 | `BOOKING004` | 없는 회차 (공연이 공개 상태가 아닌 것도 같은 404) |
 | 404 | `BOOKING005` | 없는 좌석 (다른 회차의 좌석도 같은 404) |
+| 403 | `USER004` | 관리자가 이용을 제한(정지)한 계정 (2026-12-02). 정지하면 세션을 끊어서 정지 직전에 받은 요청만 닿는다. 결제·취소는 막지 않는다 |
 | 400 | `COMMON000` | 좌석 번호가 비었거나 중복 |
 | 409 | `COMMON004` | 락을 기다리는 시간(1초) 안에 못 잡음 |
 
@@ -1448,7 +1483,9 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 | 400 | `PAYMENT001` | `DELIVERY`인데 받는 사람 이름·연락처·주소 중 비어 있음 |
 | 400 | `COMMON000` | `receiveType`이 비었거나 알 수 없는 값 |
 | 409 | `COMMON004` | 같은 예매의 다른 결제 요청이 처리 중이라 락을 기다리는 시간(1초) 안에 못 잡음 |
+| 409 | `PAYMENT011` | 같은 예매에 승인 결과를 모르는(`PROCESSING`) 결제가 있음. 보정 작업이 결과를 확정할 때까지 새 결제를 만들지 않음 |
 
+- **승인 결과를 모르는 결제가 있으면 409 `PAYMENT011`**입니다. (2026-12-02) 토스에서는 그 결제로 이미 돈이 나갔을 수 있어서, 새 결제를 승인하면 보정 작업이 앞의 결제를 확인해 자동 환불하기 전까지 몇 분 동안 두 번 결제된 상태가 됩니다. 승인(BKG-03)이 아니라 준비에서 막는 것은 사용자가 결제창에서 카드 인증까지 마친 뒤에 거절당하지 않게 하려는 것입니다. 화면은 이런 예매를 `paymentConfirming`(BKG-04·05)으로 알아보고 결제 버튼을 보여 주지 않습니다.
 - 이미 결제 준비(`READY`) 건이 있으면 새로 만들지 않고 **같은 `paymentId`·`orderId`를 돌려줍니다.** (새로고침, 결제창 재오픈) 수령 방법과 배송 정보는 요청한 값으로 다시 확정합니다. 이전 시도가 `FAILED`일 때만 일련번호를 올려(`-02`) 새 주문 ID를 만듭니다.
 - `ONSITE`이면 받는 사람 정보는 무시하고 비웁니다.
 - 이 단계에서는 좌석 점유 시간을 늘리지 않습니다. (연장은 BKG-03 승인을 시작할 때 한 번)
@@ -1538,6 +1575,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 - 결제 대기(`PENDING`)는 나옵니다. 화면이 목록에서 결제 화면으로 이어 가서, 7분 안에는 결제를 마저 할 수 있어야 하기 때문입니다. `status`를 비우면 `PENDING`, `PAID`, `PARTIAL_CANCELED`, `CANCELED`가 모두 나옵니다.
 - 최신 예매순(`createdAt` 내림차순)이고, 같은 시각이면 번호가 큰 예매가 먼저라 페이지를 넘겨도 순서가 바뀌지 않습니다. 정렬은 고정이라 `sort`를 보내도 무시합니다.
 - `size` 기본 20, 최대 20. 크기가 20을 넘으면 에러가 아니라 20으로 줄어듭니다.
+- `paymentConfirming`은 결제 대기(`PENDING`) 예매에 승인 결과를 모르는(`PROCESSING`) 결제가 있으면 `true`입니다. 화면은 "결제 대기" 대신 "결제 확인 중"을 보여 주고 결제 화면 대신 상세로 보냅니다. (다시 결제하면 두 번 결제될 수 있어서. BKG-02의 `PAYMENT011`)
 - `seatCount`와 `totalAmount`는 **처음 예매 기준**입니다. 일부 취소해도 취소된 좌석까지 세고, 금액도 처음 결제 금액 그대로입니다. (둘의 기준을 맞추려는 것. 남은 좌석과 환불 금액은 상세 BKG-05에서 봅니다)
 - `performanceTitle`·`posterUrl`·`scheduleStartAt`은 예매 때 복사한 값이 아니라 지금 값입니다. 회차가 연기되면 바뀐 일시가 보이고(일정 미정이면 원래 일시이고 `scheduleStatus`가 `POSTPONED`라서 화면은 "일정 미정"으로 보여 줍니다), 예매한 뒤 공연이 취소돼도 내역에 남습니다. `scheduleStatus`가 `CANCELED`면 취소된 회차이고 화면은 전체 취소가 아닌 예매에 "회차 취소"를 표시하고 결제 대기 예매를 결제 화면 대신 상세로 보냅니다. 공연·회차는 예매의 읽기 전용 연관에서 꺼내므로 항상 있습니다. (행이 없는 깨진 데이터는 `null`이 아니라 500 입니다)
 
@@ -1554,6 +1592,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
         "bookingId": 1001,
         "bookingNo": "20261125KCZB03R",
         "status": "PAID",
+        "paymentConfirming": false,
         "performanceTitle": "가상 콘서트",
         "posterUrl": "https://cdn.example.com/posters/12.jpg",
         "scheduleStartAt": "2026-12-20T19:00:00",
@@ -1578,6 +1617,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 - 로그인한 예매자 본인의 예매만 봅니다. 남의 예매·없는 예매는 404입니다. (번호가 있는지 알려주지 않으려고 같은 응답)
 - 목록과 달리 **상태와 상관없이** 줍니다. 결제 화면이 결제 대기(`PENDING`) 예매를 이 API로 읽고, 7분이 지나면 `EXPIRED`로 받아 만료됐다고 보여 줍니다.
 - `expiresAt`은 결제 대기(`PENDING`)일 때만 있고 나머지는 `null`입니다.
+- `paymentConfirming`은 결제 대기 예매에 승인 결과를 모르는(`PROCESSING`) 결제가 있으면 `true`입니다. 이때는 `expiresAt`이 지나도 만료 정리가 좌석을 풀지 않고 보정 작업을 기다립니다. 보정이 결제됨을 확인하면 `PAID`, 결제 안 됨을 확인하면 `EXPIRED`가 되고 값은 `false`로 바뀝니다. 화면은 결제 버튼과 남은 시간 대신 확인 중 안내를 보여 줍니다.
 - `payment`는 승인된 결제(`DONE`, 환불되면 `PARTIAL_CANCELED`·`CANCELED`) 중 가장 최근 것입니다. 결제 대기·만료된 예매는 `null`입니다. 실패한 결제 시도는 보여 주지 않습니다.
 - `seats`는 취소된 좌석까지 모두 나오고(`active=false`), 구역·열·번호·등급·가격은 예매할 때 복사한 값입니다.
 - `cancelPolicy`는 예매할 때 복사한 취소 규정입니다. 판매자가 나중에 규정을 바꿔도 예매 당시 규정이 나옵니다. 공연에서 먼 구간부터(`daysFrom` 큰 순).
@@ -1600,6 +1640,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
     "bookingId": 1001,
     "bookingNo": "20261125KCZB03R",
     "status": "PAID",
+    "paymentConfirming": false,
     "performance": {
       "performanceId": 12,
       "title": "가상 콘서트",
@@ -1783,6 +1824,34 @@ SLR-02·03·04·09·10·11·12·13은 변경할 때 `audit_log`에 한 줄을 �
 | 휴대폰 변경 (AUTH-32·33) | `SELLER_MEMBER` / `UPDATE` | 계정 | `phone` |
 
 판매자 가입 신청(AUTH-09), 비밀번호 변경·재설정, 문의(문의 이력 테이블에 남음)는 남기지 않습니다.
+
+### SLR-43 내 사업체 변경 이력 — `GET /api/v1/seller/audit-logs` (구현됨)
+
+Query: `page`, `size`
+
+- 위 감사 로그 중 **우리 사업체 번호가 들어간 것만** 최신순으로 줍니다. (같은 시각이면 번호 역순) 사업체 번호는 세션에서 꺼냅니다.
+- 판매자 대표·담당자 모두 씁니다. 실제로 공연을 바꾸는 담당자도 누가 바꿨는지 확인해야 해서입니다.
+- 관리자가 공연장 사용 중지로 우리 회차·공연을 취소한 로그(`actorType: ADMIN`)도 나옵니다. 사업체 승인·반려처럼 사업체 번호 없이 남긴 관리자·시스템 로그는 나오지 않습니다.
+- 행위자는 종류와 번호만 줍니다. 판매자·관리자·시스템마다 계정 테이블이 달라 이름을 붙이지 않았습니다.
+- `before`·`after`는 대상마다 모양이 다른 **JSON 객체**(문자열 아님)이고, 없으면 `null`입니다.
+- 필터는 없습니다. 기본·최대 크기는 20이고, 넘으면 20으로 줄입니다. 정렬은 고정이라 `sort`는 무시합니다.
+
+```json
+{
+  "success": true, "code": "COMMON000", "message": "...",
+  "data": {
+    "content": [
+      {
+        "auditLogId": 31, "actorType": "ADMIN", "actorId": 1,
+        "targetType": "SCHEDULE", "targetId": 12, "action": "CANCEL",
+        "before": { "status": "ON_SALE" }, "after": { "status": "CANCELED" },
+        "createdAt": "2026-12-01T11:00:00"
+      }
+    ],
+    "page": 0, "size": 20, "totalElements": 1, "totalPages": 1
+  }
+}
+```
 
 ### SLR-01 공연장 목록 — `GET /api/v1/seller/venues` (구현됨)
 
@@ -2879,7 +2948,7 @@ Body 없음. 공연장 좌석을 복사합니다(회차 1개 = 트랜잭션 1개
 - 회차 상태를 `CANCELED`로 바꾸고 중지 사유를 비우며 취소 사유(`cancel_reason`)를 저장합니다. 감사 로그(`SELLER`, `SCHEDULE`, `CANCEL`, 전 `performanceId`·`status`, 후 `reason` 포함)를 같은 트랜잭션에 남기고, 저장하지 못하면 취소도 되돌립니다.
 - 요청 안에서는 환불을 만들지도 토스를 부르지도 않습니다. 락은 공연 단위(`performance:{공연 번호}`)이고, 커밋·락 해제 뒤 예매자 공연 상세 캐시를 지웁니다. 좌석 점유는 이 락을 잡지 않아 취소 순간의 점유는 막지 못하지만 그 예매는 결제가 막혀 만료됩니다.
 
-**환불 (스케줄러는 추후 구현, 2026-11-27)**: 지금은 취소해도 환불이 만들어지지 않습니다. 취소 회차의 결제 완료 예매는 "결제 완료"로 남고 직접 취소도 막힙니다. **스케줄러가 `dev`에 들어오기 전에는 운영에 배포하지 않습니다.** 스케줄러가 지킬 것은 5부 5-2 ④와 `doc/later/README.md`에 적었습니다.
+**환불 (2026-12-01)**: 취소 뒤 1분마다 도는 스케줄러가 환불(`PERFORMANCE_CANCEL`, 수수료 0%)을 만들어 토스에 하나씩 보내고, 환불에 성공한 예매를 `CANCELED`로 바꿉니다. 그전까지 그 예매는 "결제 완료"로 보이고 직접 취소는 막힙니다. 예매가 많으면 모두 끝나기까지 시간이 걸립니다(예매 약 1,000건에서 약 15분). 자세한 것은 5부 5-2 ④입니다.
 
 **취소 뒤 막히는 것**: 결제 준비·승인(409 `BOOKING007`), 예매자의 직접 취소(409 `BOOKING008`), 좌석 점유·대기열·중지·재개·연기·보류석·좌석 생성(기존 에러).
 
@@ -2961,6 +3030,7 @@ Body 없음. 공연장 좌석을 복사합니다(회차 1개 = 트랜잭션 1개
 - `seatsGenerated`: 판매 좌석을 만들었는지(`seats_generated_at` 유무)입니다. `false`이면 `soldSeats`~`blockedSeats` 5개는 모두 `null`입니다. 만든 회차는 없는 상태의 개수를 0으로 줍니다.
 - `totalSeats`: 판매 좌석 생성 여부와 상관없이 모든 회차에 공연장의 좌석 수(`venue.total_seats`)입니다.
 - 개수는 지금 좌석 상태 그대로입니다. 만료됐지만 아직 정리되지 않은 임시 점유(`HELD`)도 `heldSeats`로 셉니다(정리 주기 1분, 그 좌석은 예매자도 고를 수 없음). 취소된 회차도 지금 상태라, 예매 취소·환불 뒤에는 `soldSeats`가 줄어 이력처럼 보이지 않을 수 있습니다.
+- 공연 뒤 30일(임시)이 지나 판매 좌석을 지운 회차는 지우기 직전의 개수를 그대로 줍니다. 응답 모양은 같습니다(`seatsGenerated`는 `true`). (3부 3-5)
 
 **응답 200**
 
@@ -3517,7 +3587,7 @@ Query: `status`(`ACTIVE`·`INACTIVE`, 비우면 전체), `region`(정확히 같�
 }
 ```
 
-- 취소 회차의 `cancel_reason`은 `공연장 사용 중지: {사유}`이고 판매자·예매자에게 보입니다. 회차 취소(SLR-15)와 같은 조건부 UPDATE를 쓰고, 환불은 만들지 않습니다(추후 스케줄러, 5부 5-2 ④). 중지된 공연장에서는 취소한 공연을 다시 살릴 수 없습니다.
+- 취소 회차의 `cancel_reason`은 `공연장 사용 중지: {사유}`이고 판매자·예매자에게 보입니다. 회차 취소(SLR-15)와 같은 조건부 UPDATE를 쓰고, 요청 안에서는 환불을 만들지 않고 스케줄러가 만듭니다(5부 5-2 ④). 중지된 공연장에서는 취소한 공연을 다시 살릴 수 없습니다.
 - **이미 중지된 공연장에도 `CANCEL_ALL`을 부를 수 있습니다.** 상태는 그대로 두고 취소할 회차가 있으면 취소하며, 없으면 409 `VENUE004`입니다. 사용 중인 공연장에 `CANCEL_ALL`인데 취소할 회차가 없으면 중지만 하고 200입니다.
 - 락: `BLOCK_NEW`는 `venue:{번호}`. `CANCEL_ALL`은 `venue:{번호}`와 대상 공개 공연의 `performance:{번호}`를 한 번에 잡고, 락 안에서 대상 공연 목록을 다시 읽어 락 밖과 다르면 409 `COMMON004`입니다. 커밋·락 해제 뒤 바뀐 공연의 예매자 상세 캐시를 지웁니다.
 - 감사 로그(모두 `ADMIN`, 상태 변경과 한 트랜잭션): `VENUE`/`DEACTIVATE`(사업체 없음, 전 `status`, 후 `status`·`mode`·`reason`·`canceledScheduleIds`), 회차마다 `SCHEDULE`/`CANCEL`과 취소한 공연마다 `PERFORMANCE`/`CANCEL`(그 공연의 사업체 번호, 판매자 취소와 같은 모양).
@@ -3822,6 +3892,114 @@ Query: `authorType`(`USER`/`SELLER`), `status`(`WAITING`/`ANSWERED`), `deleted`(
 **응답 200**: ADM-17의 한 줄과 같은 모양(수정 반영)
 
 **에러**: 400 `COMMON000` 내용 누락·2,000자 초과·없는 유형 · 403 `AUTH100` · 409 `COMMON003` 같은 유형을 동시에 처음 만듦
+
+### ADM-19 회원 목록 — `GET /api/v1/admin/users?email=&status=&page=&size=` (관리자, 구현됨, 2026-12-02)
+
+탈퇴한 회원은 뺍니다. `id` 내림차순(최근 가입 먼저) 고정, `size` 기본 20·최대 20(공연장 목록과 같음). 페이지 응답 모양은 ADM-01과 같습니다.
+
+| 파라미터 | 동작 |
+|---|---|
+| `email` | **정확히 일치**(앞뒤 공백 제거, 소문자로 비교). 비우면 조건 없음. 골뱅이 앞뒤에 글자가 없는 형식이면 400 |
+| `status` | `ACTIVE` / `SUSPENDED`. 비우면 조건 없음. 다른 값이면 400 |
+
+둘 다 주면 AND이고, 없는 이메일이면 빈 목록입니다. 항목: `userId`, `email`, `name`, `nickname`, `status`, `createdAt`, `suspendedAt`, `suspendReason`(정지 상태가 아니면 둘 다 null). 휴대폰·프로필 이미지는 주지 않습니다.
+
+- 조회: 조건 조합마다 쿼리를 나눕니다. 이메일은 `uq_user_email`(email, `deleted_at IS NULL`)을 타고, 필터가 없으면 PK를 거꾸로 읽습니다. `status`만 주면 PK를 거꾸로 읽으며 거릅니다(상태 인덱스는 TODO, `doc/seller-progress.md`).
+- **에러**: 400 `COMMON000` 잘못된 이메일 형식·상태
+
+### ADM-20 회원 정지 영향 미리보기 — `GET /api/v1/admin/users/{userId}/suspend-impact` (관리자, 구현됨, 2026-12-02)
+
+지금 정지하면 생길 일입니다. 읽기만 하고, 이미 정지된 회원도 에러 없이 `status`로 보여 줍니다.
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "userId": 7,
+    "email": "user@example.com",
+    "name": "홍길동",
+    "nickname": "길동",
+    "status": "ACTIVE",
+    "refundTargets": [
+      { "bookingId": 31, "bookingNo": "BK20261202ABCDEFG", "performanceTitle": "가상 콘서트",
+        "scheduleStartAt": "2026-12-20T19:00:00", "seatCount": 2, "refundAmount": 312000 }
+    ],
+    "refundTotal": 312000,
+    "pendingBookings": [ { "bookingId": 32, "expiresAt": "2026-12-02T17:07:00" } ],
+    "scheduleCancelRefundBookings": [ { "bookingId": 33, "refundStatus": "REQUESTED" } ],
+    "shippedBookings": [ { "bookingId": 34, "performanceTitle": "가상 뮤지컬", "scheduleStartAt": "2026-12-25T19:00:00" } ]
+  }
+}
+```
+
+- **환불 대상**: `PAID`·`PARTIAL_CANCELED`이고, 취소되지 않은 회차이고, 시작 전(`startAt > now`)이거나 일정 미정(`POSTPONED`)이고, **발송하지 않은** 예매. `seatCount`·`refundAmount`는 남은 좌석 기준(좌석 가격 + 예매 수수료, 수수료 없음).
+- `pendingBookings`: 결제 제한 시각이 남은 `PENDING` 예매. 비어 있지 않으면 정지할 수 없다(`USER005`). 가장 늦은 `expiresAt` 이후에 다시 시도한다.
+- `scheduleCancelRefundBookings`: 취소된 회차의 `PAID`·`PARTIAL_CANCELED` 예매(스케줄러가 환불할 것). 비어 있지 않으면 정지할 수 없다(`USER006`). `refundStatus`는 회차 취소 환불의 상태이고 아직 만들지 않았으면 null.
+- `shippedBookings`: 위 환불 조건을 만족하지만 **발송한 예매**(`shipped_at` 있음). 환불하지 않고 정지도 막지 않는다.
+- 다른 도메인의 값(공연명·회차 일시·좌석)은 예매의 읽기 전용 연관으로 읽는다.
+- **에러**: 404 `USER002` 없거나 탈퇴한 회원
+
+### ADM-21 회원 정지 — `POST /api/v1/admin/users/{userId}/suspend` (관리자, 구현됨, 2026-12-02)
+
+**요청** (`reason` 필수, 앞뒤 공백을 뺀 500자 이하. `refundBookings`는 환불 대상이 있을 때 `true`)
+
+```json
+{ "reason": "타인 명의 결제 도용 의심", "refundBookings": true }
+```
+
+**처리 순서와 검사 순서** (겹치면 위가 먼저)
+
+| 순서 | 검사 | 에러 |
+|---|---|---|
+| 1 | 요청 형식 | 400 `COMMON000` |
+| 2 | 회원 확인 | 404 `USER002` |
+| 3 | 회원 락 `user-suspend:{번호}`(기다리지 않음) | 409 `COMMON004` |
+| 4 | 이미 정지 | 409 `USER008` |
+| 5 | 결제 대기 예매 | 409 `USER005` |
+| 6 | 취소된 회차의 환불 대기 | 409 `USER006` |
+| 7 | 환불 대상이 있는데 `refundBookings`가 `true`가 아님 | 409 `USER007` |
+| 8 | 예매마다 전액 환불 | (아래) |
+| 9 | 환불이 모두 `DONE`이면 5~7을 다시 확인하고 한 트랜잭션에서 정지 + 감사 로그 | 새로 보이면 `USER005`·`USER006`·`USER007` |
+| 10 | 커밋 뒤 세션 끊기 → 메일 접수 | 실패해도 정지는 유지 |
+
+- **전액 환불**: 취소 규정과 상관없이 수수료 0%, 남은 좌석 전부, 환불 사유 종류 `ADMIN`. 공연 당일이어도 시작 전이면 환불한다. 예매마다 `booking:{id}` 락 + 트랜잭션에서 좌석 취소·환불 행(`PROCESSING`)을 만들고, 트랜잭션 밖에서 토스를 부르고, `DONE`/`FAILED`를 기록한다(BKG-06과 같은 3단계, `BookingCancelFacade.cancelByAdmin`). 환불 중 회원이 직접 취소한 좌석은 빼고 남은 좌석만 환불하며, 이미 전체 취소됐거나 발송·시작된 예매는 건너뛴다. 회차 취소와 겹쳐 `BOOKING008`이 난 예매는 그 예매의 결과를 `FAILED`로 담는다.
+- **환불이 하나라도 `FAILED`·`PROCESSING`이면 정지하지 않는다.** BKG-06이 토스 실패를 200 + `FAILED`로 답하는 것과 같은 이유로, 200으로 `status: ACTIVE`와 예매별 결과를 돌려준다. 환불은 ADM-06이나 환불 스케줄러가 이어서 처리한다. 좌석 취소가 이미 끝난 예매라 다시 정지를 호출하면 그 예매는 대상이 아니다.
+- 정지 UPDATE는 `WHERE status = 'ACTIVE'`(조건부)이고 `suspended_at`·`suspend_reason`을 함께 채운다. 감사 로그 `ADMIN`/`USER`/`SUSPEND`(전 `{status}`, 후 `{status, reason, refundedBookingIds}`).
+- 정지하면 그 회원의 모든 세션을 끊는다(관리자 세션은 그대로). 이후 `BookingFacade.createBooking`은 `!isActive()`면 403 `USER004`를 던진다. 결제 쪽에는 넣지 않는다.
+- 메일(비동기, 실패하면 로그·지표만): 제목 `[서비스 이름] 계정 이용이 제한되었습니다`, 제한 시각, 이번에 환불한 예매 표와 합계, 발송되어 환불하지 않은 예매 목록. 환불이 0건이어도 보낸다. 이름·사유·연락처는 넣지 않는다(문의 연락처는 정해지지 않아 TODO).
+- **남는 빈틈**: 정지 직전 확인과 커밋 사이에 같은 회원의 좌석 점유가 끼어들 수 있다. 예매 흐름에 락·쿼리를 더하지 않으려고 막지 않는다(`doc/seller-progress.md` "DB 관련 TODO").
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "userId": 7,
+    "status": "SUSPENDED",
+    "refunds": [ { "bookingId": 31, "refundId": 90, "amount": 312000, "refundStatus": "DONE" } ],
+    "shippedBookingIds": [34]
+  }
+}
+```
+
+환불하지 못한 예매는 `refundId`·`amount`가 null이고 `refundStatus`가 `FAILED`입니다.
+
+**에러**: 400 `COMMON000` · 404 `USER002` · 409 `COMMON004` · 409 `USER008` 이미 정지 · 409 `USER005` 결제 대기 · 409 `USER006` 공연 취소 환불 중 · 409 `USER007` 환불 확인 없음
+
+### ADM-22 회원 정지 해제 — `POST /api/v1/admin/users/{userId}/unsuspend` (관리자, 구현됨, 2026-12-02)
+
+**요청**: `{ "reason": "본인 확인 완료" }` (필수, 앞뒤 공백을 뺀 500자 이하)
+
+검사 순서: 400 `COMMON000` → 404 `USER002` → 409 `COMMON004`(같은 회원 락) → 409 `USER009`(정지된 회원이 아님). `WHERE status = 'SUSPENDED'` 조건부 UPDATE로 `ACTIVE`로 바꾸고 `suspended_at`·`suspend_reason`을 비운다. 환불한 예매는 되돌리지 않는다. 감사 로그 `USER`/`UNSUSPEND`(전 `{status, suspendedAt, suspendReason}`, 후 `{status, reason}`). 커밋 뒤 해제 메일("이용 제한이 해제되었습니다")을 같은 방식으로 보낸다.
+
+**응답 200**: `{ "userId": 7, "status": "ACTIVE" }`
+
+**에러**: 400 `COMMON000` · 404 `USER002` · 409 `COMMON004` · 409 `USER009`
 
 ## 6. 이미지 (`/api/v1/images/**`)
 

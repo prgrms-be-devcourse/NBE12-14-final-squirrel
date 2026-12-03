@@ -1,4 +1,4 @@
-import type { BusinessStatus, PerformanceStatus, ScheduleStatus } from "@/lib/types";
+import type { BusinessStatus, PerformanceStatus, ScheduleStatus, UserStatus } from "@/lib/types";
 
 // 판매자·관리자 화면에서 같이 쓰는 라벨과 배지
 
@@ -34,6 +34,17 @@ export const BUSINESS_LABEL: Record<BusinessStatus | "ALL", string> = {
   REJECTED: "반려",
   SUSPENDED: "정지",
   ALL: "전체",
+};
+
+export const USER_LABEL: Record<UserStatus | "ALL", string> = {
+  ALL: "전체",
+  ACTIVE: "사용 중",
+  SUSPENDED: "정지",
+};
+
+export const USER_BADGE: Record<UserStatus, string> = {
+  ACTIVE: "badge badge-ok",
+  SUSPENDED: "badge badge-warn",
 };
 
 export const BUSINESS_BADGE: Record<BusinessStatus, string> = {

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets } from "@tosspayments/tosspayments-sdk";
 import { useEffect, useRef, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
+import { loginHrefHere } from "@/lib/auth";
 import { ApiError, PUBLIC_DETAIL_STALE_MS, api, errorText, useApi } from "@/lib/api";
 import { clearBooking, useCachedBooking } from "@/lib/booking-cache";
 import { gradeLabel, scheduleText, timeText, won } from "@/lib/format";
@@ -31,6 +32,8 @@ type PayView = {
   bookingFeeAmount: number;
   totalAmount: number;
   expiresAt: string | null;
+  // 승인 결과를 모르는 결제가 있어 서버가 확인하는 중. 예매를 만든 직후에는 결제를 시도한 적이 없어서 false 다.
+  confirming: boolean;
 };
 
 function fromDetail(b: BookingDetail): PayView {
@@ -54,6 +57,7 @@ function fromDetail(b: BookingDetail): PayView {
     bookingFeeAmount: b.bookingFeeAmount,
     totalAmount: b.totalAmount,
     expiresAt: b.expiresAt,
+    confirming: b.paymentConfirming,
   };
 }
 
@@ -109,6 +113,7 @@ export default function PayPage() {
         bookingFeeAmount: cache.booking.bookingFeeAmount,
         totalAmount: cache.booking.totalAmount,
         expiresAt: cache.booking.expiresAt,
+        confirming: false,
       }
     : detail.data
       ? fromDetail(detail.data)
@@ -177,7 +182,7 @@ export default function PayPage() {
   // 화면을 그리는 도중에 이동하면 React 가 경고한다. 로그인이 풀렸으면 그린 뒤에 이동한다.
   const unauthorized = detail.error?.status === 401;
   useEffect(() => {
-    if (unauthorized) router.push("/login");
+    if (unauthorized) router.push(loginHrefHere());
   }, [unauthorized, router]);
 
   if (cache.state === "unknown" || (cache.state === "none" && detail.loading)) return <Loading />;
@@ -261,6 +266,21 @@ export default function PayPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  // 확인하는 동안에는 결제 제한 시각이 지나도 좌석이 풀리지 않아서, 만료나 결제 화면 대신 확인 중이라고 알린다.
+  if (b.confirming) {
+    return (
+      <div className="card mx-auto max-w-lg space-y-2 p-6 text-center">
+        <p className="font-medium">결제 결과를 확인하고 있습니다</p>
+        <p className="text-sm text-secondary">
+          결제가 확인되면 예매가 완료되고, 결제되지 않은 것으로 확인되면 예매가 만료되고 좌석이 풀립니다.
+        </p>
+        <button type="button" className="btn mt-2" onClick={() => router.push(`/bookings/${b.bookingId}`)}>
+          예매 상세 보기
+        </button>
+      </div>
+    );
   }
 
   if (b.status !== "PENDING" && !expired) {

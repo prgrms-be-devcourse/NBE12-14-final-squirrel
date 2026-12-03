@@ -88,12 +88,23 @@ class LoginFailureLimitApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	@DisplayName("틀린 비밀번호를 동시에 10번 보내도 횟수가 빠지지 않아 잠긴다")
-	void concurrentFailuresAreAllCounted() throws Exception {
+	@DisplayName("틀린 비밀번호를 동시에 10번 보내도 비교는 정확히 5번만 되고(401), 나머지는 비교 없이 429 로 막힌다")
+	void concurrentFailuresAreComparedAtMostFiveTimes() throws Exception {
 		List<Integer> statuses = runConcurrently(10, i -> () -> v2Login(WRONG, IP).andReturn().getResponse().getStatus());
 
-		// 앞선 실패가 잠금에 닿은 뒤 도착한 요청은 비교 없이 429 로 막힌다
-		assertThat(statuses).allMatch(code -> code == 401 || code == 429);
+		assertThat(statuses.stream().filter(code -> code == 401)).hasSize(5);
+		assertThat(statuses.stream().filter(code -> code == 429)).hasSize(5);
 		v2Login(PASSWORD, IP).andExpect(status().isTooManyRequests());
+	}
+
+	@Test
+	@DisplayName("비밀번호는 맞지만 로그인할 수 없는 계정(이용 제한) 시도는 횟수에 남지 않아 몇 번을 해도 잠기지 않는다")
+	void inactiveAccountAttemptsAreNotCounted() throws Exception {
+		jdbc.update("UPDATE user_member SET status = 'SUSPENDED', suspended_at = now(), suspend_reason = '테스트'");
+
+		for (int i = 0; i < 7; i++) {
+			v2Login(PASSWORD, IP).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH003"));
+		}
+		assertThat(redis.keys("tickting:login-fail:USER:*")).isEmpty();
 	}
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { loginHrefHere } from "@/lib/auth";
 import { ApiError, api, useApi } from "@/lib/api";
 import { dateTimeText } from "@/lib/format";
 import { useRouteParams } from "@/lib/route-params";
@@ -22,7 +23,7 @@ export default function MyInquiryDetailPage() {
 
   const unauthorized = error?.status === 401;
   useEffect(() => {
-    if (unauthorized) router.push("/login");
+    if (unauthorized) router.push(loginHrefHere());
   }, [unauthorized, router]);
   if (unauthorized) return null;
 

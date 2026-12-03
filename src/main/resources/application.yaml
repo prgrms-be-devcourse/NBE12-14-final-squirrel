@@ -1,7 +1,7 @@
 # 로컬·운영 공통 설정.
 # 환경마다 다른 값(DB 접속 정보, .env 로딩)은 프로필 파일로 나눴다.
-#   application-local.yaml  로컬 개발 (프로필을 안 주면 이게 켜진다)
-# 운영 프로필(application-prod.yaml)은 배포 방식을 정한 뒤 추가한다.
+#   application-local.yaml    로컬 개발 (프로필을 안 주면 이게 켜진다)
+#   application-prod.yaml     운영: ALB 뒤 앱 서버 여러 대 + 서버 밖 Redis(ElastiCache) (deploy/)
 spring:
   profiles:
     default: local
@@ -189,6 +189,14 @@ app:
       enabled: true
       # (임시) 공개 조건(위 publish-lead-time)은 오픈 전에 최소 두 번 도는 것을 전제로 하므로, 늘리면 그 조건도 다시 정한다.
       interval: 1h
+    # 끝난 회차의 판매 좌석을 지우는 작업 (doc/part3-performance-area.md 3-5). 지우기 직전의 좌석 수는 회차에 남아 판매 현황이 그대로 보인다.
+    # 지운 좌석은 되돌릴 수 없다. 문제가 생기면 enabled=false 로 끄고 재시작한다.
+    seat-cleanup:
+      enabled: true
+      # (임시) 공연 일시부터 이만큼 지난 회차를 지운다. 줄이면 다음 실행에서 한꺼번에 더 지우고, 지운 좌석은 늘려도 돌아오지 않는다.
+      retention: 30d
+      # (임시) 한국 시각 매일 04:00. 예매가 몰리는 시간을 피한다.
+      cron: "0 0 4 * * *"
   auth:
     login:
       # 같은 IP 에서 같은 이메일로 이 횟수만큼 비밀번호를 틀리면 잠근다. 잠긴 동안은 비밀번호가 맞아도 429(AUTH004) (임시 정책)
@@ -270,9 +278,10 @@ toss:
 
 
 server:
-  # 앞단 Nginx 가 넘겨준 X-Forwarded-For 로 실제 사용자 IP 를 읽는다. (로그인 실패 제한이 IP 를 쓴다)
-  # 없으면 모든 요청이 Nginx 주소에서 온 것으로 보여서, IP 별 제한이 사실상 "모든 사용자 공통" 이 된다.
-  # 톰캣은 사설망 주소(10.x, 172.16~31.x, 192.168.x, 127.x)에서 온 값만 프록시로 믿는다. 운영 Nginx 는 X-Forwarded-For 를 $remote_addr 로 덮어써서 사용자가 위조할 수 없게 한다.
+  # 앞단(운영은 ALB, 로컬은 Nginx)이 넘겨준 X-Forwarded-For 로 실제 사용자 IP 를 읽는다. (로그인 실패 제한이 IP 를 쓴다)
+  # 없으면 모든 요청이 앞단 주소에서 온 것으로 보여서, IP 별 제한이 사실상 "모든 사용자 공통" 이 된다.
+  # 톰캣은 사설망 주소(10.x, 172.16~31.x, 192.168.x, 127.x)에서 온 값만 프록시로 믿고, 오른쪽에서부터 믿는 주소를 건너뛴 첫 주소를 사용자로 본다.
+  # ALB 는 받은 X-Forwarded-For 뒤에 접속한 쪽의 IP 를 덧붙이므로, 사용자가 앞쪽에 가짜 값을 넣어도 읽는 값은 바뀌지 않는다.
   forward-headers-strategy: native
 
 management:
