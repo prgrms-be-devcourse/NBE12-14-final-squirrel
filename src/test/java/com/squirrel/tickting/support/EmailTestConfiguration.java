@@ -2,6 +2,8 @@ package com.squirrel.tickting.support;
 
 import com.squirrel.tickting.domain.auth.mail.EmailSendExecutor;
 import com.squirrel.tickting.domain.auth.mail.EmailSender;
+import com.squirrel.tickting.domain.auth.mail.EmailSender.SuspensionRefund;
+import com.squirrel.tickting.domain.auth.mail.EmailSender.SuspensionShipped;
 import com.squirrel.tickting.global.security.AccountType;
 import java.time.Clock;
 import java.time.Duration;
@@ -96,6 +98,40 @@ public class EmailTestConfiguration {
 			invitationCompanies.computeIfAbsent(to, key -> new CopyOnWriteArrayList<>()).add(companyName);
 		}
 
+		/** 정지 메일 한 통. 받는 사람별로 보낸 순서대로 쌓는다. */
+		public record SuspendedMail(LocalDateTime suspendedAt, List<SuspensionRefund> refunds,
+									List<SuspensionShipped> shipped) {
+		}
+
+		private final Map<String, List<SuspendedMail>> suspendedMails = new ConcurrentHashMap<>();
+		private final Map<String, Integer> unsuspendedNotices = new ConcurrentHashMap<>();
+
+		@Override
+		public void sendUserSuspended(String to, LocalDateTime suspendedAt, List<SuspensionRefund> refunds,
+			List<SuspensionShipped> shipped) {
+			if (failing) {
+				throw new IllegalStateException("가짜 메일 서버가 발송에 실패했습니다.");
+			}
+			suspendedMails.computeIfAbsent(to, key -> new CopyOnWriteArrayList<>())
+				.add(new SuspendedMail(suspendedAt, refunds, shipped));
+		}
+
+		@Override
+		public void sendUserUnsuspended(String to) {
+			if (failing) {
+				throw new IllegalStateException("가짜 메일 서버가 발송에 실패했습니다.");
+			}
+			unsuspendedNotices.merge(to, 1, Integer::sum);
+		}
+
+		public List<SuspendedMail> suspendedMails(String to) {
+			return suspendedMails.getOrDefault(to, List.of());
+		}
+
+		public int unsuspendedNoticeCount(String to) {
+			return unsuspendedNotices.getOrDefault(to, 0);
+		}
+
 		/** 이 주소로 마지막에 보낸 초대 링크. 보낸 적이 없으면 null */
 		public String lastInvitationLink(String to) {
 			List<String> links = invitationLinks.get(to);
@@ -164,6 +200,8 @@ public class EmailTestConfiguration {
 			changedNotices.clear();
 			invitationLinks.clear();
 			invitationCompanies.clear();
+			suspendedMails.clear();
+			unsuspendedNotices.clear();
 			failing = false;
 		}
 	}

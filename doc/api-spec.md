@@ -151,6 +151,10 @@
 | ADM-13 | 공연장 중지 영향 미리보기 | GET `/api/v1/admin/venues/{venueId}/impact` | 구현됨 |
 | ADM-17 | 공통 안내 목록 | GET `/api/v1/admin/common-guides` | 구현됨 |
 | ADM-18 | 공통 안내 수정 | PUT `/api/v1/admin/common-guides/{type}` | 구현됨 |
+| ADM-19 | 회원 목록 | GET `/api/v1/admin/users` | 구현됨 |
+| ADM-20 | 회원 정지 영향 미리보기 | GET `/api/v1/admin/users/{userId}/suspend-impact` | 구현됨 |
+| ADM-21 | 회원 정지 | POST `/api/v1/admin/users/{userId}/suspend` | 구현됨 |
+| ADM-22 | 회원 정지 해제 | POST `/api/v1/admin/users/{userId}/unsuspend` | 구현됨 |
 | IMG-01 | 이미지 업로드 | POST `/api/v1/images` | 구현됨 |
 | INQ-01 | 문의 유형 목록 (예매자) | GET `/api/v1/inquiries/categories` | 구현됨 |
 | INQ-02 | 문의 작성 (예매자) | POST `/api/v1/inquiries` | 구현됨 |
@@ -1422,6 +1426,7 @@ Query: `genre`(`CONCERT/MUSICAL/PLAY/CLASSIC/ETC`), `sort`(`LATEST`), `region`, 
 | 400 | `BOOKING003` | 판매 제외 좌석 (`BLOCKED`, `RESERVED`) |
 | 404 | `BOOKING004` | 없는 회차 (공연이 공개 상태가 아닌 것도 같은 404) |
 | 404 | `BOOKING005` | 없는 좌석 (다른 회차의 좌석도 같은 404) |
+| 403 | `USER004` | 관리자가 이용을 제한(정지)한 계정 (2026-12-02). 정지하면 세션을 끊어서 정지 직전에 받은 요청만 닿는다. 결제·취소는 막지 않는다 |
 | 400 | `COMMON000` | 좌석 번호가 비었거나 중복 |
 | 409 | `COMMON004` | 락을 기다리는 시간(1초) 안에 못 잡음 |
 
@@ -3887,6 +3892,114 @@ Query: `authorType`(`USER`/`SELLER`), `status`(`WAITING`/`ANSWERED`), `deleted`(
 **응답 200**: ADM-17의 한 줄과 같은 모양(수정 반영)
 
 **에러**: 400 `COMMON000` 내용 누락·2,000자 초과·없는 유형 · 403 `AUTH100` · 409 `COMMON003` 같은 유형을 동시에 처음 만듦
+
+### ADM-19 회원 목록 — `GET /api/v1/admin/users?email=&status=&page=&size=` (관리자, 구현됨, 2026-12-02)
+
+탈퇴한 회원은 뺍니다. `id` 내림차순(최근 가입 먼저) 고정, `size` 기본 20·최대 20(공연장 목록과 같음). 페이지 응답 모양은 ADM-01과 같습니다.
+
+| 파라미터 | 동작 |
+|---|---|
+| `email` | **정확히 일치**(앞뒤 공백 제거, 소문자로 비교). 비우면 조건 없음. 골뱅이 앞뒤에 글자가 없는 형식이면 400 |
+| `status` | `ACTIVE` / `SUSPENDED`. 비우면 조건 없음. 다른 값이면 400 |
+
+둘 다 주면 AND이고, 없는 이메일이면 빈 목록입니다. 항목: `userId`, `email`, `name`, `nickname`, `status`, `createdAt`, `suspendedAt`, `suspendReason`(정지 상태가 아니면 둘 다 null). 휴대폰·프로필 이미지는 주지 않습니다.
+
+- 조회: 조건 조합마다 쿼리를 나눕니다. 이메일은 `uq_user_email`(email, `deleted_at IS NULL`)을 타고, 필터가 없으면 PK를 거꾸로 읽습니다. `status`만 주면 PK를 거꾸로 읽으며 거릅니다(상태 인덱스는 TODO, `doc/seller-progress.md`).
+- **에러**: 400 `COMMON000` 잘못된 이메일 형식·상태
+
+### ADM-20 회원 정지 영향 미리보기 — `GET /api/v1/admin/users/{userId}/suspend-impact` (관리자, 구현됨, 2026-12-02)
+
+지금 정지하면 생길 일입니다. 읽기만 하고, 이미 정지된 회원도 에러 없이 `status`로 보여 줍니다.
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "userId": 7,
+    "email": "user@example.com",
+    "name": "홍길동",
+    "nickname": "길동",
+    "status": "ACTIVE",
+    "refundTargets": [
+      { "bookingId": 31, "bookingNo": "BK20261202ABCDEFG", "performanceTitle": "가상 콘서트",
+        "scheduleStartAt": "2026-12-20T19:00:00", "seatCount": 2, "refundAmount": 312000 }
+    ],
+    "refundTotal": 312000,
+    "pendingBookings": [ { "bookingId": 32, "expiresAt": "2026-12-02T17:07:00" } ],
+    "scheduleCancelRefundBookings": [ { "bookingId": 33, "refundStatus": "REQUESTED" } ],
+    "shippedBookings": [ { "bookingId": 34, "performanceTitle": "가상 뮤지컬", "scheduleStartAt": "2026-12-25T19:00:00" } ]
+  }
+}
+```
+
+- **환불 대상**: `PAID`·`PARTIAL_CANCELED`이고, 취소되지 않은 회차이고, 시작 전(`startAt > now`)이거나 일정 미정(`POSTPONED`)이고, **발송하지 않은** 예매. `seatCount`·`refundAmount`는 남은 좌석 기준(좌석 가격 + 예매 수수료, 수수료 없음).
+- `pendingBookings`: 결제 제한 시각이 남은 `PENDING` 예매. 비어 있지 않으면 정지할 수 없다(`USER005`). 가장 늦은 `expiresAt` 이후에 다시 시도한다.
+- `scheduleCancelRefundBookings`: 취소된 회차의 `PAID`·`PARTIAL_CANCELED` 예매(스케줄러가 환불할 것). 비어 있지 않으면 정지할 수 없다(`USER006`). `refundStatus`는 회차 취소 환불의 상태이고 아직 만들지 않았으면 null.
+- `shippedBookings`: 위 환불 조건을 만족하지만 **발송한 예매**(`shipped_at` 있음). 환불하지 않고 정지도 막지 않는다.
+- 다른 도메인의 값(공연명·회차 일시·좌석)은 예매의 읽기 전용 연관으로 읽는다.
+- **에러**: 404 `USER002` 없거나 탈퇴한 회원
+
+### ADM-21 회원 정지 — `POST /api/v1/admin/users/{userId}/suspend` (관리자, 구현됨, 2026-12-02)
+
+**요청** (`reason` 필수, 앞뒤 공백을 뺀 500자 이하. `refundBookings`는 환불 대상이 있을 때 `true`)
+
+```json
+{ "reason": "타인 명의 결제 도용 의심", "refundBookings": true }
+```
+
+**처리 순서와 검사 순서** (겹치면 위가 먼저)
+
+| 순서 | 검사 | 에러 |
+|---|---|---|
+| 1 | 요청 형식 | 400 `COMMON000` |
+| 2 | 회원 확인 | 404 `USER002` |
+| 3 | 회원 락 `user-suspend:{번호}`(기다리지 않음) | 409 `COMMON004` |
+| 4 | 이미 정지 | 409 `USER008` |
+| 5 | 결제 대기 예매 | 409 `USER005` |
+| 6 | 취소된 회차의 환불 대기 | 409 `USER006` |
+| 7 | 환불 대상이 있는데 `refundBookings`가 `true`가 아님 | 409 `USER007` |
+| 8 | 예매마다 전액 환불 | (아래) |
+| 9 | 환불이 모두 `DONE`이면 5~7을 다시 확인하고 한 트랜잭션에서 정지 + 감사 로그 | 새로 보이면 `USER005`·`USER006`·`USER007` |
+| 10 | 커밋 뒤 세션 끊기 → 메일 접수 | 실패해도 정지는 유지 |
+
+- **전액 환불**: 취소 규정과 상관없이 수수료 0%, 남은 좌석 전부, 환불 사유 종류 `ADMIN`. 공연 당일이어도 시작 전이면 환불한다. 예매마다 `booking:{id}` 락 + 트랜잭션에서 좌석 취소·환불 행(`PROCESSING`)을 만들고, 트랜잭션 밖에서 토스를 부르고, `DONE`/`FAILED`를 기록한다(BKG-06과 같은 3단계, `BookingCancelFacade.cancelByAdmin`). 환불 중 회원이 직접 취소한 좌석은 빼고 남은 좌석만 환불하며, 이미 전체 취소됐거나 발송·시작된 예매는 건너뛴다. 회차 취소와 겹쳐 `BOOKING008`이 난 예매는 그 예매의 결과를 `FAILED`로 담는다.
+- **환불이 하나라도 `FAILED`·`PROCESSING`이면 정지하지 않는다.** BKG-06이 토스 실패를 200 + `FAILED`로 답하는 것과 같은 이유로, 200으로 `status: ACTIVE`와 예매별 결과를 돌려준다. 환불은 ADM-06이나 환불 스케줄러가 이어서 처리한다. 좌석 취소가 이미 끝난 예매라 다시 정지를 호출하면 그 예매는 대상이 아니다.
+- 정지 UPDATE는 `WHERE status = 'ACTIVE'`(조건부)이고 `suspended_at`·`suspend_reason`을 함께 채운다. 감사 로그 `ADMIN`/`USER`/`SUSPEND`(전 `{status}`, 후 `{status, reason, refundedBookingIds}`).
+- 정지하면 그 회원의 모든 세션을 끊는다(관리자 세션은 그대로). 이후 `BookingFacade.createBooking`은 `!isActive()`면 403 `USER004`를 던진다. 결제 쪽에는 넣지 않는다.
+- 메일(비동기, 실패하면 로그·지표만): 제목 `[서비스 이름] 계정 이용이 제한되었습니다`, 제한 시각, 이번에 환불한 예매 표와 합계, 발송되어 환불하지 않은 예매 목록. 환불이 0건이어도 보낸다. 이름·사유·연락처는 넣지 않는다(문의 연락처는 정해지지 않아 TODO).
+- **남는 빈틈**: 정지 직전 확인과 커밋 사이에 같은 회원의 좌석 점유가 끼어들 수 있다. 예매 흐름에 락·쿼리를 더하지 않으려고 막지 않는다(`doc/seller-progress.md` "DB 관련 TODO").
+
+**응답 200**
+
+```json
+{
+  "success": true,
+  "code": "0000",
+  "message": "",
+  "data": {
+    "userId": 7,
+    "status": "SUSPENDED",
+    "refunds": [ { "bookingId": 31, "refundId": 90, "amount": 312000, "refundStatus": "DONE" } ],
+    "shippedBookingIds": [34]
+  }
+}
+```
+
+환불하지 못한 예매는 `refundId`·`amount`가 null이고 `refundStatus`가 `FAILED`입니다.
+
+**에러**: 400 `COMMON000` · 404 `USER002` · 409 `COMMON004` · 409 `USER008` 이미 정지 · 409 `USER005` 결제 대기 · 409 `USER006` 공연 취소 환불 중 · 409 `USER007` 환불 확인 없음
+
+### ADM-22 회원 정지 해제 — `POST /api/v1/admin/users/{userId}/unsuspend` (관리자, 구현됨, 2026-12-02)
+
+**요청**: `{ "reason": "본인 확인 완료" }` (필수, 앞뒤 공백을 뺀 500자 이하)
+
+검사 순서: 400 `COMMON000` → 404 `USER002` → 409 `COMMON004`(같은 회원 락) → 409 `USER009`(정지된 회원이 아님). `WHERE status = 'SUSPENDED'` 조건부 UPDATE로 `ACTIVE`로 바꾸고 `suspended_at`·`suspend_reason`을 비운다. 환불한 예매는 되돌리지 않는다. 감사 로그 `USER`/`UNSUSPEND`(전 `{status, suspendedAt, suspendReason}`, 후 `{status, reason}`). 커밋 뒤 해제 메일("이용 제한이 해제되었습니다")을 같은 방식으로 보낸다.
+
+**응답 200**: `{ "userId": 7, "status": "ACTIVE" }`
+
+**에러**: 400 `COMMON000` · 404 `USER002` · 409 `COMMON004` · 409 `USER009`
 
 ## 6. 이미지 (`/api/v1/images/**`)
 

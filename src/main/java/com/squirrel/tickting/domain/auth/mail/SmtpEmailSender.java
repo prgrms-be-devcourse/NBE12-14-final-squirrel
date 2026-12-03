@@ -6,6 +6,8 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.io.UnsupportedEncodingException;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -56,6 +58,20 @@ public class SmtpEmailSender implements EmailSender {
 		send(to, "[" + properties.senderName() + "] " + companyName + " 담당자 초대 안내",
 			AuthMailTemplate.invitationText(companyName, validFor.toHours(), link),
 			AuthMailTemplate.invitationHtml(properties.senderName(), companyName, validFor.toHours(), link));
+	}
+
+	@Override
+	public void sendUserSuspended(String to, LocalDateTime suspendedAt, List<SuspensionRefund> refunds,
+		List<SuspensionShipped> shipped) {
+		send(to, "[" + properties.senderName() + "] 계정 이용이 제한되었습니다",
+			AuthMailTemplate.suspendedText(suspendedAt, refunds, shipped),
+			AuthMailTemplate.suspendedHtml(properties.senderName(), suspendedAt, refunds, shipped));
+	}
+
+	@Override
+	public void sendUserUnsuspended(String to) {
+		send(to, "[" + properties.senderName() + "] 계정 이용 제한이 해제되었습니다",
+			AuthMailTemplate.unsuspendedText(), AuthMailTemplate.unsuspendedHtml(properties.senderName()));
 	}
 
 	private void send(String to, String subject, String text, String html) {

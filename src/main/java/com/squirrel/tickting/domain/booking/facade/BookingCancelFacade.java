@@ -81,6 +81,29 @@ public class BookingCancelFacade {
 			new BookingResponse.Refund(canceled.refundId(), plan.refundAmount(), refundStatus));
 	}
 
+	/** 회원 정지로 환불한 결과. 좌석 수는 이 환불로 취소한 좌석 수다. */
+	public record AdminRefund(Long refundId, int amount, int seatCount, RefundStatus status) {
+	}
+
+	/**
+	 * 회원 정지로 예매 하나를 전액 환불한다. 취소 규정과 상관없이 수수료가 없고 남은 좌석을 모두 취소한다. 단계는 cancel 과 같다.
+	 * 락을 못 잡거나 회차가 그 사이 취소됐으면 BusinessException 이고, 그 예매는 아무것도 바뀌지 않는다.
+	 *
+	 * @return 환불할 것이 없으면(그 사이 전체 취소·발송·공연 시작) 비어 있다. 토스 환불이 실패해도 좌석 취소는 끝난 것이라 상태가 FAILED 인 값이 돌아온다
+	 */
+	public Optional<AdminRefund> cancelByAdmin(Long bookingId) {
+		Optional<Canceled> canceled = lockExecutor.execute(List.of(bookingLock(bookingId)), properties.lockWait(),
+			() -> transactionTemplate.execute(status -> cancelByAdminInTransaction(bookingId)));
+		return canceled.map(value -> new AdminRefund(value.refundId(), value.plan().refundAmount(),
+			value.plan().lines().size(), refund(value)));
+	}
+
+	private Optional<Canceled> cancelByAdminInTransaction(Long bookingId) {
+		LocalDateTime now = LocalDateTime.now();
+		return bookingService.planAdminCancel(bookingId, now)
+			.map(plan -> applyCancel(plan, RefundReasonType.ADMIN, now));
+	}
+
 	/** processCanceledSchedules 한 번의 결과. 만든 환불 수, 취소로 바꾼 예매 수, 완료로 표시한 회차 수 */
 	public record ScheduleRefundRun(int requested, int applied, int completed) {
 	}
@@ -177,7 +200,8 @@ public class BookingCancelFacade {
 	}
 
 	/** 1단계에서 정한 값. 토스에는 이 값만 보낸다. */
-	private record Canceled(BookingCancelPlan plan, Long refundId, String paymentKey, String idempotencyKey) {
+	private record Canceled(BookingCancelPlan plan, Long refundId, String paymentKey, String idempotencyKey,
+							RefundReasonType reasonType) {
 	}
 
 	/**
@@ -187,14 +211,18 @@ public class BookingCancelFacade {
 	private Canceled cancelInTransaction(Long userId, Long bookingId, List<Long> bookingSeatIds) {
 		LocalDateTime now = LocalDateTime.now();
 		BookingCancelPlan plan = bookingService.planCancel(userId, bookingId, bookingSeatIds, now);
+		return applyCancel(plan, reasonType(plan), now);
+	}
 
+	private Canceled applyCancel(BookingCancelPlan plan, RefundReasonType reasonType, LocalDateTime now) {
+		Long bookingId = plan.bookingId();
 		Payment payment = paymentService.getRefundable(bookingId);
-		Refund refund = refundService.start(payment, bookingId, plan.refundAmount(), reasonType(plan), now);
+		Refund refund = refundService.start(payment, bookingId, plan.refundAmount(), reasonType, now);
 		paymentService.applyCancel(payment, plan.fullyCanceled());
 
 		List<Long> scheduleSeatIds = bookingService.applyCancel(plan, refund.getId(), now);
 		scheduleSeatService.releaseSold(scheduleSeatIds, now);
-		return new Canceled(plan, refund.getId(), payment.getPaymentKey(), refund.getIdempotencyKey());
+		return new Canceled(plan, refund.getId(), payment.getPaymentKey(), refund.getIdempotencyKey(), reasonType);
 	}
 
 	/**
@@ -208,7 +236,7 @@ public class BookingCancelFacade {
 		if (plan.refundAmount() > 0) {
 			try {
 				paymentGateway.cancel(canceled.paymentKey(), plan.refundAmount(),
-					reasonType(plan).getGatewayReason(), canceled.idempotencyKey());
+					canceled.reasonType().getGatewayReason(), canceled.idempotencyKey());
 			} catch (GatewayRejectedException e) {
 				failReason = e.getCode() + ": " + e.getMessage();
 			} catch (GatewayUnavailableException e) {
