@@ -192,11 +192,13 @@ export function InquiryBody({
   imageUrls,
   answer,
   answeredAt,
+  emptyAnswerText = "아직 답변이 없습니다. 답변이 달리면 이 화면에서 확인할 수 있습니다",
 }: {
   content: string;
   imageUrls: string[];
   answer: string | null;
   answeredAt: string | null;
+  emptyAnswerText?: string;
 }) {
   return (
     <>
@@ -223,7 +225,7 @@ export function InquiryBody({
             {answeredAt && <p className="mt-4 text-xs text-muted">{dateTimeText(answeredAt)} 답변</p>}
           </div>
         ) : (
-          <p className="card p-6 text-sm text-muted">아직 답변이 없습니다. 답변이 달리면 이 화면에서 확인할 수 있습니다</p>
+          <p className="card p-6 text-sm text-muted">{emptyAnswerText}</p>
         )}
       </section>
     </>

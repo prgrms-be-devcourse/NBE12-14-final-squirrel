@@ -187,7 +187,7 @@ export default function MePage() {
 
           <section className="mt-12 border-t border-line pt-6">
             <h2 className="mb-3 font-semibold">비밀번호 변경</h2>
-            <PasswordChangeForm endpoint="/api/v1/users/me/password" />
+            <PasswordChangeForm endpoint="/api/v1/users/me/password" onSubmit={() => setMessage(null)} />
           </section>
 
           <section className="mt-12 border-t border-line pt-6">

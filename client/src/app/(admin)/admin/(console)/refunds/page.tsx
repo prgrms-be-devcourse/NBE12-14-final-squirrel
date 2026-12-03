@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ApiError, api, useApi } from "@/lib/api";
 import { dateTimeText, won } from "@/lib/format";
+import { failReasonText } from "@/lib/console";
 import type { Page, RefundItem, RefundRetryResult, RefundStatus } from "@/lib/types";
 import { ConsoleTitle, Table } from "@/components/console";
 import { Empty, ErrorBox, Loading, Pagination } from "@/components/ui";
@@ -69,7 +70,7 @@ export default function RefundsPage() {
         result.status === "DONE"
           ? { text: `${refund.bookingNo} 환불을 처리했습니다`, error: false }
           : {
-              text: `${refund.bookingNo} 환불이 다시 실패했습니다 (재시도 ${result.retryCount}회). ${result.failReason ?? ""}`.trim(),
+              text: `${refund.bookingNo} 환불이 다시 실패했습니다 (재시도 ${result.retryCount}회). ${failReasonText(result.failReason) ?? ""}`.trim(),
               error: true,
             },
       );
@@ -137,7 +138,7 @@ export default function RefundsPage() {
                   {r.reasonDetail && <span className="block text-xs text-muted">{r.reasonDetail}</span>}
                 </td>
                 <td className="px-5 py-4">{r.retryCount}회</td>
-                <td className="px-5 py-4 text-secondary">{r.failReason ?? "-"}</td>
+                <td className="px-5 py-4 text-secondary">{failReasonText(r.failReason) ?? "-"}</td>
                 <td className="px-5 py-4 text-muted">{dateTimeText(r.requestedAt)}</td>
                 <td className="px-5 py-4 text-muted">{r.lastAttemptedAt ? dateTimeText(r.lastAttemptedAt) : "-"}</td>
                 <td className="px-5 py-4 text-right">

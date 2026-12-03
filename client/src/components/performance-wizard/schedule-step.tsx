@@ -182,7 +182,7 @@ export function ScheduleStep({ detail, onSaved, onNext, onBack }: StepProps) {
           <div>
             <p className="mb-2 text-sm font-medium">추가할 회차 ({candidates.length})</p>
             {candidates.length === 0 ? (
-              <p className="text-sm text-muted">왼쪽에서 담으면 여기에 모입니다. 추가를 눌러야 저장됩니다</p>
+              <p className="text-sm text-muted">담으면 여기에 모입니다. 추가를 눌러야 저장됩니다</p>
             ) : (
               <ul className="max-h-80 divide-y divide-line overflow-y-auto rounded-xl border border-line">
                 {candidates.map((c) => {

@@ -44,6 +44,7 @@ export default function DeliveriesPage() {
   const [scheduleId, setScheduleId] = useState("");
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<DeliveryTarget | null>(null);
+  const [savedNo, setSavedNo] = useState<string | null>(null);
   const detail = useApi<SellerPerformanceDetail>(base);
   const targets = useApi<DeliveryTarget[]>(`${base}/deliveries`, { shipped: String(shipped), scheduleId });
 
@@ -106,6 +107,11 @@ export default function DeliveriesPage() {
 
       {targets.loading && <Loading />}
       {targets.error && <ErrorBox error={targets.error} onRetry={targets.reload} />}
+      {savedNo && (
+        <p role="status" className="mb-4 rounded-xl bg-[var(--ok-soft)] px-4 py-3 text-sm text-ok">
+          {savedNo} 송장을 저장했습니다
+        </p>
+      )}
       {targets.data && list.length === 0 && (
         <Empty>{shipped ? "발송한 예매가 없습니다" : "보낼 예매가 없습니다"}</Empty>
       )}
@@ -150,6 +156,8 @@ export default function DeliveriesPage() {
           target={editing}
           onClose={() => setEditing(null)}
           onSaved={() => {
+            // 미발송 목록에서는 저장한 행이 사라져서, 저장됐다는 표시가 없으면 되었는지 알 수 없다.
+            setSavedNo(editing.bookingNo);
             setEditing(null);
             targets.reload();
           }}

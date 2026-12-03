@@ -551,6 +551,19 @@ export type SellerBookingSummary = ScheduleBooking & {
   scheduleStartAt: string;
 };
 
+// 내 사업체 변경 이력(SLR-43). before·after 는 대상마다 모양이 다른 JSON 객체다.
+export type SellerAuditLog = {
+  auditLogId: number;
+  actorType: "SELLER" | "ADMIN" | "SYSTEM";
+  actorId: number | null;
+  targetType: string;
+  targetId: number;
+  action: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  createdAt: string;
+};
+
 // 관리자 전체 예매 (ADM-07·08). 상세는 예매자 상세와 같은 모양에 예매자·사업체 번호를 더했다.
 export type AdminBookingSummary = {
   bookingId: number;

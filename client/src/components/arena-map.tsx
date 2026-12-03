@@ -45,8 +45,8 @@ const FALLBACK_SHAPE = (name: string): ZoneShape => ({
 // 좌석을 어디서 읽고 무엇을 고를 수 있는지. 판매자 보류석 화면이 바꿔 끼우고, 주지 않으면 예매자 화면의 동작이다.
 export type ArenaMapMode = {
   seatsPath: (scheduleId: string, zoneId: number) => string;
-  // 여러 구역 좌석을 한 번에 읽는 주소. 있으면 좌석 화면이 이것 하나로 읽고, 없으면 구역마다 seatsPath 를 부른다.
-  zonesSeatsPath?: (scheduleId: string, zoneIds: number[]) => string;
+  // 여러 구역 좌석을 한 번에 읽는 주소(쿼리 제외, zoneIds 는 호출하는 쪽이 붙인다). 있으면 좌석 화면이 이것 하나로 읽고, 없으면 구역마다 seatsPath 를 부른다.
+  zonesSeatsPath?: (scheduleId: string) => string;
   seatLook: (seat: Seat) => { pickable: boolean; className: string; note: string };
   zoneStatus: (zone: Zone) => { text: string; dimmed: boolean };
   legend: React.ReactNode;
@@ -55,7 +55,7 @@ export type ArenaMapMode = {
 const BOOKER_MODE: ArenaMapMode = {
   seatsPath: (scheduleId, zoneId) => `/api/v1/schedules/${scheduleId}/zones/${zoneId}/seats`,
   // 구역을 누르면 보이는 구역(최대 4개)을 한 번에 읽는다. (PFM-05)
-  zonesSeatsPath: (scheduleId, zoneIds) => `/api/v1/schedules/${scheduleId}/zones/seats?zoneIds=${zoneIds.join(",")}`,
+  zonesSeatsPath: (scheduleId) => `/api/v1/schedules/${scheduleId}/zones/seats`,
   seatLook: (seat) =>
     seat.status === "AVAILABLE"
       ? { pickable: true, className: "arena-seat", note: "" }
@@ -375,8 +375,8 @@ function GroupView({
   const zones = cells.order.flatMap((name) => zoneByName.get(name) ?? []);
   const batch = mode.zonesSeatsPath;
   const together = useApi<ZoneSeats[]>(
-    batch && zones.length > 0 ? batch(scheduleId, zones.map((zone) => zone.zoneId)) : null,
-    query,
+    batch && zones.length > 0 ? batch(scheduleId) : null,
+    { zoneIds: zones.map((zone) => zone.zoneId).join(","), ...query },
   );
   const pathOf = (index: number) => (!batch && zones[index] ? mode.seatsPath(scheduleId, zones[index].zoneId) : null);
   const r0 = useApi<ZoneSeats>(pathOf(0), query);
