@@ -92,7 +92,11 @@ export default function SellerBookingsPage() {
           <Table head={["예매번호", "상태", "공연 · 회차", "주문자", "표", "표 금액", "수령", "예매 시각"]}>
             {data.content.map((b) => (
               <tr key={b.bookingId}>
-                <td className="px-5 py-3 font-medium whitespace-nowrap">{b.bookingNo}</td>
+                <td className="px-5 py-3 font-medium whitespace-nowrap">
+                  <Link href={`/seller/bookings/${b.bookingId}`} className="hover:underline">
+                    {b.bookingNo}
+                  </Link>
+                </td>
                 <td className="px-5 py-3">
                   <span className={BOOKING_BADGE[b.status]}>{BOOKING_LABEL[b.status]}</span>
                 </td>

@@ -465,7 +465,11 @@ export default function SellerPerformanceDetailPage() {
       <Panel
         className="mt-6"
         title="구역 설정"
-        sub="모든 구역의 등급이나 판매 제외를 정해야 공개할 수 있습니다. 지도에서 구역을 여러 개 골라 등급을 한 번에 지정하세요"
+        sub={
+          locked
+            ? "판매 좌석을 만든 뒤에는 바꿀 수 없습니다"
+            : "지도에서 구역을 여러 개 골라 등급을 한 번에 지정하세요. 판매하지 않을 구역은 판매 제외로 두면 됩니다"
+        }
         actions={
           zoneChanged && (
             <>

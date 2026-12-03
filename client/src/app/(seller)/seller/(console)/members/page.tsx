@@ -13,7 +13,7 @@ import { Empty, ErrorBox, Loading } from "@/components/ui";
 // 버튼을 숨기는 것은 안내일 뿐이고 막는 것은 서버(@PreAuthorize)다.
 export default function SellerMembersPage() {
   const account = useAccount();
-  const owner = account?.role === "SELLER_OWNER";
+  const owner = account?.role === "OWNER";
   const { data, error, loading, reload } = useApi<SellerMember[]>("/api/v1/seller/members");
   const [inviting, setInviting] = useState(false);
   const [editingPhone, setEditingPhone] = useState<SellerMember | null>(null);

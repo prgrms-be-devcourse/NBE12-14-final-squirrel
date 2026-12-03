@@ -76,7 +76,7 @@ export default function AdminInquiryDetailPage() {
 
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
         <div className="min-w-0">
-          <InquiryBody content={q.content} imageUrls={q.imageUrls} answer={q.answer} answeredAt={q.answeredAt} />
+          <InquiryBody content={q.content} imageUrls={q.imageUrls} answer={q.answer} answeredAt={q.answeredAt} emptyAnswerText="아직 답변하지 않았습니다" />
           {canAnswer && (
             <form onSubmit={submit} className="card mt-6 space-y-4 p-6">
               <label className="block">

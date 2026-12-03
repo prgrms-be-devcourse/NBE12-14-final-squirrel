@@ -32,7 +32,14 @@ function problemOf(error: unknown): Problem {
   return { field: ERROR_FIELD[error.code] ?? null, text: error.message };
 }
 
-export function PasswordChangeForm({ endpoint }: { endpoint: "/api/v1/users/me/password" | "/api/v1/seller/me/password" }) {
+export function PasswordChangeForm({
+  endpoint,
+  onSubmit,
+}: {
+  endpoint: "/api/v1/users/me/password" | "/api/v1/seller/me/password";
+  // 같은 화면의 다른 영역에 남은 이전 결과 문구를 지울 때 쓴다.
+  onSubmit?: () => void;
+}) {
   const [values, setValues] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -40,6 +47,7 @@ export function PasswordChangeForm({ endpoint }: { endpoint: "/api/v1/users/me/p
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    onSubmit?.();
     setDone(false);
     if (values.newPassword !== values.newPasswordConfirm) {
       setProblem({ field: "newPasswordConfirm", text: "비밀번호와 비밀번호 확인이 다릅니다" });

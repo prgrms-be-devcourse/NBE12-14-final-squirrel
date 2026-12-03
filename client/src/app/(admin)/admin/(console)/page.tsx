@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useApi } from "@/lib/api";
 import { dateTimeText } from "@/lib/format";
+import { failReasonText } from "@/lib/console";
 import type { AdminInquirySummary, BusinessSummary, Page, RefundItem } from "@/lib/types";
 import { ConsoleTitle, Panel, StatCard } from "@/components/console";
 import { ErrorBox, Loading } from "@/components/ui";
@@ -69,7 +70,7 @@ export default function AdminOverviewPage() {
               <li key={r.refundId} className="flex items-center justify-between py-3">
                 <span>
                   <span className="font-medium">{r.bookingNo}</span>
-                  <span className="ml-2 text-muted">{r.failReason}</span>
+                  <span className="ml-2 text-muted">{failReasonText(r.failReason)}</span>
                 </span>
                 <span>{r.amount.toLocaleString("ko-KR")}원</span>
               </li>

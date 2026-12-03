@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useApi } from "@/lib/api";
+import { PAYMENT_LABEL } from "@/lib/console";
 import { carrierName } from "@/lib/delivery";
 import { BOOKING_BADGE, BOOKING_LABEL, dateTimeText, gradeLabel, scheduleText, won } from "@/lib/format";
 import { useRouteParams } from "@/lib/route-params";
@@ -60,7 +61,7 @@ export default function AdminBookingDetailPage() {
             <dt className="text-muted">결제</dt>
             <dd>
               {b.payment
-                ? `${b.payment.method} · ${b.payment.status} · ${b.payment.approvedAt ? dateTimeText(b.payment.approvedAt) : "-"}`
+                ? `${b.payment.method} · ${PAYMENT_LABEL[b.payment.status] ?? b.payment.status} · ${b.payment.approvedAt ? dateTimeText(b.payment.approvedAt) : "-"}`
                 : "없음"}
             </dd>
           </dl>

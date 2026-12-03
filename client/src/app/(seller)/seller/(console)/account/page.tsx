@@ -13,7 +13,7 @@ import { ErrorBox, Loading } from "@/components/ui";
 // 휴대폰은 대표만 직접 바꾸고, 담당자 번호는 대표가 담당자 화면에서 바꾼다. 막는 것은 서버(@PreAuthorize)다.
 export default function SellerAccountPage() {
   const account = useAccount();
-  const owner = account?.role === "SELLER_OWNER";
+  const owner = account?.role === "OWNER";
   const { data: me, error, loading, reload } = useApi<SellerMember>("/api/v1/seller/me");
   const [editing, setEditing] = useState(false);
   const [phone, setPhone] = useState("");
@@ -108,7 +108,7 @@ export default function SellerAccountPage() {
         )}
       </Panel>
       <Panel title="비밀번호 변경">
-        <PasswordChangeForm endpoint="/api/v1/seller/me/password" />
+        <PasswordChangeForm endpoint="/api/v1/seller/me/password" onSubmit={() => setMessage(null)} />
       </Panel>
     </div>
   );
