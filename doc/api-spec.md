@@ -129,6 +129,7 @@
 | SLR-40 | 배송 대상 목록 | GET `/api/v1/seller/performances/{performanceId}/deliveries` | 구현됨 |
 | SLR-41 | 송장 입력 (단건) | PUT `/api/v1/seller/bookings/{bookingId}/delivery` | 구현됨 |
 | SLR-42 | 송장 일괄 입력 | PUT `/api/v1/seller/performances/{performanceId}/deliveries` | 구현됨 |
+| SLR-43 | 내 사업체 변경 이력 | GET `/api/v1/seller/audit-logs` | 구현됨 |
 | SLR-28 | 회차 연기 | POST `/api/v1/seller/schedules/{scheduleId}/postpone` | 구현됨 |
 | SLR-29 | 연기 회차 새 일정 확정 | POST `/api/v1/seller/schedules/{scheduleId}/postpone/confirm` | 구현됨 |
 | SLR-30 | 회차 구역별 보류석 현황 | GET `/api/v1/seller/schedules/{scheduleId}/zones` | 구현됨 |
@@ -1823,6 +1824,34 @@ SLR-02·03·04·09·10·11·12·13은 변경할 때 `audit_log`에 한 줄을 �
 | 휴대폰 변경 (AUTH-32·33) | `SELLER_MEMBER` / `UPDATE` | 계정 | `phone` |
 
 판매자 가입 신청(AUTH-09), 비밀번호 변경·재설정, 문의(문의 이력 테이블에 남음)는 남기지 않습니다.
+
+### SLR-43 내 사업체 변경 이력 — `GET /api/v1/seller/audit-logs` (구현됨)
+
+Query: `page`, `size`
+
+- 위 감사 로그 중 **우리 사업체 번호가 들어간 것만** 최신순으로 줍니다. (같은 시각이면 번호 역순) 사업체 번호는 세션에서 꺼냅니다.
+- 판매자 대표·담당자 모두 씁니다. 실제로 공연을 바꾸는 담당자도 누가 바꿨는지 확인해야 해서입니다.
+- 관리자가 공연장 사용 중지로 우리 회차·공연을 취소한 로그(`actorType: ADMIN`)도 나옵니다. 사업체 승인·반려처럼 사업체 번호 없이 남긴 관리자·시스템 로그는 나오지 않습니다.
+- 행위자는 종류와 번호만 줍니다. 판매자·관리자·시스템마다 계정 테이블이 달라 이름을 붙이지 않았습니다.
+- `before`·`after`는 대상마다 모양이 다른 **JSON 객체**(문자열 아님)이고, 없으면 `null`입니다.
+- 필터는 없습니다. 기본·최대 크기는 20이고, 넘으면 20으로 줄입니다. 정렬은 고정이라 `sort`는 무시합니다.
+
+```json
+{
+  "success": true, "code": "COMMON000", "message": "...",
+  "data": {
+    "content": [
+      {
+        "auditLogId": 31, "actorType": "ADMIN", "actorId": 1,
+        "targetType": "SCHEDULE", "targetId": 12, "action": "CANCEL",
+        "before": { "status": "ON_SALE" }, "after": { "status": "CANCELED" },
+        "createdAt": "2026-12-01T11:00:00"
+      }
+    ],
+    "page": 0, "size": 20, "totalElements": 1, "totalPages": 1
+  }
+}
+```
 
 ### SLR-01 공연장 목록 — `GET /api/v1/seller/venues` (구현됨)
 

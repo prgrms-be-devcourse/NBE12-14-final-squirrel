@@ -1,8 +1,11 @@
 package com.squirrel.tickting.domain.audit.service;
 
+import com.squirrel.tickting.domain.audit.dto.SellerAuditLogResponse;
 import com.squirrel.tickting.domain.audit.infra.entity.AuditLog;
 import com.squirrel.tickting.domain.audit.infra.repository.AuditLogRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -30,6 +33,16 @@ public class AuditLogService {
 			.beforeValue(toJson(command.before()))
 			.afterValue(toJson(command.after()))
 			.build());
+	}
+
+	/**
+	 * 내 사업체의 변경 이력을 최신순으로 준다. 판매자에게 보일 로그인지는 기록할 때 사업체 번호를 넣었는지로 이미 정해져 있다.
+	 * (관리자가 공연장 사용 중지로 우리 회차를 취소한 것은 들어가고, 사업체 승인·반려는 들어가지 않는다)
+	 */
+	@Transactional(readOnly = true)
+	public Page<SellerAuditLogResponse.Summary> getBusinessHistories(Long businessId, Pageable pageable) {
+		return auditLogRepository.findByBusinessIdOrderByCreatedAtDescIdDesc(businessId, pageable)
+			.map(SellerAuditLogResponse.Summary::from);
 	}
 
 	private String toJson(Object value) {
