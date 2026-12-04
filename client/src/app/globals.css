@@ -246,6 +246,9 @@ body {
     font-size: 14px;
     font-weight: 500;
     color: var(--secondary);
+    /* 좁은 화면의 가로 스크롤 줄에서 칩이 눌려 글자가 세로로 꺾이지 않게 한다 */
+    flex-shrink: 0;
+    white-space: nowrap;
     cursor: pointer;
     transition-property: background-color, border-color, color;
     transition-duration: 150ms;

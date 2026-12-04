@@ -1,13 +1,12 @@
 import Link from "next/link";
+import { Logo } from "@/components/logo";
 
 export function Footer() {
   return (
     <footer className="border-t border-line bg-deep">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 text-sm sm:grid-cols-[1fr_auto_auto] sm:px-6">
+      <div className="mx-auto grid max-w-[1248px] gap-8 px-4 py-12 text-sm sm:grid-cols-[1fr_auto_auto] sm:px-6">
         <div>
-          <p className="text-lg leading-none font-medium">
-            tick<span className="text-accent-strong">ting</span>
-          </p>
+          <Logo size="sm" />
           <p className="mt-4 max-w-sm text-secondary">
             좌석을 직접 고르고, 7분 안에 결제하고, 공연일까지 남은 기간에 따라 수수료를 내고 취소하는 공연 예매 서비스입니다.
           </p>

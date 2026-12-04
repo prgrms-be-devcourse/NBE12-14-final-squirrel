@@ -1,12 +1,10 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-
 import { useEffect, useState } from "react";
 import { useRouteParams } from "@/lib/route-params";
 import { PUBLIC_DETAIL_STALE_MS, useApi } from "@/lib/api";
-import { GENRE_LABEL, SALE_LABEL, dateTimeText, gradeColor, gradeLabel, scheduleText, won } from "@/lib/format";
+import { GENRE_LABEL, SALE_LABEL, dateText, dateTimeText, gradeColor, gradeLabel, periodText, timeText, won } from "@/lib/format";
 import type { CancelRule, PerformanceDetail } from "@/lib/types";
 import { ErrorBox, Poster } from "@/components/ui";
 import { PreOpenLogin } from "@/components/pre-open-login";
@@ -64,47 +62,82 @@ export default function PerformanceDetailPage() {
   const selected = chosen ?? p.schedules.find(bookable)?.scheduleId ?? null;
   const selectedSchedule = p.schedules.find((s) => s.scheduleId === selected);
   const maxPrice = Math.max(...p.grades.map((g) => g.price), 0);
+  // 상세 응답에 공연 기간이 따로 없어서 회차 시작 시각의 처음과 끝으로 보여 준다. (ISO 문자열이라 정렬이 곧 시간순)
+  const starts = p.schedules.map((s) => s.startAt).sort();
+  const hasGuide = Boolean(p.notice || p.guide || p.commonGuide);
+  const shortcuts: [string, string][] = [
+    ...(hasGuide ? ([["guide", "관람 안내"]] as [string, string][]) : []),
+    ...(p.images.length > 0 ? ([["intro", "공연 소개"]] as [string, string][]) : []),
+    ["cancel", "취소 수수료"],
+    ...(p.seller ? ([["seller", "판매자 정보"]] as [string, string][]) : []),
+  ];
 
   return (
     <div className="grid gap-12 lg:grid-cols-[1fr_380px]">
       <div className="min-w-0 space-y-14">
-        <section className="flex flex-col gap-8 sm:flex-row">
-          <div className="w-48 shrink-0 sm:w-56">
-            <Poster title={p.title} genre={p.genre} url={p.posterUrl} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="badge">{GENRE_LABEL[p.genre]}</span>
-              <span className="badge">{p.ageLimit === 0 ? "전체 관람가" : `${p.ageLimit}세 이상`}</span>
+        <section>
+          {/* 포스터를 흐리게 키워 뒤에 깔고 가운데에 원본 포스터를 둔다. 포스터 비율이 제각각이어도 띠 높이는 같다 */}
+          <div className="relative flex h-72 items-center justify-center overflow-hidden rounded-2xl bg-foreground sm:h-80">
+            {p.posterUrl && (
+              <div
+                aria-hidden
+                className="absolute -inset-10 scale-110 bg-cover bg-center opacity-80 blur-2xl"
+                style={{ backgroundImage: `url("${p.posterUrl}")` }}
+              />
+            )}
+            <div aria-hidden className="absolute inset-0 bg-black/25" />
+            <div className="relative h-full py-6">
+              <Poster
+                title={p.title}
+                genre={p.genre}
+                url={p.posterUrl}
+                className="h-full !w-auto !rounded-lg shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
+              />
             </div>
-            <h1 className="mt-4 text-4xl leading-tight font-semibold break-keep">{p.title}</h1>
-            <dl className="mt-8 grid grid-cols-[88px_1fr] gap-x-4 gap-y-3 text-sm">
-              <dt className="text-muted">장소</dt>
-              <dd>{p.venue ? `${p.venue.name} · ${p.venue.address}` : "미정"}</dd>
-              <dt className="text-muted">관람 시간</dt>
-              <dd>{p.runningTime}분</dd>
-              {p.castInfo && (
-                <>
-                  <dt className="text-muted">출연</dt>
-                  <dd>{p.castInfo}</dd>
-                </>
-              )}
-              <dt className="text-muted">예매 기간</dt>
-              <dd>
-                {dateTimeText(p.sale.saleOpenAt)} ~ {dateTimeText(p.sale.saleCloseAt)}
-              </dd>
-              <dt className="text-muted">수령 방법</dt>
-              <dd>{RECEIVE_LABEL[p.sale.receiveType]}</dd>
-              <dt className="text-muted">1인 최대</dt>
-              <dd>{p.sale.maxPerPerson}매</dd>
-            </dl>
           </div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-2">
+            <span className="badge">{GENRE_LABEL[p.genre]}</span>
+            <span className="badge">{p.ageLimit === 0 ? "전체 관람가" : `${p.ageLimit}세 이상`}</span>
+          </div>
+          <h1 className="mt-3 text-[28px] leading-snug font-bold break-keep">{p.title}</h1>
+
+          <nav aria-label="상세 정보 바로가기" className="mt-5 flex flex-wrap gap-2">
+            {shortcuts.map(([id, label]) => (
+              <a key={id} href={`#${id}`} className="chip h-9 px-4">
+                {label}
+              </a>
+            ))}
+          </nav>
+
+          <dl className="mt-6 grid grid-cols-[88px_1fr] gap-x-4 gap-y-2.5 border-t border-line pt-6 text-sm">
+            <dt className="text-muted">장소</dt>
+            <dd>{p.venue ? `${p.venue.name} · ${p.venue.address}` : "미정"}</dd>
+            <dt className="text-muted">공연 기간</dt>
+            <dd>{periodText(starts[0] ?? null, starts.at(-1) ?? null)}</dd>
+            <dt className="text-muted">관람 시간</dt>
+            <dd>{p.runningTime}분</dd>
+            {p.castInfo && (
+              <>
+                <dt className="text-muted">출연</dt>
+                <dd>{p.castInfo}</dd>
+              </>
+            )}
+            <dt className="text-muted">예매 기간</dt>
+            <dd>
+              {dateTimeText(p.sale.saleOpenAt)} ~ {dateTimeText(p.sale.saleCloseAt)}
+            </dd>
+            <dt className="text-muted">수령 방법</dt>
+            <dd>{RECEIVE_LABEL[p.sale.receiveType]}</dd>
+            <dt className="text-muted">1인 최대</dt>
+            <dd>{p.sale.maxPerPerson}매</dd>
+          </dl>
         </section>
 
         <PreOpenLogin saleOpenAt={p.sale.saleOpenAt} />
 
-        {(p.notice || p.guide || p.commonGuide) && (
-          <section>
+        {hasGuide && (
+          <section id="guide" className="scroll-mt-36">
             <h2 className="text-2xl font-semibold">관람 안내</h2>
             {/* 판매자·관리자가 줄을 바꿔 쓴 안내는 그대로 줄을 바꿔 보여 준다 */}
             <ul className="mt-6 space-y-3 leading-7 whitespace-pre-line text-secondary">
@@ -127,7 +160,7 @@ export default function PerformanceDetailPage() {
         )}
 
         {p.images.length > 0 && (
-          <section>
+          <section id="intro" className="scroll-mt-36">
             <h2 className="text-2xl font-semibold">공연 소개</h2>
             <div className="mt-6 space-y-4">
               {[...p.images]
@@ -148,7 +181,7 @@ export default function PerformanceDetailPage() {
           </section>
         )}
 
-        <section>
+        <section id="cancel" className="scroll-mt-36">
           <h2 className="text-2xl font-semibold">취소 수수료</h2>
           <p className="mt-2 text-sm text-secondary">공연일까지 남은 기간에 따라 티켓 금액의 일부를 수수료로 냅니다</p>
           <ul className="card mt-6 divide-y divide-line">
@@ -170,7 +203,7 @@ export default function PerformanceDetailPage() {
         </section>
 
         {p.seller && (
-          <section className="border-t border-line pt-8 text-sm text-muted">
+          <section id="seller" className="scroll-mt-36 border-t border-line pt-8 text-sm text-muted">
             <p>
               판매자 {p.seller.companyName} · 대표 {p.seller.representativeName} · 사업자번호{" "}
               {p.seller.businessNumber}
@@ -180,11 +213,19 @@ export default function PerformanceDetailPage() {
             </p>
           </section>
         )}
+
+        {/* 좁은 화면은 예매 패널이 긴 본문 아래로 내려가서, 본문을 읽는 동안 아래에 붙여 두고 누르면 패널로 내려간다.
+            본문 칸 안의 sticky 라 본문이 끝나면 따라 올라가 패널·푸터를 가리지 않는다 */}
+        <div className="sticky bottom-0 -mx-4 border-t border-line bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
+          <a href="#booking" className="btn btn-primary btn-lg w-full">
+            예매하기
+          </a>
+        </div>
       </div>
 
       {/* 예매 패널: 회차를 고르고 좌석 선택으로 넘어간다 */}
-      <aside className="lg:sticky lg:top-28 lg:self-start">
-        <div className="card p-6">
+      <aside id="booking" className="scroll-mt-36 lg:sticky lg:top-28 lg:self-start">
+        <div className="card p-6 shadow-[0_4px_24px_rgba(25,27,33,0.06)]">
           <h2 className="font-semibold">회차 선택</h2>
           {p.schedules.length === 0 && <p className="mt-4 text-sm text-muted">등록된 회차가 없습니다</p>}
           <ul className="mt-4 space-y-2">
@@ -193,17 +234,25 @@ export default function PerformanceDetailPage() {
               const active = s.scheduleId === selected;
               return (
                 <li key={s.scheduleId}>
+                  {/* 진한 강조색은 아래 "좌석 선택하기" 버튼에만 쓰고, 회차 카드는 연한 빨강으로 눌러 볼 곳을 구분한다 */}
                   <button
                     type="button"
                     disabled={!ok}
                     onClick={() => setChosen(s.scheduleId)}
                     aria-pressed={active}
-                    className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
-                      active ? "border-foreground bg-raised" : "border-line hover:border-[rgba(25,27,33,0.35)]"
+                    className={`block w-full rounded-xl border px-4 py-3 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+                      active ? "border-[#f3a593] bg-[#fff4f1] ring-1 ring-[#f3a593]" : "border-line hover:border-[rgba(25,27,33,0.35)]"
                     }`}
                   >
-                    <span>{scheduleText(s.startAt, s.status)}</span>
-                    {!ok && <span className="text-xs text-muted">{SALE_LABEL[s.saleStatus]}</span>}
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className={`text-lg font-semibold ${ok ? "text-[#e5674f]" : "text-muted"}`}>
+                        {s.status === "POSTPONED" ? "일정 미정" : timeText(s.startAt)}
+                      </span>
+                      {!ok && <span className="text-xs text-muted">{SALE_LABEL[s.saleStatus]}</span>}
+                    </span>
+                    <span className="mt-0.5 block text-sm text-secondary">
+                      {s.status === "POSTPONED" ? `원래 ${dateTimeText(s.startAt)}` : dateText(s.startAt)}
+                    </span>
                   </button>
                   {/* 선택할 수 없는 버튼은 흐려지므로 사유는 버튼 밖에 둔다 */}
                   {s.pauseReason && (
@@ -255,7 +304,6 @@ export default function PerformanceDetailPage() {
               className="btn btn-primary btn-lg mt-8 w-full"
             >
               좌석 선택하기
-              <ArrowRight size={16} strokeWidth={1.5} />
             </Link>
           ) : (
             <button type="button" disabled className="btn btn-lg mt-8 w-full">
