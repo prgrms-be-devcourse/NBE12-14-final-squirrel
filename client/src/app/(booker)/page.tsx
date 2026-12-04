@@ -86,8 +86,10 @@ function BannerSlide({ p }: { p: PerformanceSummary }) {
 const BANNER_INTERVAL_MS = 5000;
 
 function Banner({ items }: { items: PerformanceSummary[] }) {
-  const [index, setIndex] = useState(0);
+  const [rawIndex, setIndex] = useState(0);
   const count = items.length;
+  // 다시 불러온 목록이 짧아져도 빈 칸에 멈추지 않게 지금 개수 안으로 맞춘다
+  const index = rawIndex % count;
   // 끝에서 다음을 누르면 처음으로 돌아간다. 자동 넘김도 같은 방향으로 계속 돈다.
   const go = (next: number) => setIndex((next + count) % count);
 
