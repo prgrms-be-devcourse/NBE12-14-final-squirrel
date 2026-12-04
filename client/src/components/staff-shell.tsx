@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { clearAccount, useAccount } from "@/lib/auth";
+import { Logo } from "@/components/logo";
 
 // 판매자 센터·관리자 화면의 상단 바. 예매자 사이트의 머리글과 겹치지 않는 별도 틀이다.
 // 판매자는 강조색 바, 관리자는 어두운 바로 구분한다. (강조색은 globals.css 의 data-shell 로 정한다)
@@ -34,8 +35,9 @@ export function StaffBar({ role }: { role: StaffRole }) {
   return (
     <header className={`border-b border-line ${shell.bar}`}>
       <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 sm:px-6">
-        <Link href={signedIn ? shell.home : shell.login} className="text-lg leading-none font-medium">
-          tick<span className="opacity-70">ting</span>
+        {/* 바탕색이 판매자(연한 빨강)·관리자(검정)로 달라서 "ting" 은 글자색을 그대로 두고 흐리게만 구분한다 */}
+        <Link href={signedIn ? shell.home : shell.login}>
+          <Logo size="sm" ting="opacity-70" tone={role === "SELLER" ? "seller" : "brand"} />
         </Link>
         <span className="rounded-full border border-current px-2.5 py-0.5 text-xs">{shell.tag}</span>
         {signedIn && (
