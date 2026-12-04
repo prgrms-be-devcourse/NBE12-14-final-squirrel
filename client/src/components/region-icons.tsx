@@ -88,6 +88,84 @@ function DaejeonIcon() {
   );
 }
 
+function UlsanIcon() {
+  // 장생포 고래
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path d="M9 6.5V3.8M9 4.4 7.4 2.8M9 4.4l1.6-1.6" stroke="#7fb2ff" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M2.5 13.5C2.5 9.5 6.5 7 11.5 7c4 0 7 2 8 5l2.2-2.6c.3-.4 1-.2.9.3l-.5 3.6.9 3.4c.1.5-.5.8-.9.4l-2.4-2.3c-1.4 2.8-4.6 4.5-8.2 4.5-5 0-9-2.3-9-5.8z" fill="#4c8dff" />
+      <path d="M3.4 15c1.8 1.8 4.8 2.9 8.1 2.9 2.6 0 4.9-.8 6.5-2.2-2 .5-4.3.8-6.5.8-3 0-5.8-.6-8.1-1.5z" fill="#bcd5ff" />
+      <circle cx="6.5" cy="12" r=".9" fill="#1d3f80" />
+    </svg>
+  );
+}
+
+function GangwonIcon() {
+  // 눈 덮인 설악산
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path d="M1.5 21 9 7.5l3.8 6.3 2.7-3.8 7 11z" fill="#5f8fd6" />
+      <path d="M9 7.5 6.6 11.8l1.4-.7 1 .9 1.1-.9 1.3.8z" fill="#fff" />
+      <path d="M15.5 10 14 12.2l.8-.4.7.6.7-.6.9.5z" fill="#fff" />
+      <circle cx="19" cy="5" r="1.1" fill="#cfe0ff" />
+      <circle cx="4.5" cy="5.5" r=".8" fill="#cfe0ff" />
+    </svg>
+  );
+}
+
+function GyeongbukIcon() {
+  // 경주 첨성대
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path d="M8.5 20.5c0-6 1.3-10.5 2-13h3c.7 2.5 2 7 2 13z" fill="#dcc79d" />
+      <rect x="9.8" y="5" width="4.4" height="2.5" rx=".3" fill="#bfa577" />
+      <path d="M9.7 11h4.6M9.1 15.5h5.8M8.8 18.3h6.4" stroke="#bfa577" strokeWidth=".8" />
+      <rect x="11" y="12.6" width="2" height="2" rx=".3" fill="#6f5234" />
+      <rect x="6.5" y="20.2" width="11" height="1.8" rx=".6" fill="#a88d5c" />
+    </svg>
+  );
+}
+
+function GyeongnamIcon() {
+  // 통영 바다의 돛단배
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path d="M12.6 4 18.5 14h-5.9z" fill="#fff" stroke="#c9ccd8" strokeWidth=".6" strokeLinejoin="round" />
+      <path d="M11.4 6.5 7 14h4.4z" fill="#ffd66b" />
+      <path d="M12 3.5V15" stroke="#7a5a3a" strokeWidth="1" strokeLinecap="round" />
+      <path d="M4.5 15h15l-2.2 3.2H6.7z" fill="#d95b43" />
+      <path d="M2 19.5c1.7-1 3.3-1 5 0s3.3 1 5 0 3.3-1 5 0 3.3 1 5 0V22H2z" fill="#4fb3e0" />
+    </svg>
+  );
+}
+
+function JeonbukIcon() {
+  // 전주 비빔밥
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path d="M4 11.5c.6-2.6 3.6-4.6 8-4.6s7.4 2 8 4.6z" fill="#fffaf0" />
+      <path d="M6.3 10.6 8.4 8.3" stroke="#4caf50" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M15.6 8.3l2.1 2.3" stroke="#ff7a45" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="12" cy="9" r="2.7" fill="#fff" stroke="#ece4cf" strokeWidth=".5" />
+      <circle cx="12" cy="9.2" r="1.5" fill="#ffc21a" />
+      <path d="M3 11.5h18c0 4.7-4 8.5-9 8.5s-9-3.8-9-8.5z" fill="#b8793f" />
+      <path d="M8.5 21h7" stroke="#8a5a2b" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function JejuIcon() {
+  // 제주 감귤
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <circle cx="12" cy="13.8" r="7.5" fill="#ff9f1c" />
+      <circle cx="9.3" cy="11.2" r="1.7" fill="#ffc266" />
+      <path d="M12 6.6V5" stroke="#5b4630" strokeWidth="1.1" strokeLinecap="round" />
+      <path d="M12 6.2c.8-2.6 3.3-3.8 6-3.4-.6 2.6-3 4-6 3.4z" fill="#3f9a4a" />
+    </svg>
+  );
+}
+
 export const REGION_ICON: Record<string, () => React.JSX.Element> = {
   서울: SeoulIcon,
   경기: GyeonggiIcon,
@@ -96,4 +174,10 @@ export const REGION_ICON: Record<string, () => React.JSX.Element> = {
   대구: DaeguIcon,
   광주: GwangjuIcon,
   대전: DaejeonIcon,
+  울산: UlsanIcon,
+  강원: GangwonIcon,
+  경북: GyeongbukIcon,
+  경남: GyeongnamIcon,
+  전북: JeonbukIcon,
+  제주: JejuIcon,
 };

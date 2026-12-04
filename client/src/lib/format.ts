@@ -41,7 +41,7 @@ export function periodText(first: string | null, last: string | null): string {
 // 서버에 지역 목록 API 가 없어서 공연장 지역을 적어 둔다. (시드의 충무아트센터는 서울, 인스파이어 아레나는 인천)
 // 공연장 지역은 정확히 같은 값으로만 걸러지므로, 새 지역의 공연장을 등록하면 여기에도 더해야 한다.
 // 메인은 이 중 공연이 있는 지역만 보여 주고, 목록 화면의 지역 선택은 전부 보여 준다.
-export const REGIONS = ["서울", "경기", "인천", "부산", "대구", "광주", "대전"];
+export const REGIONS = ["서울", "경기", "인천", "부산", "대구", "광주", "대전", "울산", "강원", "경북", "경남", "전북", "제주"];
 
 export const GENRE_LABEL: Record<Genre, string> = {
   CONCERT: "콘서트",
