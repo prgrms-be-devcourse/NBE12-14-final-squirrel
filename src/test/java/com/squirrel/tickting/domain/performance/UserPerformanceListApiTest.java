@@ -145,4 +145,53 @@ class UserPerformanceListApiTest extends IntegrationTestSupport {
 		assertThat(titles(getList("?region=부산"))).containsExactly("부산 콘서트");
 		assertThat(titles(getList("?genre=CONCERT&region=서울"))).containsExactly("판매 중 콘서트");
 	}
+
+	/**
+	 * 판매 상태 필터는 SaleStatus.of 와 같은 규칙을 쿼리에 한 번 더 쓴 것이다. 둘이 어긋나면 "판매 중" 목록에 일시 중지·매진 공연이 섞인다.
+	 * 그래서 상태마다 공연을 하나씩 만들고, 거르지 않은 목록이 계산한 상태와 필터 결과가 정확히 같은지 본다.
+	 */
+	@Test
+	@DisplayName("판매 상태 필터 결과는 목록이 계산한 판매 상태와 정확히 같다")
+	void saleStatusFilterMatchesComputedStatus() throws Exception {
+		saveOnSale("판매 중", "CONCERT", now.plusDays(3));
+
+		Long soldOut = savePerformance("매진", "CONCERT", "PUBLISHED");
+		saveSeat(saveSchedule(soldOut, now.plusDays(3), "ON_SALE"), "SOLD");
+
+		Long upcoming = savePerformance("오픈 예정", "CONCERT", "PUBLISHED", now.plusDays(2), now);
+		saveSchedule(upcoming, now.plusDays(5), "ON_SALE");
+		Long upcomingLater = savePerformance("늦게 열림", "CONCERT", "PUBLISHED", now.plusDays(4), now);
+		saveSchedule(upcomingLater, now.plusDays(6), "ON_SALE");
+
+		// 판매 오픈 전이어도 남은 회차가 모두 중지면 일시 중지다
+		Long pausedBeforeOpen = savePerformance("오픈 전 중지", "CONCERT", "PUBLISHED", now.plusDays(2), now);
+		saveSchedule(pausedBeforeOpen, now.plusDays(5), "PAUSED");
+		Long paused = savePerformance("일시 중지", "CONCERT", "PUBLISHED");
+		saveSeat(saveSchedule(paused, now.plusDays(3), "PAUSED"), "AVAILABLE");
+		Long postponed = savePerformance("일정 미정", "CONCERT", "PUBLISHED");
+		saveSeat(saveSchedule(postponed, now.minusDays(1), "POSTPONED"), "AVAILABLE");
+
+		// 판매 종료 시각이 지남, 마지막 회차가 시작됨, 회차가 모두 취소됨
+		Long closed = savePerformance("판매 마감", "CONCERT", "PUBLISHED");
+		saveSeat(saveSchedule(closed, now.plusDays(3), "ON_SALE"), "AVAILABLE");
+		jdbc.update("UPDATE performance SET sale_close_at = ? WHERE id = ?", now.minusHours(1), closed);
+		Long started = savePerformance("공연 시작됨", "CONCERT", "PUBLISHED");
+		saveSeat(saveSchedule(started, now.minusHours(1), "ON_SALE"), "AVAILABLE");
+		Long canceled = savePerformance("회차 취소", "CONCERT", "PUBLISHED");
+		saveSeat(saveSchedule(canceled, now.plusDays(3), "CANCELED"), "AVAILABLE");
+
+		String all = getList("").getResponse().getContentAsString();
+		List<String> computedOnSale = JsonPath.read(all, "$.data.content[?(@.saleStatus=='ON_SALE')].title");
+		List<String> computedUpcoming = JsonPath.read(all, "$.data.content[?(@.saleStatus=='UPCOMING')].title");
+
+		assertThat(titles(getList("?saleStatus=ON_SALE"))).containsExactlyInAnyOrderElementsOf(computedOnSale)
+			.containsExactly("판매 중");
+		assertThat(titles(getList("?saleStatus=UPCOMING&sort=SALE_OPEN")))
+			.containsExactlyInAnyOrderElementsOf(computedUpcoming)
+			.containsExactly("오픈 예정", "늦게 열림");
+		// 개수 쿼리에도 같은 조건이 걸려야 페이지 수가 맞는다
+		Integer total = JsonPath.read(getList("?saleStatus=UPCOMING").getResponse().getContentAsString(),
+			"$.data.totalElements");
+		assertThat(total).isEqualTo(2);
+	}
 }

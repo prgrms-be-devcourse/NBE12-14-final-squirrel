@@ -19,6 +19,7 @@ import com.squirrel.tickting.domain.performance.infra.repository.UserPerformance
 import com.squirrel.tickting.domain.performance.type.Genre;
 import com.squirrel.tickting.domain.performance.type.SaleStatus;
 import com.squirrel.tickting.domain.performance.type.ScheduleStatus;
+import com.squirrel.tickting.domain.performance.type.UserPerformanceSaleFilter;
 import com.squirrel.tickting.domain.performance.type.UserPerformanceSortType;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.PerformanceExceptionCode;
@@ -50,6 +51,7 @@ public class UserPerformanceService {
 	/**
 	 * 공개된 공연 목록·검색. 장르를 주지 않으면(null) 전체 장르이고, 지역을 주지 않으면(null·공백) 전체 지역이다.
 	 * 지역은 공연장에 있어서 공연장을 조인해서 지역이 정확히 같은 공연만 찾는다. 검색어는 제목·출연진의 부분 일치다.
+	 * saleFilter 를 주면 그 판매 상태인 공연만 나온다. (null 이면 거르지 않는다. 거르는 조건은 리포지토리 쿼리에 있다)
 	 * pageable 은 페이지 번호와 크기만 쓰고, 정렬은 sortType 으로만 정한다.
 	 *
 	 * 응답에 쓰는 값은 쿼리 한 번(과 개수 쿼리)으로 읽는다. 첫·마지막 회차 일시와 남은 좌석 여부는 쿼리 안에서 계산하고,
@@ -63,7 +65,7 @@ public class UserPerformanceService {
 	 */
 	@Transactional(readOnly = true)
 	public Page<UserPerformanceResponse.Summary> getPublishedList(Genre genre, String region, String keyword,
-		UserPerformanceSortType sortType, Pageable pageable) {
+		UserPerformanceSaleFilter saleFilter, UserPerformanceSortType sortType, Pageable pageable) {
 		LocalDateTime now = LocalDateTime.now();
 		boolean allGenres = genre == null;
 		boolean allRegions = region == null || region.isBlank();
@@ -72,7 +74,8 @@ public class UserPerformanceService {
 		// 장르·지역을 고르지 않았을 때 넘기는 값은 쿼리가 보지 않는다. (null 파라미터는 PostgreSQL 에서 타입 오류를 낸다)
 		Page<PublishedRow> rows = userPerformanceRepository.findPublished(allGenres,
 			allGenres ? Genre.values()[0] : genre, allRegions, allRegions ? "" : region.trim(),
-			LikeUtil.containsPattern(keyword), now, sorted);
+			LikeUtil.containsPattern(keyword), saleFilter == null, saleFilter == UserPerformanceSaleFilter.UPCOMING,
+			now, sorted);
 		return rows.map(row -> UserPerformanceResponse.Summary.from(row, SaleStatus.of(row.saleOpenAt(),
 			row.saleCloseAt(), row.lastStartAt(), row.paused(), row.postponed(), row.hasAvailableSeat(), now)));
 	}

@@ -27,8 +27,16 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 	 * 공연 엔티티를 읽으면 쓰지 않는 컬럼(긴 text 3개 등)과 회차·공연장 지연 로딩 쿼리가 따라와서 앱 CPU 가 컸다. (부하 테스트 JFR)
 	 * 첫·마지막 회차 일시(취소된 회차는 뺀다), "일시 중지 상태인지", "일정 미정 연기 상태인지", "판매 가능 좌석이 있는지"는
 	 * 공연마다 서브쿼리로 계산한다. 중지·좌석은 아직 시작 전인 회차만 보고, 미정 연기 회차는 원래 일시가 지나도 센다. 좌석은 판매 중(ON_SALE) 회차 것만 센다. (중지한 회차의 좌석은 지금 살 수 없다)
-	 * 정렬이 공연 테이블의 값(등록 시각)이라 DB 에서 정렬과 페이지 자르기가 끝난다.
+	 * 정렬이 공연 테이블의 값(등록 시각·판매 오픈 시각)이라 DB 에서 정렬과 페이지 자르기가 끝난다.
 	 *
+	 *   - anySale, upcoming: 판매 상태로 거른다. 거르지 않으면 anySale 이 true 이고 upcoming 은 보지 않는다. (null 파라미터를 피하려고 플래그 둘로 받는다)
+	 *     판매 상태는 저장하지 않고 SaleStatus.of 로 계산하므로, 페이지를 자르기 전에 거르려고 같은 규칙을 여기 WHERE 에 한 번 더 쓴다.
+	 *     회차 상태가 판매 중·일시 중지·연기·취소 넷뿐이라 SaleStatus.of 를 따지면 조건이 이렇게 줄어든다.
+	 *       판매 중(ON_SALE)  = 판매 종료 전 + 판매 오픈 뒤 + 아직 시작하지 않은 판매 중 회차에 판매 가능 좌석이 있음
+	 *       오픈 예정(UPCOMING) = 판매 종료 전 + 판매 오픈 전 + 아직 시작하지 않은 판매 중 회차가 있음
+	 *     그런 회차가 있으면 일시 중지·연기·마지막 회차 시작은 저절로 아니게 된다. SaleStatus.of 를 바꾸면 이 조건도 같이 고친다.
+	 *     (UserPerformanceListApiTest 가 필터 결과의 판매 상태가 요청한 상태와 같은지 확인한다)
+	 *     회차는 (performance_id, start_at) 인덱스, 좌석은 판매 가능 좌석 부분 인덱스를 타서 공연 3천 개에서도 수 ms 였다. (2026-12-03 로컬 측정)
 	 *   - allGenres, genre: 장르를 고르지 않으면 allGenres 가 true 이고 genre 는 보지 않는다. (아무 값이나 넘긴다. null 파라미터는 PostgreSQL 에서 타입 오류를 낸다)
 	 *     IN 에 장르 목록을 넘기면 목록 길이마다 쿼리 번역이 새로 일어나서(계획 캐시가 안 걸린다) 앱 CPU 를 썼다. 그래서 값 하나와 플래그로 받는다.
 	 *   - allRegions, region: 지역은 공연장에 있어서 공연장을 LEFT JOIN 해서 지역이 같은 공연만 찾는다. (공연장 행이 없는 공연도 지역을 안 고르면 나온다)
@@ -85,6 +93,18 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		  AND (:allGenres = true OR p.genre = :genre)
 		  AND (:allRegions = true OR v.region = :region)
 		  AND (LOWER(p.title) LIKE :pattern ESCAPE '!' OR LOWER(p.castInfo) LIKE :pattern ESCAPE '!')
+		  AND (:anySale = true OR (
+		        p.saleCloseAt > :now
+		        AND ((:upcoming = true AND p.saleOpenAt > :now) OR (:upcoming = false AND p.saleOpenAt <= :now))
+		        AND EXISTS (
+		          SELECT 1 FROM PerformanceSchedule s
+		           WHERE s.performance.id = p.id
+		             AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+		             AND s.startAt > :now
+		             AND (:upcoming = true OR EXISTS (
+		               SELECT 1 FROM ScheduleSeat seat
+		                WHERE seat.scheduleId = s.id
+		                  AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE)))))
 		""",
 		countQuery = """
 			SELECT COUNT(p)
@@ -94,6 +114,18 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 			  AND (:allGenres = true OR p.genre = :genre)
 			  AND (:allRegions = true OR v.region = :region)
 			  AND (LOWER(p.title) LIKE :pattern ESCAPE '!' OR LOWER(p.castInfo) LIKE :pattern ESCAPE '!')
+			  AND (:anySale = true OR (
+			        p.saleCloseAt > :now
+			        AND ((:upcoming = true AND p.saleOpenAt > :now) OR (:upcoming = false AND p.saleOpenAt <= :now))
+			        AND EXISTS (
+			          SELECT 1 FROM PerformanceSchedule s
+			           WHERE s.performance.id = p.id
+			             AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+			             AND s.startAt > :now
+			             AND (:upcoming = true OR EXISTS (
+			               SELECT 1 FROM ScheduleSeat seat
+			                WHERE seat.scheduleId = s.id
+			                  AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE)))))
 			""")
 	Page<PublishedRow> findPublished(
 		@Param("allGenres") boolean allGenres,
@@ -101,6 +133,8 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		@Param("allRegions") boolean allRegions,
 		@Param("region") String region,
 		@Param("pattern") String pattern,
+		@Param("anySale") boolean anySale,
+		@Param("upcoming") boolean upcoming,
 		@Param("now") LocalDateTime now,
 		Pageable pageable
 	);
