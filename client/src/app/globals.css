@@ -107,10 +107,32 @@ body {
   pointer-events: none;
 }
 
+/* 메인 배너의 남은 시간 막대. 다 차면(animationend) 다음 배너로 넘어간다 */
+@keyframes banner-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.banner-progress {
+  animation: banner-progress linear both;
+}
+.banner:hover .banner-progress,
+.banner:has(:focus-visible) .banner-progress {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .skeleton {
     animation: none;
+  }
+  /* 막대가 끝나지 않으니 자동으로 넘어가지도 않는다 */
+  .banner-progress {
+    animation: none;
+    width: 100%;
   }
 }
 

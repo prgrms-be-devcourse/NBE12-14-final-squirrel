@@ -3,6 +3,7 @@ package com.squirrel.tickting.domain.performance.controller;
 import com.squirrel.tickting.domain.performance.cache.UserPerformanceCache;
 import com.squirrel.tickting.domain.performance.dto.UserPerformanceResponse;
 import com.squirrel.tickting.domain.performance.type.Genre;
+import com.squirrel.tickting.domain.performance.type.UserPerformanceSaleFilter;
 import com.squirrel.tickting.domain.performance.type.UserPerformanceSortType;
 import com.squirrel.tickting.global.response.ApiResponse;
 import com.squirrel.tickting.global.response.PageResponse;
@@ -36,7 +37,8 @@ public class UserPerformanceController {
 	@Operation(summary = "공연 목록·검색",
 		description = "공개된 공연을 보여 준다. 장르를 주지 않으면 전체, 주면 그 장르만 나온다. "
 			+ "지역(region)은 공연장 지역과 정확히 같은 것만, 검색어(keyword)는 제목·출연진에 들어 있는 것을 찾는다. "
-			+ "정렬은 지금은 LATEST(최신 등록순)만 있고, 한 번에 최대 20개까지 준다.")
+			+ "판매 상태(saleStatus)는 ON_SALE(판매 중, 남은 좌석 있음)·UPCOMING(오픈 예정)만 거를 수 있다. "
+			+ "정렬은 LATEST(최신 등록순)·SALE_OPEN(판매 오픈 임박순)이고, 한 번에 최대 20개까지 준다.")
 	@GetMapping
 	public ResponseEntity<ApiResponse<PageResponse<UserPerformanceResponse.Summary>>> list(
 		@Parameter(description = "장르. 비우면 전체")
@@ -45,6 +47,8 @@ public class UserPerformanceController {
 		@RequestParam(required = false) String region,
 		@Parameter(description = "검색어. 제목·출연진 부분 일치, 대소문자 무시. 비우면 전체")
 		@RequestParam(required = false) String keyword,
+		@Parameter(description = "판매 상태. 비우면 전체")
+		@RequestParam(required = false) UserPerformanceSaleFilter saleStatus,
 		@Parameter(description = "정렬. 기본 LATEST")
 		@RequestParam(defaultValue = "LATEST") UserPerformanceSortType sort,
 		@PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable
@@ -53,7 +57,7 @@ public class UserPerformanceController {
 		Pageable pageRequest = PageRequest.of(pageable.getPageNumber(),
 			Math.min(pageable.getPageSize(), MAX_PAGE_SIZE));
 
-		PageResponse<UserPerformanceResponse.Summary> response = userPerformanceCache.getPublishedList(genre, region, keyword, sort,
+		PageResponse<UserPerformanceResponse.Summary> response = userPerformanceCache.getPublishedList(genre, region, keyword, saleStatus, sort,
 			pageRequest);
 		return ResponseEntity.ok(ApiResponse.success(response));
 	}
