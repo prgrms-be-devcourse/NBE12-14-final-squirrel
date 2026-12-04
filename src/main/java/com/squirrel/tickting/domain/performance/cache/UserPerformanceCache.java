@@ -3,6 +3,7 @@ package com.squirrel.tickting.domain.performance.cache;
 import com.squirrel.tickting.domain.performance.dto.UserPerformanceResponse;
 import com.squirrel.tickting.domain.performance.service.UserPerformanceService;
 import com.squirrel.tickting.domain.performance.type.Genre;
+import com.squirrel.tickting.domain.performance.type.UserPerformanceSaleFilter;
 import com.squirrel.tickting.domain.performance.type.UserPerformanceSortType;
 import com.squirrel.tickting.global.cache.ReadCache;
 import com.squirrel.tickting.global.response.PageResponse;
@@ -38,20 +39,21 @@ public class UserPerformanceCache {
 	private final PerformanceCacheProperties properties;
 	private final UserPerformanceService userPerformanceService;
 
-	/** 장르·지역·정렬·페이지가 같으면 같은 응답이다. 검색어가 있으면 캐시하지 않는다. */
+	/** 장르·지역·판매 상태·정렬·페이지가 같으면 같은 응답이다. 검색어가 있으면 캐시하지 않는다. */
 	public PageResponse<UserPerformanceResponse.Summary> getPublishedList(Genre genre, String region, String keyword,
-		UserPerformanceSortType sortType, Pageable pageable) {
+		UserPerformanceSaleFilter saleFilter, UserPerformanceSortType sortType, Pageable pageable) {
 		String trimmedRegion = region == null ? "" : region.trim();
 		boolean hasKeyword = keyword != null && !keyword.isBlank();
 		if (hasKeyword || trimmedRegion.length() > MAX_CACHED_REGION_LENGTH) {
-			return loadList(genre, region, keyword, sortType, pageable);
+			return loadList(genre, region, keyword, saleFilter, sortType, pageable);
 		}
 
-		String key = (genre == null ? "ALL" : genre.name()) + ":" + trimmedRegion + ":" + sortType.name()
+		String key = (genre == null ? "ALL" : genre.name()) + ":" + trimmedRegion + ":"
+			+ (saleFilter == null ? "ANY" : saleFilter.name()) + ":" + sortType.name()
 			+ ":" + pageable.getPageNumber() + ":" + pageable.getPageSize();
 		return readCache.getOrLoad("performance-list", key, properties.effective(properties.listTtl()),
 			new TypeReference<PageResponse<UserPerformanceResponse.Summary>>() {
-			}, () -> loadList(genre, region, keyword, sortType, pageable));
+			}, () -> loadList(genre, region, keyword, saleFilter, sortType, pageable));
 	}
 
 	public UserPerformanceResponse.Detail getPublishedDetail(Long performanceId) {
@@ -72,7 +74,8 @@ public class UserPerformanceCache {
 	}
 
 	private PageResponse<UserPerformanceResponse.Summary> loadList(Genre genre, String region, String keyword,
-		UserPerformanceSortType sortType, Pageable pageable) {
-		return PageResponse.from(userPerformanceService.getPublishedList(genre, region, keyword, sortType, pageable));
+		UserPerformanceSaleFilter saleFilter, UserPerformanceSortType sortType, Pageable pageable) {
+		return PageResponse.from(
+			userPerformanceService.getPublishedList(genre, region, keyword, saleFilter, sortType, pageable));
 	}
 }

@@ -5,6 +5,8 @@ import java.time.LocalDateTime;
 /**
  * 예매자에게 보여 주는 공연의 판매 상태. 저장하지 않고 조회할 때마다 계산한다. (3부: 저장하는 상태가 적을수록 값이 어긋나는 버그가 준다)
  * 공연 목록과 공연 상세가 같은 규칙을 쓰도록 계산을 여기 한 곳에 둔다.
+ * 단 목록을 판매 상태로 거르는 조건(판매 중·오픈 예정)은 페이지를 자르기 전에 걸러야 해서 UserPerformanceRepository.findPublished 에
+ * 한 번 더 있다. 이 규칙을 바꾸면 그 조건도 같이 고친다.
  */
 public enum SaleStatus {
 
