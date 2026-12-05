@@ -1,7 +1,7 @@
 package com.squirrel.tickting.domain.venue.facade;
 
 import com.squirrel.tickting.domain.venue.dto.AdminVenueRequest;
-import com.squirrel.tickting.domain.venue.dto.AdminVenueResponse;
+import com.squirrel.tickting.domain.venue.dto.VenueResponse;
 import com.squirrel.tickting.domain.audit.service.AuditLogCommand;
 import com.squirrel.tickting.domain.audit.service.AuditLogService;
 import com.squirrel.tickting.domain.audit.type.ActorType;
@@ -61,7 +61,7 @@ public class AdminVenueFacade {
 	private final TransactionTemplate transactionTemplate;
 
 	/** 지금 전부 취소하면 무엇이 취소되는지 보여 준다. 읽기만 한다. */
-	public AdminVenueResponse.Impact getImpact(Long venueId) {
+	public VenueResponse.Impact getImpact(Long venueId) {
 		return transactionTemplate.execute(status -> {
 			Venue venue = venueService.get(venueId);
 			List<PerformanceSchedule> targets = sellerScheduleService.findCancelableSchedulesOfVenue(venueId,
@@ -72,13 +72,13 @@ public class AdminVenueFacade {
 
 			Set<Performance> published = new LinkedHashSet<>(
 				targets.stream().map(PerformanceSchedule::getPerformance).toList());
-			List<AdminVenueResponse.ImpactPerformance> performances = Stream.concat(published.stream(), drafts.stream())
+			List<VenueResponse.ImpactPerformance> performances = Stream.concat(published.stream(), drafts.stream())
 				.map(performance -> impactPerformance(performance, targets, counts))
-				.sorted(Comparator.comparingLong(AdminVenueResponse.ImpactPerformance::refundTargetBookingCount)
+				.sorted(Comparator.comparingLong(VenueResponse.ImpactPerformance::refundTargetBookingCount)
 					.reversed()
-					.thenComparing(AdminVenueResponse.ImpactPerformance::performanceId))
+					.thenComparing(VenueResponse.ImpactPerformance::performanceId))
 				.toList();
-			return AdminVenueResponse.Impact.builder()
+			return VenueResponse.Impact.builder()
 				.venueId(venueId)
 				.name(venue.getName())
 				.status(venue.getStatus())
@@ -91,9 +91,9 @@ public class AdminVenueFacade {
 		});
 	}
 
-	private AdminVenueResponse.ImpactPerformance impactPerformance(Performance performance,
+	private VenueResponse.ImpactPerformance impactPerformance(Performance performance,
 		List<PerformanceSchedule> targets, List<PerformanceBookingCount> counts) {
-		return AdminVenueResponse.ImpactPerformance.builder()
+		return VenueResponse.ImpactPerformance.builder()
 			.performanceId(performance.getId())
 			.title(performance.getTitle())
 			.status(performance.getStatus())
@@ -113,7 +113,7 @@ public class AdminVenueFacade {
 	 * 공연장을 사용 중지한다. 새 일정만 막으면 공연장 상태만 바꾸고, 전부 취소하면 대상 회차까지 한 트랜잭션으로 취소한다.
 	 * 검사 순서: 요청 형식(DB 전) → 공연장 404 → (새 일정만 막기) 이미 중지 409 / (전부 취소) 락 → 대상 재확인 → 이미 중지인데 취소할 것 없음 409.
 	 */
-	public AdminVenueResponse.Deactivated deactivate(Long adminId, Long venueId, AdminVenueRequest.Deactivate request) {
+	public VenueResponse.Deactivated deactivate(Long adminId, Long venueId, AdminVenueRequest.Deactivate request) {
 		if (request.mode() == VenueDeactivationMode.BLOCK_NEW) {
 			return blockNew(adminId, venueId, request.reason());
 		}
@@ -132,7 +132,7 @@ public class AdminVenueFacade {
 		return result.response();
 	}
 
-	private AdminVenueResponse.Deactivated blockNew(Long adminId, Long venueId, String reason) {
+	private VenueResponse.Deactivated blockNew(Long adminId, Long venueId, String reason) {
 		return lockExecutor.execute(List.of(VenueLockNames.venue(venueId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
 				String name = venueService.get(venueId).getName();
@@ -143,7 +143,7 @@ public class AdminVenueFacade {
 			}));
 	}
 
-	private record CancelAllResult(AdminVenueResponse.Deactivated response, List<Long> changedPerformanceIds) {
+	private record CancelAllResult(VenueResponse.Deactivated response, List<Long> changedPerformanceIds) {
 	}
 
 	/** 감사 로그 저장이 실패하면 공연장·회차·공연 변경을 모두 되돌린다. */
@@ -193,9 +193,9 @@ public class AdminVenueFacade {
 			canceledPerformances.size(), bookingService.countRefundTargets(scheduleIds)), changed);
 	}
 
-	private AdminVenueResponse.Deactivated deactivated(Long venueId, String name, VenueDeactivationMode mode,
+	private VenueResponse.Deactivated deactivated(Long venueId, String name, VenueDeactivationMode mode,
 		int scheduleCount, int performanceCount, long refundCount) {
-		return AdminVenueResponse.Deactivated.builder()
+		return VenueResponse.Deactivated.builder()
 			.venueId(venueId)
 			.name(name)
 			.status(VenueStatus.INACTIVE)
@@ -207,14 +207,14 @@ public class AdminVenueFacade {
 	}
 
 	/** 사용을 재개한다. 전부 취소로 취소한 회차와 공연은 되돌리지 않는다. */
-	public AdminVenueResponse.Activated activate(Long adminId, Long venueId) {
+	public VenueResponse.Activated activate(Long adminId, Long venueId) {
 		return lockExecutor.execute(List.of(VenueLockNames.venue(venueId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
 				String name = venueService.get(venueId).getName();
 				venueService.activate(venueId, LocalDateTime.now());
 				saveVenueHistory(adminId, venueId, "ACTIVATE", VenueStatus.INACTIVE,
 					Map.of("status", VenueStatus.ACTIVE));
-				return new AdminVenueResponse.Activated(venueId, name, VenueStatus.ACTIVE);
+				return new VenueResponse.Activated(venueId, name, VenueStatus.ACTIVE);
 			}));
 	}
 
