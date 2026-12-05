@@ -23,13 +23,13 @@
 ```mermaid
 flowchart LR
     U[브라우저] --> V["Vercel<br/>Next.js (BFF)"]
-    V -->|"/api/* , SESSION 쿠키"| N
+    V -->|"/api/* , SESSION 쿠키"| L["ALB<br/>HTTPS"]
 
-    subgraph EC2["AWS EC2 (Docker Compose)"]
-        N[Nginx] --> A["Spring Boot<br/>Java 25"]
-        A --> R[("Redis<br/>세션·대기열·락")]
+    subgraph EC2["AWS EC2 (Docker)"]
+        L --> A["Spring Boot<br/>Java 25"]
     end
 
+    A --> R[("ElastiCache Redis<br/>세션·대기열·락")]
     A --> DB[("RDS<br/>PostgreSQL")]
     A --> S3[(S3<br/>이미지)]
     A --> T[토스페이먼츠]
@@ -38,13 +38,13 @@ flowchart LR
 ```
 
 - 브라우저는 Spring을 직접 부르지 않고 Next.js 서버(BFF)를 거칩니다. 로그인은 Redis 세션(`SESSION` 쿠키)입니다.
-- 앱은 상태를 갖지 않아 여러 대로 늘릴 수 있습니다. (내 PC에서 앱 2대 + Nginx로 확인: [doc/local-multi-server.md](doc/local-multi-server.md))
+- 앱은 상태를 갖지 않아 여러 대로 늘릴 수 있습니다. 세션·락·대기열이 서버 밖 Redis에 있어서 로드밸런서가 어느 서버로 보내도 같은 결과가 나옵니다. (운영 배포 구조: [deploy/README.md](deploy/README.md), 내 PC에서 앱 2대 + Nginx로 확인: [doc/local-multi-server.md](doc/local-multi-server.md))
 
 **CI/CD** (GitHub Actions)
 
 ```
 PR, dev 머지  → 빌드 + 전체 테스트(Testcontainers) + JaCoCo 커버리지
-main 머지     → 이미지 빌드 → Docker Hub → EC2에서 deploy.sh로 교체 (실패하면 이전 이미지로 되돌림)
+Deploy 실행   → (Actions 탭에서 main으로 직접 실행) 이미지 빌드 → Docker Hub → 서버마다 deploy.sh로 교체 (실패하면 이전 이미지로 되돌림)
 client 변경   → Vercel CLI로 프론트 배포
 ```
 

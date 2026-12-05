@@ -83,7 +83,7 @@ public class UserMemberService {
 
 	/**
 	 * 로그인한 예매자 본인의 정보. 탈퇴한 회원이면 USER_NOT_FOUND.
-	 * 정지(SUSPENDED)된 회원은 막지 않는다. 자기 정보를 읽기만 하는 것이라 위험하지 않고, 로그인과 토큰 재발급에서 이미 막힌다.
+	 * 정지(SUSPENDED)된 회원은 막지 않는다. 자기 정보를 읽기만 하는 것이라 위험하지 않고, 새 로그인은 이미 막힌다.
 	 */
 	@Transactional(readOnly = true)
 	public UserMember getMe(Long userId) {
@@ -94,7 +94,7 @@ public class UserMemberService {
 	/**
 	 * 내 정보 수정. 닉네임·휴대폰·프로필 이미지를 받은 값으로 통째로 바꾼다. 탈퇴한 회원이면 USER_NOT_FOUND.
 	 * 바뀐 값은 변경 감지로 저장되고, 수정 일시(updated_at)는 Auditing 이 커밋할 때 채운다.
-	 * 정지된 회원도 막지 않는다. 모두 다시 고칠 수 있는 값이고, 로그인과 재발급에서 이미 막힌다.
+	 * 정지된 회원도 막지 않는다. 모두 다시 고칠 수 있는 값이고, 새 로그인은 이미 막힌다.
 	 * 지난 예매의 주문자 이름·연락처는 예매할 때 따로 저장한 값이라 바뀌지 않는다.
 	 */
 	@Transactional
