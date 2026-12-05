@@ -98,4 +98,9 @@ public class PerformanceSchedule extends BaseTimeEntity {
 	public Optional<SchedulePostponement> findLatestPostponement() {
 		return postponements.stream().findFirst();
 	}
+
+	/** 취소할 수 있는 회차인가. 일정 미정이면 원래 일시가 지났어도 시작하지 않은 것으로 본다. cancelAll 의 조건과 같아야 한다. */
+	public boolean isCancelable(LocalDateTime now) {
+		return status == ScheduleStatus.POSTPONED || startAt.isAfter(now);
+	}
 }

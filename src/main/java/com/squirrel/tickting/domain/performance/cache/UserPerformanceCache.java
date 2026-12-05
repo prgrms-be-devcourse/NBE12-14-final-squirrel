@@ -1,6 +1,6 @@
 package com.squirrel.tickting.domain.performance.cache;
 
-import com.squirrel.tickting.domain.performance.dto.UserPerformanceResponse;
+import com.squirrel.tickting.domain.performance.dto.PerformanceResponse;
 import com.squirrel.tickting.domain.performance.service.UserPerformanceService;
 import com.squirrel.tickting.domain.performance.type.Genre;
 import com.squirrel.tickting.domain.performance.type.UserPerformanceSaleFilter;
@@ -40,7 +40,7 @@ public class UserPerformanceCache {
 	private final UserPerformanceService userPerformanceService;
 
 	/** 장르·지역·판매 상태·정렬·페이지가 같으면 같은 응답이다. 검색어가 있으면 캐시하지 않는다. */
-	public PageResponse<UserPerformanceResponse.Summary> getPublishedList(Genre genre, String region, String keyword,
+	public PageResponse<PerformanceResponse.Summary> getPublishedList(Genre genre, String region, String keyword,
 		UserPerformanceSaleFilter saleFilter, UserPerformanceSortType sortType, Pageable pageable) {
 		String trimmedRegion = region == null ? "" : region.trim();
 		boolean hasKeyword = keyword != null && !keyword.isBlank();
@@ -52,13 +52,13 @@ public class UserPerformanceCache {
 			+ (saleFilter == null ? "ANY" : saleFilter.name()) + ":" + sortType.name()
 			+ ":" + pageable.getPageNumber() + ":" + pageable.getPageSize();
 		return readCache.getOrLoad("performance-list", key, properties.effective(properties.listTtl()),
-			new TypeReference<PageResponse<UserPerformanceResponse.Summary>>() {
+			new TypeReference<PageResponse<PerformanceResponse.Summary>>() {
 			}, () -> loadList(genre, region, keyword, saleFilter, sortType, pageable));
 	}
 
-	public UserPerformanceResponse.Detail getPublishedDetail(Long performanceId) {
+	public PerformanceResponse.Detail getPublishedDetail(Long performanceId) {
 		return readCache.getOrLoad(DETAIL, String.valueOf(performanceId),
-			properties.effective(properties.detailTtl()), new TypeReference<UserPerformanceResponse.Detail>() {
+			properties.effective(properties.detailTtl()), new TypeReference<PerformanceResponse.Detail>() {
 			}, () -> userPerformanceService.getPublishedDetail(performanceId));
 	}
 
@@ -67,13 +67,13 @@ public class UserPerformanceCache {
 		readCache.evict(DETAIL, String.valueOf(performanceId));
 	}
 
-	public UserPerformanceResponse.ZoneSummary getZoneSummary(Long scheduleId) {
+	public PerformanceResponse.ZoneSummary getZoneSummary(Long scheduleId) {
 		return readCache.getOrLoad("schedule-zones", String.valueOf(scheduleId),
-			properties.effective(properties.zoneSummaryTtl()), new TypeReference<UserPerformanceResponse.ZoneSummary>() {
+			properties.effective(properties.zoneSummaryTtl()), new TypeReference<PerformanceResponse.ZoneSummary>() {
 			}, () -> userPerformanceService.getZoneSummary(scheduleId));
 	}
 
-	private PageResponse<UserPerformanceResponse.Summary> loadList(Genre genre, String region, String keyword,
+	private PageResponse<PerformanceResponse.Summary> loadList(Genre genre, String region, String keyword,
 		UserPerformanceSaleFilter saleFilter, UserPerformanceSortType sortType, Pageable pageable) {
 		return PageResponse.from(
 			userPerformanceService.getPublishedList(genre, region, keyword, saleFilter, sortType, pageable));

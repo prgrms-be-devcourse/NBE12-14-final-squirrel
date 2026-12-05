@@ -1,6 +1,7 @@
 package com.squirrel.tickting.domain.performance.infra.entity;
 
 import com.squirrel.tickting.domain.performance.type.ZoneAssignmentStatus;
+import com.squirrel.tickting.domain.venue.infra.entity.VenueZone;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,6 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.Comparator;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -56,5 +59,19 @@ public class ZoneGrade {
 	public void assign(ZoneAssignmentStatus assignmentStatus, SeatGrade grade) {
 		this.assignmentStatus = assignmentStatus;
 		this.grade = grade;
+	}
+
+	/** 구역 설정은 공연장 구역 번호로만 연결(논리 FK)돼서 맞는 구역이 없으면 데이터가 깨진 것이다. 조용히 빼지 않고 서버 오류로 드러낸다. */
+	public static List<VenueZone> zonesOf(List<ZoneGrade> zoneGrades, ZoneAssignmentStatus status,
+		List<VenueZone> venueZones) {
+		return zoneGrades.stream()
+			.filter(zoneGrade -> zoneGrade.getAssignmentStatus() == status)
+			.map(zoneGrade -> venueZones.stream()
+				.filter(venueZone -> venueZone.getId().equals(zoneGrade.getZoneId()))
+				.findFirst()
+				.orElseThrow(() -> new IllegalStateException(
+					"구역 설정이 가리키는 공연장 구역이 없습니다. zoneId=" + zoneGrade.getZoneId())))
+			.sorted(Comparator.comparing(VenueZone::getSortOrder).thenComparing(VenueZone::getId))
+			.toList();
 	}
 }

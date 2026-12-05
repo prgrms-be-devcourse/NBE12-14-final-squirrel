@@ -21,6 +21,7 @@ import com.squirrel.tickting.domain.performance.service.PerformanceLockNames;
 import com.squirrel.tickting.domain.performance.service.PerformanceProperties;
 import com.squirrel.tickting.domain.performance.service.ScheduleSeatService;
 import com.squirrel.tickting.domain.performance.service.SellerPerformanceService;
+import com.squirrel.tickting.domain.performance.service.SellerScheduleService;
 import com.squirrel.tickting.domain.performance.type.PerformanceStatus;
 import com.squirrel.tickting.domain.performance.type.ScheduleStatus;
 import com.squirrel.tickting.domain.performance.type.SeatGradeName;
@@ -63,6 +64,7 @@ public class SellerPerformanceFacade {
 	private static final String ACTION_UPDATE = "UPDATE";
 
 	private final SellerPerformanceService sellerPerformanceService;
+	private final SellerScheduleService sellerScheduleService;
 	private final UserPerformanceCache userPerformanceCache;
 	private final VenueService venueService;
 	private final CancelPolicyService cancelPolicyService;
@@ -138,7 +140,7 @@ public class SellerPerformanceFacade {
 		boolean runningTimeIncreased = request.runningTime() > performance.getRunningTime();
 		if (venueChanged || runningTimeIncreased) {
 			Long targetVenueId = venueChanged ? request.venueId() : performance.getVenueId();
-			sellerPerformanceService.validateNoOverlap(performanceId, targetVenueId, request.runningTime());
+			sellerScheduleService.validateNoOverlap(performanceId, targetVenueId, request.runningTime());
 		}
 
 		// 엔티티와 이미지를 덮어쓰기 전에 읽어 둔다.
@@ -295,7 +297,7 @@ public class SellerPerformanceFacade {
 		return lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId), VenueLockNames.venue(venueId)),
 			properties.lockWait(), () -> transactionTemplate.execute(status -> {
-				SellerPerformanceResponse.ScheduleCreated created = sellerPerformanceService.addSchedule(businessId,
+				SellerPerformanceResponse.ScheduleCreated created = sellerScheduleService.addSchedule(businessId,
 					performanceId, venueId, request.startAt());
 				saveHistory(businessId, actorId, TARGET_SCHEDULE, created.scheduleId(), ACTION_CREATE, null,
 					Map.of("performanceId", performanceId, "startAt", created.startAt(),
@@ -306,10 +308,10 @@ public class SellerPerformanceFacade {
 
 	/** 스케줄러의 자동 생성은 사람의 행동이 아니라 감사 로그를 남기지 않는다. */
 	public SellerPerformanceResponse.SeatsGenerated generateSeats(Long businessId, Long actorId, Long scheduleId) {
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 		return lockExecutor.execute(List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				SellerPerformanceResponse.SeatsGenerated generated = sellerPerformanceService.generateSeats(scheduleId);
+				SellerPerformanceResponse.SeatsGenerated generated = sellerScheduleService.generateSeats(scheduleId);
 				saveHistory(businessId, actorId, TARGET_SCHEDULE, scheduleId, "SEAT_GENERATE", null,
 					Map.of("performanceId", performanceId, "totalSeats", generated.totalSeats(),
 						"availableSeats", generated.availableSeats(), "blockedSeats", generated.blockedSeats()));
@@ -323,12 +325,12 @@ public class SellerPerformanceFacade {
 	 */
 	public SellerPerformanceResponse.ScheduleSaleChanged pauseSchedules(Long businessId, Long actorId,
 		Long performanceId, SellerPerformanceRequest.SchedulePause request) {
-		sellerPerformanceService.validateScheduleSelection(request.all(), request.scheduleIds());
+		sellerScheduleService.validateScheduleSelection(request.all(), request.scheduleIds());
 		sellerPerformanceService.getMinePerformance(businessId, performanceId);
 		SellerPerformanceResponse.ScheduleSaleChanged response = lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				SellerPerformanceService.ScheduleSaleChange change = sellerPerformanceService.pauseSchedules(businessId,
+				SellerScheduleService.ScheduleSaleChange change = sellerScheduleService.pauseSchedules(businessId,
 					performanceId, request);
 				for (PerformanceSchedule schedule : change.changed()) {
 					saveHistory(businessId, actorId, TARGET_SCHEDULE, schedule.getId(), "PAUSE",
@@ -345,12 +347,12 @@ public class SellerPerformanceFacade {
 	/** 지운 중지 사유는 감사 로그의 바꾸기 전 값에 남는다. 락과 검사 순서는 중지와 같다. */
 	public SellerPerformanceResponse.ScheduleSaleChanged resumeSchedules(Long businessId, Long actorId,
 		Long performanceId, SellerPerformanceRequest.ScheduleResume request) {
-		sellerPerformanceService.validateScheduleSelection(request.all(), request.scheduleIds());
+		sellerScheduleService.validateScheduleSelection(request.all(), request.scheduleIds());
 		sellerPerformanceService.getMinePerformance(businessId, performanceId);
 		SellerPerformanceResponse.ScheduleSaleChanged response = lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				SellerPerformanceService.ScheduleSaleChange change = sellerPerformanceService.resumeSchedules(businessId,
+				SellerScheduleService.ScheduleSaleChange change = sellerScheduleService.resumeSchedules(businessId,
 					performanceId, request);
 				for (PerformanceSchedule schedule : change.changed()) {
 					saveHistory(businessId, actorId, TARGET_SCHEDULE, schedule.getId(), "RESUME",
@@ -370,26 +372,26 @@ public class SellerPerformanceFacade {
 	 */
 	public SellerPerformanceResponse.SchedulePostponed postponeSchedule(Long businessId, Long actorId, Long scheduleId,
 		SellerPerformanceRequest.SchedulePostpone request) {
-		sellerPerformanceService.validateFreeCancelUntil(request.newStartAt(), request.freeCancelUntil());
+		sellerScheduleService.validateFreeCancelUntil(request.newStartAt(), request.freeCancelUntil());
 		return changePostponement(businessId, actorId, scheduleId, "POSTPONE",
-			() -> sellerPerformanceService.postpone(businessId, actorId, scheduleId, request));
+			() -> sellerScheduleService.postpone(businessId, actorId, scheduleId, request));
 	}
 
 	/** 락과 검사 순서는 연기와 같다. */
 	public SellerPerformanceResponse.SchedulePostponed confirmPostponement(Long businessId, Long actorId,
 		Long scheduleId, SellerPerformanceRequest.SchedulePostponeConfirm request) {
-		sellerPerformanceService.validateFreeCancelUntil(request.newStartAt(), request.freeCancelUntil());
+		sellerScheduleService.validateFreeCancelUntil(request.newStartAt(), request.freeCancelUntil());
 		return changePostponement(businessId, actorId, scheduleId, "POSTPONE_CONFIRM",
-			() -> sellerPerformanceService.confirmPostponement(businessId, scheduleId, request));
+			() -> sellerScheduleService.confirmPostponement(businessId, scheduleId, request));
 	}
 
 	private SellerPerformanceResponse.SchedulePostponed changePostponement(Long businessId, Long actorId,
-		Long scheduleId, String action, Supplier<SellerPerformanceService.PostponementChange> change) {
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		Long scheduleId, String action, Supplier<SellerScheduleService.PostponementChange> change) {
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 		SellerPerformanceResponse.SchedulePostponed response = lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				SellerPerformanceService.PostponementChange changed = change.get();
+				SellerScheduleService.PostponementChange changed = change.get();
 				saveHistory(businessId, actorId, TARGET_SCHEDULE, scheduleId, action,
 					Map.of("performanceId", changed.performanceId(), "status", changed.previousStatus(),
 						"startAt", changed.previousStartAt()),
@@ -402,7 +404,7 @@ public class SellerPerformanceFacade {
 	}
 
 	/** 연기·확정 로그의 바꾼 뒤 값. 일정 미정이면 일시와 마감이 null 이라 Map.of 를 쓰지 않는다. */
-	private Map<String, Object> postponementValues(SellerPerformanceService.PostponementChange changed) {
+	private Map<String, Object> postponementValues(SellerScheduleService.PostponementChange changed) {
 		SellerPerformanceResponse.Postponement postponement = changed.response().postponement();
 		Map<String, Object> values = new LinkedHashMap<>();
 		values.put("performanceId", changed.performanceId());
@@ -430,7 +432,7 @@ public class SellerPerformanceFacade {
 	 */
 	public SellerPerformanceResponse.ScheduleUpdated updateSchedule(Long businessId, Long actorId, Long scheduleId,
 		SellerPerformanceRequest.ScheduleSave request) {
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 
 		return lockExecutor.execute(List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(
@@ -441,14 +443,14 @@ public class SellerPerformanceFacade {
 	private SellerPerformanceResponse.ScheduleUpdated updateScheduleInTransaction(Long businessId, Long actorId,
 		Long scheduleId, LocalDateTime startAt) {
 		LocalDateTime now = LocalDateTime.now();
-		PerformanceSchedule schedule = sellerPerformanceService.getMySchedule(businessId, scheduleId);
-		sellerPerformanceService.validateReschedulable(schedule, now);
+		PerformanceSchedule schedule = sellerScheduleService.getMySchedule(businessId, scheduleId);
+		sellerScheduleService.validateReschedulable(schedule, now);
 		// 값이 바뀌지 않으면 예매가 있어도 막을 것이 없다.
 		if (schedule.getStartAt().equals(startAt)) {
-			return sellerPerformanceService.unchangedScheduleResponse(schedule);
+			return sellerScheduleService.unchangedScheduleResponse(schedule);
 		}
 		Performance performance = schedule.getPerformance();
-		sellerPerformanceService.validateRescheduleStartAt(performance, startAt, now);
+		sellerScheduleService.validateRescheduleStartAt(performance, startAt, now);
 		// 작성 중 공연은 예매가 있을 수 없어 묻지 않는다.
 		if (performance.getStatus() == PerformanceStatus.PUBLISHED && bookingService.existsNotExpired(scheduleId)) {
 			throw new BusinessException(PerformanceExceptionCode.SCHEDULE_HAS_BOOKING);
@@ -456,7 +458,7 @@ public class SellerPerformanceFacade {
 		// 저장은 일괄 UPDATE 라 바꾸기 전 값을 먼저 읽어 둔다.
 		Long performanceId = performance.getId();
 		LocalDateTime previousStartAt = schedule.getStartAt();
-		SellerPerformanceResponse.ScheduleUpdated updated = sellerPerformanceService.reschedule(businessId, schedule,
+		SellerPerformanceResponse.ScheduleUpdated updated = sellerScheduleService.reschedule(businessId, schedule,
 			startAt, now);
 		saveHistory(businessId, actorId, TARGET_SCHEDULE, scheduleId, ACTION_UPDATE,
 			Map.of("performanceId", performanceId, "startAt", previousStartAt),
@@ -470,15 +472,15 @@ public class SellerPerformanceFacade {
 	 */
 	public SellerPerformanceResponse.ScheduleCanceled cancelSchedule(Long businessId, Long actorId, Long scheduleId,
 		SellerPerformanceRequest.Cancel request) {
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 
 		SellerPerformanceResponse.ScheduleCanceled response = lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				PerformanceSchedule schedule = sellerPerformanceService.getMySchedule(businessId, scheduleId);
+				PerformanceSchedule schedule = sellerScheduleService.getMySchedule(businessId, scheduleId);
 				// 일괄 UPDATE 는 엔티티에 반영되지 않아, 이 값은 취소하기 전 상태다.
 				ScheduleStatus before = schedule.getStatus();
-				sellerPerformanceService.cancelSchedule(schedule, request.reason(), LocalDateTime.now());
+				sellerScheduleService.cancelSchedule(schedule, request.reason(), LocalDateTime.now());
 				// 감사 로그 저장이 실패하면 취소도 되돌린다. 누가 취소했는지 남지 않은 채 환불 대상이 되면 안 된다.
 				saveHistory(businessId, actorId, TARGET_SCHEDULE, scheduleId, "CANCEL",
 					Map.of("performanceId", performanceId, "status", before),
@@ -552,13 +554,13 @@ public class SellerPerformanceFacade {
 	 */
 	private SellerPerformanceResponse.ReservationChanged changeSeatReservation(Long businessId, Long actorId,
 		Long scheduleId, SellerPerformanceRequest.SeatSelection request, boolean reserve) {
-		sellerPerformanceService.validateSeatSelection(request);
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		sellerScheduleService.validateSeatSelection(request);
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 		return lockExecutor.execute(List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
 				LocalDateTime now = LocalDateTime.now();
-				PerformanceSchedule schedule = sellerPerformanceService.getMySchedule(businessId, scheduleId);
-				sellerPerformanceService.validateSeatReservationChangeable(schedule, reserve, now);
+				PerformanceSchedule schedule = sellerScheduleService.getMySchedule(businessId, scheduleId);
+				sellerScheduleService.validateSeatReservationChangeable(schedule, reserve, now);
 
 				SellerPerformanceResponse.ReservationChanged response;
 				Map<String, Object> changedValues = new LinkedHashMap<>();
@@ -572,7 +574,7 @@ public class SellerPerformanceFacade {
 					changedValues.put("seats", change.changed().stream().map(SeatValue::from).toList());
 				} else {
 					// 좌석 UPDATE 가 영속성 컨텍스트를 비우므로 구역 번호·이름은 먼저 꺼내 둔다.
-					List<VenueZone> zones = sellerPerformanceService.getScheduleZonesIn(schedule, request.zoneIds());
+					List<VenueZone> zones = sellerScheduleService.getScheduleZonesIn(schedule, request.zoneIds());
 					List<Integer> counts = scheduleSeatService.changeZoneReservation(scheduleId,
 						zones.stream().map(VenueZone::getId).toList(), reserve, now);
 					response = SellerPerformanceResponse.ReservationChanged.ofZones(scheduleId, IntStream
