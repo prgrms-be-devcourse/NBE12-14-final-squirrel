@@ -1,5 +1,6 @@
 package com.squirrel.tickting.domain.auth.service;
 
+import com.squirrel.tickting.domain.auth.dto.AuthProperties;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.AuthExceptionCode;
 import com.squirrel.tickting.global.security.AccountType;
@@ -51,7 +52,7 @@ public class PasswordResetTokenService {
 	private static final DefaultRedisScript<Long> REVOKE_SCRIPT = script("redis/password-reset-revoke.lua");
 
 	private final StringRedisTemplate redis;
-	private final PasswordResetProperties properties;
+	private final AuthProperties properties;
 	private final Clock clock;
 
 	private final SecureRandom random = new SecureRandom();
@@ -78,12 +79,12 @@ public class PasswordResetTokenService {
 
 		Long result = redis.execute(ISSUE_SCRIPT,
 			List.of(resendKey(type, emailHash), dailyKey, tokenKey(tokenHash), accountKey(type, memberId)),
-			String.valueOf(properties.resendInterval().toSeconds()),
-			String.valueOf(properties.dailyLimit()),
+			String.valueOf(properties.passwordReset().resendInterval().toSeconds()),
+			String.valueOf(properties.passwordReset().dailyLimit()),
 			String.valueOf(DAILY_KEY_TTL.toSeconds()),
 			tokenHash,
 			type.name() + ":" + memberId,
-			String.valueOf(properties.linkTtl().toSeconds()));
+			String.valueOf(properties.passwordReset().linkTtl().toSeconds()));
 
 		if (result == null) {
 			throw new IllegalStateException("재설정 링크 발급 스크립트가 값을 돌려주지 않았습니다.");
@@ -98,7 +99,7 @@ public class PasswordResetTokenService {
 			throw new IllegalStateException("알 수 없는 발급 결과입니다. result=" + result);
 		}
 		return new Issued(type, memberId, emailHash, token, tokenHash, dailyKey,
-			now.plus(properties.linkTtl()), now.plus(properties.resendInterval()));
+			now.plus(properties.passwordReset().linkTtl()), now.plus(properties.passwordReset().resendInterval()));
 	}
 
 	/** 링크가 아직 유효한지 본다. 토큰을 소모하지 않는다. (메일 보안 프로그램이나 링크 미리보기가 열어도 링크가 죽지 않게) */

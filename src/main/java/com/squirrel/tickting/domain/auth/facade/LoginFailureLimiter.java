@@ -10,8 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 로그인 실패 제한을 계정 확인 앞뒤에 붙인다. v1(AuthFacade)과 v2(AuthSessionFacade)가 같이 쓴다.
- * 한쪽에만 붙이면 다른 버전의 로그인 API 로 제한을 피해 갈 수 있어서 한곳에 두었다.
+ * 로그인 실패 제한을 계정 확인 앞뒤에 붙인다. 예매자·판매자·관리자 로그인이 같이 쓴다(AuthSessionFacade).
+ * 로그인 종류마다 따로 붙이면 한 곳을 빠뜨려 그 로그인으로 제한을 피해 갈 수 있어서 한곳에 두었다.
  */
 @Component
 @RequiredArgsConstructor

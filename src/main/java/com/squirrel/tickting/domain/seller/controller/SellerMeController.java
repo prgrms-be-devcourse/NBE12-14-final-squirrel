@@ -1,7 +1,7 @@
 package com.squirrel.tickting.domain.seller.controller;
 
 import com.squirrel.tickting.domain.auth.dto.AuthRequest;
-import com.squirrel.tickting.domain.auth.facade.PasswordChangeFacade;
+import com.squirrel.tickting.domain.auth.facade.PasswordFacade;
 import com.squirrel.tickting.domain.seller.dto.SellerMemberRequest;
 import com.squirrel.tickting.domain.seller.dto.SellerMemberResponse;
 import com.squirrel.tickting.domain.seller.facade.SellerMemberFacade;
@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SellerMeController {
 
-	private final PasswordChangeFacade passwordChangeFacade;
+	private final PasswordFacade passwordFacade;
 	private final SellerMemberService sellerMemberService;
 	private final SellerMemberFacade sellerMemberFacade;
 
@@ -66,7 +66,7 @@ public class SellerMeController {
 		HttpServletRequest httpRequest,
 		HttpServletResponse httpResponse
 	) {
-		passwordChangeFacade.changeForSeller(account.getId(), request, httpRequest, httpResponse);
+		passwordFacade.changeForSeller(account.getId(), request, httpRequest, httpResponse);
 		return ResponseEntity.ok(ApiResponse.noContentSuccess());
 	}
 }

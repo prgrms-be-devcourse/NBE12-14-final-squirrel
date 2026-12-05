@@ -23,7 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 예매자 계정만 다룬다. 다른 도메인이 얽히는 흐름은 AuthFacade 가 이어 준다. */
+/** 예매자 계정만 다룬다. 다른 도메인이 얽히는 흐름은 AuthSessionFacade 가 이어 준다. */
 @Service
 @RequiredArgsConstructor
 public class UserMemberService {

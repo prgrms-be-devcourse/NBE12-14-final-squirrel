@@ -1,12 +1,12 @@
 package com.squirrel.tickting.domain.auth.facade;
 
-import com.squirrel.tickting.domain.auth.dto.EmailVerificationRequest;
-import com.squirrel.tickting.domain.auth.dto.EmailVerificationResponse;
+import com.squirrel.tickting.domain.auth.dto.AuthProperties;
+import com.squirrel.tickting.domain.auth.dto.AuthRequest;
+import com.squirrel.tickting.domain.auth.dto.AuthResponse;
 import com.squirrel.tickting.domain.auth.mail.EmailSendExecutor;
 import com.squirrel.tickting.domain.auth.mail.EmailSender;
-import com.squirrel.tickting.domain.auth.service.EmailVerificationCodeService;
 import com.squirrel.tickting.domain.auth.service.EmailVerificationCodeService.Issued;
-import com.squirrel.tickting.domain.auth.service.EmailVerificationProperties;
+import com.squirrel.tickting.domain.auth.service.EmailVerificationCodeService;
 import com.squirrel.tickting.domain.seller.service.SellerMemberService;
 import com.squirrel.tickting.domain.user.service.UserMemberService;
 import com.squirrel.tickting.global.exception.BusinessException;
@@ -36,11 +36,11 @@ public class EmailVerificationFacade {
 	private final EmailVerificationCodeService codeService;
 	private final EmailSender emailSender;
 	private final EmailSendExecutor sendExecutor;
-	private final EmailVerificationProperties properties;
+	private final AuthProperties properties;
 	private final MeterRegistry meterRegistry;
 
 	/** 확인 순서: 이미 가입한 이메일(409) → 재발송 간격(429) → 하루 한도(429) → 발송 대기(503). 가입한 이메일에는 번호도 간격·횟수 키도 만들지 않고 메일도 보내지 않는다. (남의 메일함에 메일을 보내는 길을 줄이려는 것이다) */
-	public EmailVerificationResponse.Sent send(AccountType type, EmailVerificationRequest.Send request) {
+	public AuthResponse.EmailSent send(AccountType type, AuthRequest.EmailSend request) {
 		String email = EmailUtil.normalize(request.email());
 		requireEmailNotTaken(type, email);
 
@@ -53,17 +53,17 @@ public class EmailVerificationFacade {
 			countSend("rejected");
 			throw new BusinessException(AuthExceptionCode.EMAIL_SEND_QUEUE_FULL);
 		}
-		return EmailVerificationResponse.Sent.builder()
+		return AuthResponse.EmailSent.builder()
 			.expiresAt(issued.expiresAt())
 			.resendAvailableAt(issued.resendAvailableAt())
 			.build();
 	}
 
 	/** 확인 순서: 인증번호(400). 이미 가입한 이메일인지는 보지 않는다. 가입한 이메일로는 번호를 받을 수 없어서 확인할 번호가 없기 때문이다. */
-	public EmailVerificationResponse.Confirmed confirm(AccountType type, EmailVerificationRequest.Confirm request) {
+	public AuthResponse.EmailConfirmed confirm(AccountType type, AuthRequest.EmailConfirm request) {
 		String email = EmailUtil.normalize(request.email());
 		LocalDateTime verifiedUntil = codeService.confirm(type, email, request.code());
-		return EmailVerificationResponse.Confirmed.builder().verifiedUntil(verifiedUntil).build();
+		return AuthResponse.EmailConfirmed.builder().verifiedUntil(verifiedUntil).build();
 	}
 
 	/**
@@ -81,7 +81,7 @@ public class EmailVerificationFacade {
 	/** 발송 스레드에서 실행된다. 실패해도 예외를 밖으로 내보내지 않고 인증번호·횟수를 되돌린다. */
 	private void deliver(String email, Issued issued) {
 		try {
-			emailSender.sendVerificationCode(email, issued.code(), properties.codeTtl());
+			emailSender.sendVerificationCode(email, issued.code(), properties.emailVerification().codeTtl());
 			countSend("success");
 		} catch (RuntimeException e) {
 			countSend("failure");

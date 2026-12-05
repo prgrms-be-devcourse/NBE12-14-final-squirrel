@@ -3,7 +3,7 @@ package com.squirrel.tickting.domain.auth.mail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.squirrel.tickting.domain.auth.service.EmailVerificationProperties;
+import com.squirrel.tickting.domain.auth.dto.AuthProperties;
 import com.squirrel.tickting.global.security.AccountType;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -55,9 +55,9 @@ class SmtpEmailSenderTest {
 		MAILPIT.stop();
 	}
 
-	private static EmailVerificationProperties properties() {
-		return new EmailVerificationProperties(Duration.ofMinutes(5), Duration.ofMinutes(20), 5, Duration.ofSeconds(60), 10, "리셀노",
-			"no-reply@tickting.local", 10, 200);
+	private static AuthProperties properties() {
+		return new AuthProperties(null, new AuthProperties.EmailVerification(Duration.ofMinutes(5), Duration.ofMinutes(20), 5, Duration.ofSeconds(60), 10, "리셀노",
+			"no-reply@tickting.local", 10, 200), null);
 	}
 
 	private static JavaMailSenderImpl mailSender(String host, int port) {

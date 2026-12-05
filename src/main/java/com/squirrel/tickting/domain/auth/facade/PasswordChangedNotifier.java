@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 비밀번호가 바뀐 뒤의 뒷정리: 그 계정의 재설정 링크를 모두 폐기하고 변경 알림 메일을 보낸다.
- * 재설정(PasswordResetFacade)과 변경(PasswordChangeFacade)이 같이 쓴다. 비밀번호는 이미 바뀌었으므로 어느 쪽이 실패해도 예외를 내보내지 않는다.
+ * 재설정과 변경(PasswordFacade)이 같이 쓴다. 비밀번호는 이미 바뀌었으므로 어느 쪽이 실패해도 예외를 내보내지 않는다.
  */
 @Slf4j
 @Component
