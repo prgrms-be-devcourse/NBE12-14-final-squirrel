@@ -1,5 +1,6 @@
 package com.squirrel.tickting.domain.auth.service;
 
+import com.squirrel.tickting.domain.auth.dto.AuthProperties;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.AuthExceptionCode;
 import com.squirrel.tickting.global.security.AccountType;
@@ -54,7 +55,7 @@ public class EmailVerificationCodeService {
 	private static final String VERIFIED_VALUE = "1";
 
 	private final StringRedisTemplate redis;
-	private final EmailVerificationProperties properties;
+	private final AuthProperties properties;
 	private final Clock clock;
 
 	private final SecureRandom random = new SecureRandom();
@@ -78,11 +79,11 @@ public class EmailVerificationCodeService {
 
 		Long result = redis.execute(ISSUE_SCRIPT,
 			List.of(resendKey(type, emailHash), dailyKey, codeKey(type, emailHash)),
-			String.valueOf(properties.resendInterval().toSeconds()),
-			String.valueOf(properties.dailyLimit()),
+			String.valueOf(properties.emailVerification().resendInterval().toSeconds()),
+			String.valueOf(properties.emailVerification().dailyLimit()),
 			String.valueOf(DAILY_KEY_TTL.toSeconds()),
 			code, nonce,
-			String.valueOf(properties.codeTtl().toSeconds()));
+			String.valueOf(properties.emailVerification().codeTtl().toSeconds()));
 
 		if (result == null) {
 			throw new IllegalStateException("인증번호 발급 스크립트가 값을 돌려주지 않았습니다.");
@@ -97,7 +98,7 @@ public class EmailVerificationCodeService {
 			throw new IllegalStateException("알 수 없는 발급 결과입니다. result=" + result);
 		}
 		return new Issued(type, emailHash, code, nonce, dailyKey,
-			now.plus(properties.codeTtl()), now.plus(properties.resendInterval()));
+			now.plus(properties.emailVerification().codeTtl()), now.plus(properties.emailVerification().resendInterval()));
 	}
 
 	/**
@@ -106,7 +107,7 @@ public class EmailVerificationCodeService {
 	 */
 	public LocalDateTime confirm(AccountType type, String normalizedEmail, String code) {
 		Long result = redis.execute(CONFIRM_SCRIPT, List.of(codeKey(type, sha256(normalizedEmail))), code,
-			String.valueOf(properties.maxAttempts()));
+			String.valueOf(properties.emailVerification().maxAttempts()));
 
 		if (result == null) {
 			throw new IllegalStateException("인증번호 확인 스크립트가 값을 돌려주지 않았습니다.");
@@ -123,8 +124,8 @@ public class EmailVerificationCodeService {
 
 	/** 표시가 사라지는 시각을 돌려준다. 이미 표시가 있으면 유효 시간을 새로 시작한다. 인증번호를 맞힌 사람만 부르는 것이 원칙이고, 테스트가 인증을 건너뛰어 가입하려고 쓰기도 한다. */
 	public LocalDateTime markVerified(AccountType type, String normalizedEmail) {
-		redis.opsForValue().set(verifiedKey(type, sha256(normalizedEmail)), VERIFIED_VALUE, properties.verifiedTtl());
-		return now().plus(properties.verifiedTtl());
+		redis.opsForValue().set(verifiedKey(type, sha256(normalizedEmail)), VERIFIED_VALUE, properties.emailVerification().verifiedTtl());
+		return now().plus(properties.emailVerification().verifiedTtl());
 	}
 
 	/** 가입 전에 이 이메일의 인증이 유효한지 본다. 인증하지 않았거나 유효 시간이 지났으면 EMAIL_NOT_VERIFIED. */

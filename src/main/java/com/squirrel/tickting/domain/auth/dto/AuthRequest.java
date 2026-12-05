@@ -148,4 +148,79 @@ public class AuthRequest {
 	private static String trim(String value) {
 		return value == null ? null : value.trim();
 	}
+
+	// ---- 가입 전 이메일 인증
+
+	/** 인증번호 발송. 가입 전이라 로그인이 없어서 인증할 이메일을 요청으로 받는다. */
+	@Schema(name = "EmailVerificationSendRequest", description = "가입 전 이메일 인증번호 발송 요청")
+	public record EmailSend(
+
+		@NotBlank @Email @Size(max = 255)
+		@Schema(description = "가입할 이메일 (대소문자 구분 없이 같은 이메일로 본다)", example = "user@example.com")
+		String email
+	) {
+
+		/** 가입 요청과 같이 앞뒤 공백을 지운다. (@Email 은 공백이 낀 값을 형식 오류로 본다) */
+		public EmailSend {
+			email = email == null ? null : email.trim();
+		}
+	}
+
+	/** 인증번호 확인. 형식이 틀리면 Redis 를 보기 전에 400 으로 돌려보낸다. */
+	@Schema(name = "EmailVerificationConfirmRequest", description = "가입 전 이메일 인증번호 확인 요청")
+	public record EmailConfirm(
+
+		@NotBlank @Email @Size(max = 255)
+		@Schema(description = "인증번호를 받은 이메일", example = "user@example.com")
+		String email,
+
+		@NotBlank(message = "인증번호를 입력해 주세요.")
+		@Pattern(regexp = "^[0-9]{6}$", message = "인증번호는 숫자 6자리입니다.")
+		@Schema(description = "메일로 받은 인증번호 (숫자 6자리)", example = "123456")
+		String code
+	) {
+
+		public EmailConfirm {
+			email = email == null ? null : email.trim();
+		}
+	}
+
+	// ---- 비밀번호 찾기(재설정)
+
+	/** 재설정 메일 요청. 계정 종류는 경로(users, sellers)로 정한다. */
+	@Schema(name = "PasswordResetMailRequest", description = "비밀번호 재설정 메일 요청")
+	public record ResetMail(
+
+		@NotBlank @Email @Size(max = 255)
+		@Schema(description = "가입한 이메일 (대소문자 구분 없이 같은 이메일로 본다)", example = "user@example.com")
+		String email
+	) {
+	}
+
+	/** 링크 확인. 토큰이 주소·서버 로그에 남지 않도록 본문으로 받는다. */
+	@Schema(name = "PasswordResetValidateRequest", description = "재설정 링크 확인 요청")
+	public record ResetValidate(
+
+		@NotBlank @Size(max = 200)
+		@Schema(description = "메일 링크의 토큰")
+		String token
+	) {
+	}
+
+	@Schema(name = "PasswordResetConfirmRequest", description = "비밀번호 재설정 요청")
+	public record ResetConfirm(
+
+		@NotBlank @Size(max = 200)
+		@Schema(description = "메일 링크의 토큰")
+		String token,
+
+		@NotBlank @ValidPassword
+		@Schema(description = "새 비밀번호 (8~25자, 영문·숫자·특수문자 포함)", example = "newPassw0rd!")
+		String password,
+
+		@NotBlank
+		@Schema(description = "새 비밀번호 확인. 비밀번호와 같아야 한다 (다르면 400 AUTH005)", example = "newPassw0rd!")
+		String passwordConfirm
+	) {
+	}
 }

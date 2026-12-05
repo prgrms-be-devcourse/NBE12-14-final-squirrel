@@ -1,7 +1,7 @@
 package com.squirrel.tickting.domain.user.controller;
 
 import com.squirrel.tickting.domain.auth.dto.AuthRequest;
-import com.squirrel.tickting.domain.auth.facade.PasswordChangeFacade;
+import com.squirrel.tickting.domain.auth.facade.PasswordFacade;
 import com.squirrel.tickting.domain.user.dto.UserRequest;
 import com.squirrel.tickting.domain.user.dto.UserResponse;
 import com.squirrel.tickting.domain.user.service.UserMemberService;
@@ -31,7 +31,7 @@ public class UserController {
 
 	private final UserMemberService userMemberService;
 	private final SessionAuthenticator sessionAuthenticator;
-	private final PasswordChangeFacade passwordChangeFacade;
+	private final PasswordFacade passwordFacade;
 
 	/** 회원 번호를 경로로 받지 않고 토큰에서 꺼낸다. 경로로 받으면 남의 번호를 넣어 볼 수 있기 때문이다. */
 	@Operation(summary = "내 정보 조회", description = "로그인한 예매자 본인의 정보를 준다. 판매자·관리자 토큰은 403 이다.")
@@ -65,7 +65,7 @@ public class UserController {
 		HttpServletRequest httpRequest,
 		HttpServletResponse httpResponse
 	) {
-		passwordChangeFacade.changeForUser(account.getId(), request, httpRequest, httpResponse);
+		passwordFacade.changeForUser(account.getId(), request, httpRequest, httpResponse);
 		return ResponseEntity.ok(ApiResponse.noContentSuccess());
 	}
 

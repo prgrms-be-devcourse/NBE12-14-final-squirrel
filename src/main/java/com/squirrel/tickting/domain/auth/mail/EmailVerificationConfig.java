@@ -1,7 +1,6 @@
 package com.squirrel.tickting.domain.auth.mail;
 
-import com.squirrel.tickting.domain.auth.service.EmailVerificationProperties;
-import com.squirrel.tickting.domain.auth.service.PasswordResetProperties;
+import com.squirrel.tickting.domain.auth.dto.AuthProperties;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -12,7 +11,7 @@ import org.springframework.context.annotation.Configuration;
 
 /** 이메일 인증·비밀번호 재설정에 쓰는 부품. 이 기능만 쓰는 것이라 공통 설정(global/config)이 아니라 이 도메인 안에 둔다. */
 @Configuration
-@EnableConfigurationProperties({EmailVerificationProperties.class, PasswordResetProperties.class})
+@EnableConfigurationProperties(AuthProperties.class)
 public class EmailVerificationConfig {
 
 	/**
@@ -26,9 +25,9 @@ public class EmailVerificationConfig {
 
 	/** 앱을 끌 때 스프링이 shutdown() 을 불러 대기 중인 발송을 마저 보낸다. */
 	@Bean(destroyMethod = "shutdown")
-	ThreadPoolEmailSendExecutor emailSendExecutor(EmailVerificationProperties properties, MeterRegistry meterRegistry) {
-		ThreadPoolEmailSendExecutor executor = new ThreadPoolEmailSendExecutor(properties.sendThreads(),
-			properties.sendQueue());
+	ThreadPoolEmailSendExecutor emailSendExecutor(AuthProperties properties, MeterRegistry meterRegistry) {
+		ThreadPoolEmailSendExecutor executor = new ThreadPoolEmailSendExecutor(properties.emailVerification().sendThreads(),
+			properties.emailVerification().sendQueue());
 		Gauge.builder("email.verification.send.queue", executor, ThreadPoolEmailSendExecutor::queueSize)
 			.description("이메일 인증번호 발송을 기다리는 작업 수")
 			.register(meterRegistry);
