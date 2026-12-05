@@ -45,7 +45,7 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 		       i.imageUrls = :imageUrls,
 		       i.updatedAt = :now
 		 WHERE i.id = :id
-		   AND i.status = com.squirrel.tickting.domain.inquiry.type.InquiryStatus.WAITING
+		   AND i.status = WAITING
 		   AND i.deletedAt IS NULL
 		""")
 	int updateIfWaiting(@Param("id") Long id, @Param("category") InquiryCategory category,
@@ -65,13 +65,13 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Inquiry i
-		   SET i.status = com.squirrel.tickting.domain.inquiry.type.InquiryStatus.ANSWERED,
+		   SET i.status = ANSWERED,
 		       i.answer = :answer,
 		       i.answeredBy = :adminId,
 		       i.answeredAt = :now,
 		       i.updatedAt = :now
 		 WHERE i.id = :id
-		   AND i.status = com.squirrel.tickting.domain.inquiry.type.InquiryStatus.WAITING
+		   AND i.status = WAITING
 		   AND i.deletedAt IS NULL
 		""")
 	int answerIfWaiting(@Param("id") Long id, @Param("answer") String answer, @Param("adminId") Long adminId,
@@ -84,7 +84,7 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 		   SET i.deletedAt = :now,
 		       i.updatedAt = :now
 		 WHERE i.id = :id
-		   AND i.status = com.squirrel.tickting.domain.inquiry.type.InquiryStatus.WAITING
+		   AND i.status = WAITING
 		   AND i.deletedAt IS NULL
 		""")
 	int deleteIfWaiting(@Param("id") Long id, @Param("now") LocalDateTime now);

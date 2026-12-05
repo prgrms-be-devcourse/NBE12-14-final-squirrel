@@ -48,45 +48,45 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		       p.id, p.title, p.genre, p.posterUrl, p.ageLimit, v.name, v.region, p.saleOpenAt, p.saleCloseAt,
 		       (SELECT MIN(s.startAt) FROM PerformanceSchedule s
 		         WHERE s.performance.id = p.id
-		           AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED),
+		           AND s.status <> CANCELED),
 		       (SELECT MAX(s.startAt) FROM PerformanceSchedule s
 		         WHERE s.performance.id = p.id
-		           AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED),
+		           AND s.status <> CANCELED),
 		       CASE WHEN EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.PAUSED
+		            AND s.status = PAUSED
 		            AND s.startAt > :now)
 		         AND NOT EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+		            AND s.status = ON_SALE
 		            AND s.startAt > :now)
 		       THEN true ELSE false END,
 		       CASE WHEN EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED)
+		            AND s.status = POSTPONED)
 		         AND NOT EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status IN (com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE,
-		                             com.squirrel.tickting.domain.performance.type.ScheduleStatus.PAUSED)
+		            AND s.status IN (ON_SALE,
+		                             PAUSED)
 		            AND s.startAt > :now)
 		       THEN true ELSE false END,
 		       CASE WHEN EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+		            AND s.status = ON_SALE
 		            AND s.startAt > :now
 		            AND EXISTS (
 		              SELECT 1 FROM ScheduleSeat seat
 		               WHERE seat.scheduleId = s.id
-		                 AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE))
+		                 AND seat.status = AVAILABLE))
 		       THEN true ELSE false END)
 		FROM Performance p
 		LEFT JOIN p.venue v
-		WHERE p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
+		WHERE p.status = PUBLISHED
 		  AND (:allGenres = true OR p.genre = :genre)
 		  AND (:allRegions = true OR v.region = :region)
 		  AND (LOWER(p.title) LIKE :pattern ESCAPE '!' OR LOWER(p.castInfo) LIKE :pattern ESCAPE '!')
@@ -96,18 +96,18 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		        AND EXISTS (
 		          SELECT 1 FROM PerformanceSchedule s
 		           WHERE s.performance.id = p.id
-		             AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+		             AND s.status = ON_SALE
 		             AND s.startAt > :now
 		             AND (:upcoming = true OR EXISTS (
 		               SELECT 1 FROM ScheduleSeat seat
 		                WHERE seat.scheduleId = s.id
-		                  AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE)))))
+		                  AND seat.status = AVAILABLE)))))
 		""",
 		countQuery = """
 			SELECT COUNT(p)
 			FROM Performance p
 			LEFT JOIN p.venue v
-			WHERE p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
+			WHERE p.status = PUBLISHED
 			  AND (:allGenres = true OR p.genre = :genre)
 			  AND (:allRegions = true OR v.region = :region)
 			  AND (LOWER(p.title) LIKE :pattern ESCAPE '!' OR LOWER(p.castInfo) LIKE :pattern ESCAPE '!')
@@ -117,12 +117,12 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 			        AND EXISTS (
 			          SELECT 1 FROM PerformanceSchedule s
 			           WHERE s.performance.id = p.id
-			             AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+			             AND s.status = ON_SALE
 			             AND s.startAt > :now
 			             AND (:upcoming = true OR EXISTS (
 			               SELECT 1 FROM ScheduleSeat seat
 			                WHERE seat.scheduleId = s.id
-			                  AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE)))))
+			                  AND seat.status = AVAILABLE)))))
 			""")
 	Page<PublishedRow> findPublished(
 		@Param("allGenres") boolean allGenres,
@@ -143,7 +143,7 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		LEFT JOIN FETCH p.venue
 		LEFT JOIN FETCH p.business
 		WHERE p.id = :performanceId
-		  AND p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
+		  AND p.status = PUBLISHED
 		""")
 	Optional<Performance> findPublishedById(@Param("performanceId") Long performanceId);
 
@@ -159,7 +159,7 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		  AND EXISTS (
 		    SELECT 1 FROM ScheduleSeat seat
 		    WHERE seat.scheduleId = s.id
-		      AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE)
+		      AND seat.status = AVAILABLE)
 		""")
 	List<Long> findScheduleIdsWithAvailableSeat(@Param("performanceId") Long performanceId);
 
@@ -169,7 +169,7 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		FROM ZoneGrade zg
 		JOIN zg.grade g
 		WHERE zg.performance.id = :performanceId
-		  AND zg.assignmentStatus = com.squirrel.tickting.domain.performance.type.ZoneAssignmentStatus.ASSIGNED
+		  AND zg.assignmentStatus = ASSIGNED
 		ORDER BY g.price DESC, g.id ASC
 		""")
 	List<SeatGrade> findAssignedGrades(@Param("performanceId") Long performanceId);
@@ -180,8 +180,8 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		FROM PerformanceSchedule s
 		JOIN FETCH s.performance p
 		WHERE s.id = :scheduleId
-		  AND p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
-		  AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
+		  AND p.status = PUBLISHED
+		  AND s.status <> CANCELED
 		""")
 	Optional<PerformanceSchedule> findVisibleSchedule(@Param("scheduleId") Long scheduleId);
 
@@ -204,7 +204,7 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		SELECT seat.zoneId AS zoneId, COUNT(seat) AS remaining
 		FROM ScheduleSeat seat
 		WHERE seat.scheduleId = :scheduleId
-		  AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE
+		  AND seat.status = AVAILABLE
 		GROUP BY seat.zoneId
 		""")
 	List<ZoneRemaining> countAvailableSeatsByZone(@Param("scheduleId") Long scheduleId);

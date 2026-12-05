@@ -88,10 +88,10 @@ public interface PerformanceScheduleRepository extends JpaRepository<Performance
 	@Query("""
 		UPDATE PerformanceSchedule s
 		   SET s.startAt = :startAt,
-		       s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE,
+		       s.status = ON_SALE,
 		       s.updatedAt = :now
 		 WHERE s.id = :scheduleId
-		   AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED
+		   AND s.status = POSTPONED
 		""")
 	int confirmPostponed(@Param("scheduleId") Long scheduleId, @Param("startAt") LocalDateTime startAt,
 		@Param("now") LocalDateTime now);
@@ -100,13 +100,13 @@ public interface PerformanceScheduleRepository extends JpaRepository<Performance
 	@Modifying(flushAutomatically = true)
 	@Query("""
 		UPDATE PerformanceSchedule s
-		   SET s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED,
+		   SET s.status = CANCELED,
 		       s.pauseReason = NULL,
 		       s.cancelReason = :reason,
 		       s.updatedAt = :now
 		 WHERE s.id IN :scheduleIds
-		   AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
-		   AND (s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED OR s.startAt > :now)
+		   AND s.status <> CANCELED
+		   AND (s.status = POSTPONED OR s.startAt > :now)
 		""")
 	int cancelAll(@Param("scheduleIds") Collection<Long> scheduleIds, @Param("reason") String reason,
 		@Param("now") LocalDateTime now);
@@ -117,9 +117,9 @@ public interface PerformanceScheduleRepository extends JpaRepository<Performance
 		FROM PerformanceSchedule s
 		JOIN FETCH s.performance p
 		WHERE p.venueId = :venueId
-		  AND p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
-		  AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
-		  AND (s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED OR s.startAt > :now)
+		  AND p.status = PUBLISHED
+		  AND s.status <> CANCELED
+		  AND (s.status = POSTPONED OR s.startAt > :now)
 		""")
 	List<PerformanceSchedule> findCancelableByVenueId(@Param("venueId") Long venueId, @Param("now") LocalDateTime now);
 
@@ -225,7 +225,7 @@ public interface PerformanceScheduleRepository extends JpaRepository<Performance
 		  FROM PerformanceSchedule s
 		 WHERE s.seatsGeneratedAt IS NOT NULL
 		   AND s.seatsPurgedAt IS NULL
-		   AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED
+		   AND s.status <> POSTPONED
 		   AND s.startAt < :cutoff
 		 ORDER BY s.startAt, s.id
 		""")

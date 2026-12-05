@@ -1,6 +1,7 @@
 package com.squirrel.tickting.domain.performance.dto;
 
 import com.squirrel.tickting.domain.performance.infra.entity.CancelPolicyRule;
+import com.squirrel.tickting.domain.performance.infra.entity.CommonGuide;
 import com.squirrel.tickting.domain.performance.infra.entity.Performance;
 import com.squirrel.tickting.domain.performance.infra.entity.PerformanceImage;
 import com.squirrel.tickting.domain.performance.infra.entity.PerformanceSchedule;
@@ -113,7 +114,7 @@ public class UserPerformanceResponse {
 		@Schema(description = "취소 규정 구간. 공연에서 먼 구간부터(daysFrom 큰 순)")
 		List<CancelRule> cancelPolicy,
 		@Schema(description = "모든 공연에 공통인 안내")
-		CommonGuide commonGuide,
+		CommonGuideInfo commonGuide,
 		@Schema(description = "판매자 정보. 사업체 정보가 없으면 null")
 		Seller seller
 	) {
@@ -137,7 +138,7 @@ public class UserPerformanceResponse {
 				.schedules(detail.schedules().stream().map(Schedule::from).toList())
 				.grades(detail.grades().stream().map(Grade::from).toList())
 				.cancelPolicy(detail.cancelRules().stream().map(CancelRule::from).toList())
-				.commonGuide(CommonGuide.from(detail.commonGuides()))
+				.commonGuide(CommonGuideInfo.from(detail.commonGuides()))
 				.seller(Seller.from(performance.getBusiness()))
 				.build();
 		}
@@ -302,26 +303,26 @@ public class UserPerformanceResponse {
 
 	@Builder
 	@Schema(name = "UserPerformanceCommonGuide", description = "모든 공연에 공통인 안내. 관리자가 아직 넣지 않은 안내는 null")
-	public record CommonGuide(
+	public record CommonGuideInfo(
 		@Schema(description = "예매 안내")
 		String bookingGuide,
 		@Schema(description = "환불 안내")
 		String refundGuide
 	) {
 
-		public static CommonGuide from(List<com.squirrel.tickting.domain.performance.infra.entity.CommonGuide> guides) {
-			return CommonGuide.builder()
+		public static CommonGuideInfo from(List<CommonGuide> guides) {
+			return CommonGuideInfo.builder()
 				.bookingGuide(contentOf(guides, GuideType.BOOKING_GUIDE))
 				.refundGuide(contentOf(guides, GuideType.REFUND_GUIDE))
 				.build();
 		}
 
 		/** 유형마다 한 행이다. 아직 넣지 않은 유형은 null 이다. */
-		private static String contentOf(List<com.squirrel.tickting.domain.performance.infra.entity.CommonGuide> guides,
+		private static String contentOf(List<CommonGuide> guides,
 			GuideType type) {
 			return guides.stream()
 				.filter(guide -> guide.getType() == type)
-				.map(com.squirrel.tickting.domain.performance.infra.entity.CommonGuide::getContent)
+				.map(CommonGuide::getContent)
 				.findFirst()
 				.orElse(null);
 		}
