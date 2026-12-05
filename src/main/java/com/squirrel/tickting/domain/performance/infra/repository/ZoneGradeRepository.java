@@ -48,7 +48,7 @@ public interface ZoneGradeRepository extends JpaRepository<ZoneGrade, Long> {
 		SELECT DISTINCT zg.grade
 		FROM ZoneGrade zg
 		WHERE zg.performance.id = :performanceId
-		  AND zg.assignmentStatus = com.squirrel.tickting.domain.performance.type.ZoneAssignmentStatus.ASSIGNED
+		  AND zg.assignmentStatus = ASSIGNED
 		""")
 	List<SeatGrade> findAssignedGrades(@Param("performanceId") Long performanceId);
 }

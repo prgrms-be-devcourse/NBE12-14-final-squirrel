@@ -80,10 +80,10 @@ public interface PerformanceRepository extends JpaRepository<Performance, Long> 
 	@Modifying(clearAutomatically = true)
 	@Query("""
 		UPDATE Performance p
-		SET p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED,
+		SET p.status = PUBLISHED,
 		    p.updatedAt = :now
 		WHERE p.id = :id
-		  AND p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.DRAFT
+		  AND p.status = DRAFT
 		""")
 	int publishIfDraft(@Param("id") Long id, @Param("now") LocalDateTime now);
 
@@ -91,10 +91,10 @@ public interface PerformanceRepository extends JpaRepository<Performance, Long> 
 	@Modifying(flushAutomatically = true)
 	@Query("""
 		UPDATE Performance p
-		SET p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.CANCELED,
+		SET p.status = CANCELED,
 		    p.updatedAt = :now
 		WHERE p.id = :id
-		  AND p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
+		  AND p.status = PUBLISHED
 		""")
 	int cancelIfPublished(@Param("id") Long id, @Param("now") LocalDateTime now);
 
@@ -103,7 +103,7 @@ public interface PerformanceRepository extends JpaRepository<Performance, Long> 
 	@Query("""
 		DELETE FROM Performance p
 		WHERE p.id = :id
-		  AND p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.DRAFT
+		  AND p.status = DRAFT
 		""")
 	int deleteIfDraft(@Param("id") Long id);
 

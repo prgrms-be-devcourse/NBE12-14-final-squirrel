@@ -31,13 +31,13 @@ public interface ScheduleSeatRepository extends JpaRepository<ScheduleSeat, Long
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE ScheduleSeat s
-		   SET s.status = com.squirrel.tickting.domain.performance.type.SeatStatus.HELD,
+		   SET s.status = HELD,
 		       s.heldBy = :userId,
 		       s.heldUntil = :heldUntil,
 		       s.updatedAt = :now
 		 WHERE s.scheduleId = :scheduleId
 		   AND s.id IN :seatIds
-		   AND s.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE
+		   AND s.status = AVAILABLE
 		""")
 	int holdAvailable(
 		@Param("scheduleId") Long scheduleId,
@@ -69,7 +69,7 @@ public interface ScheduleSeatRepository extends JpaRepository<ScheduleSeat, Long
 		   SET s.heldUntil = :heldUntil,
 		       s.updatedAt = :now
 		 WHERE s.id IN :seatIds
-		   AND s.status = com.squirrel.tickting.domain.performance.type.SeatStatus.HELD
+		   AND s.status = HELD
 		""")
 	int extendHold(@Param("seatIds") Collection<Long> seatIds, @Param("heldUntil") LocalDateTime heldUntil,
 		@Param("now") LocalDateTime now);
@@ -78,12 +78,12 @@ public interface ScheduleSeatRepository extends JpaRepository<ScheduleSeat, Long
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE ScheduleSeat s
-		   SET s.status = com.squirrel.tickting.domain.performance.type.SeatStatus.SOLD,
+		   SET s.status = SOLD,
 		       s.heldBy = NULL,
 		       s.heldUntil = NULL,
 		       s.updatedAt = :now
 		 WHERE s.id IN :seatIds
-		   AND s.status = com.squirrel.tickting.domain.performance.type.SeatStatus.HELD
+		   AND s.status = HELD
 		""")
 	int markSold(@Param("seatIds") Collection<Long> seatIds, @Param("now") LocalDateTime now);
 
@@ -91,12 +91,12 @@ public interface ScheduleSeatRepository extends JpaRepository<ScheduleSeat, Long
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE ScheduleSeat s
-		   SET s.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE,
+		   SET s.status = AVAILABLE,
 		       s.heldBy = NULL,
 		       s.heldUntil = NULL,
 		       s.updatedAt = :now
 		 WHERE s.id IN :seatIds
-		   AND s.status = com.squirrel.tickting.domain.performance.type.SeatStatus.HELD
+		   AND s.status = HELD
 		""")
 	int releaseHeld(@Param("seatIds") Collection<Long> seatIds, @Param("now") LocalDateTime now);
 
@@ -104,10 +104,10 @@ public interface ScheduleSeatRepository extends JpaRepository<ScheduleSeat, Long
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE ScheduleSeat s
-		   SET s.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE,
+		   SET s.status = AVAILABLE,
 		       s.updatedAt = :now
 		 WHERE s.id IN :seatIds
-		   AND s.status = com.squirrel.tickting.domain.performance.type.SeatStatus.SOLD
+		   AND s.status = SOLD
 		""")
 	int releaseSold(@Param("seatIds") Collection<Long> seatIds, @Param("now") LocalDateTime now);
 
@@ -142,8 +142,8 @@ public interface ScheduleSeatRepository extends JpaRepository<ScheduleSeat, Long
 		SELECT s.zoneId AS zoneId, s.status AS status, COUNT(s) AS count
 		FROM ScheduleSeat s
 		WHERE s.scheduleId = :scheduleId
-		  AND s.status IN (com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE,
-		                   com.squirrel.tickting.domain.performance.type.SeatStatus.RESERVED)
+		  AND s.status IN (AVAILABLE,
+		                   RESERVED)
 		GROUP BY s.zoneId, s.status
 		""")
 	List<ZoneStatusCount> countAvailableAndReservedByZone(@Param("scheduleId") Long scheduleId);

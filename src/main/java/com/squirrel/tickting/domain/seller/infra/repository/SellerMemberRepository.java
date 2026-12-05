@@ -21,7 +21,7 @@ public interface SellerMemberRepository extends JpaRepository<SellerMember, Long
 		JOIN FETCH m.business
 		WHERE m.email = :email
 		  AND m.deletedAt IS NULL
-		ORDER BY CASE WHEN m.status = com.squirrel.tickting.domain.seller.type.SellerMemberStatus.ACTIVE THEN 0 ELSE 1 END,
+		ORDER BY CASE WHEN m.status = ACTIVE THEN 0 ELSE 1 END,
 		         m.id DESC
 		""")
 	List<SellerMember> findAccountsByEmail(@Param("email") String email);
@@ -33,13 +33,13 @@ public interface SellerMemberRepository extends JpaRepository<SellerMember, Long
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE SellerMember m
-		   SET m.status = com.squirrel.tickting.domain.seller.type.SellerMemberStatus.ACTIVE,
+		   SET m.status = ACTIVE,
 		       m.password = :password,
 		       m.name = :name,
 		       m.phone = :phone,
 		       m.updatedAt = :now
 		 WHERE m.id = :id
-		   AND m.status = com.squirrel.tickting.domain.seller.type.SellerMemberStatus.INACTIVE
+		   AND m.status = INACTIVE
 		   AND m.deletedAt IS NULL
 		""")
 	int reactivateWithProfile(@Param("id") Long id, @Param("password") String password, @Param("name") String name,
@@ -53,7 +53,7 @@ public interface SellerMemberRepository extends JpaRepository<SellerMember, Long
 		FROM SellerMember m
 		WHERE m.business.id = :businessId
 		  AND m.deletedAt IS NULL
-		ORDER BY CASE WHEN m.role = com.squirrel.tickting.domain.seller.type.SellerRole.OWNER THEN 0 ELSE 1 END, m.id
+		ORDER BY CASE WHEN m.role = OWNER THEN 0 ELSE 1 END, m.id
 		""")
 	List<SellerMember> findAllOfBusiness(@Param("businessId") Long businessId);
 
@@ -61,7 +61,7 @@ public interface SellerMemberRepository extends JpaRepository<SellerMember, Long
 		SELECT COUNT(m) > 0
 		FROM SellerMember m
 		WHERE m.id = :id
-		  AND (m.status = com.squirrel.tickting.domain.seller.type.SellerMemberStatus.INACTIVE OR m.deletedAt IS NOT NULL)
+		  AND (m.status = INACTIVE OR m.deletedAt IS NOT NULL)
 		""")
 	boolean isDisabled(@Param("id") Long id);
 
@@ -76,7 +76,7 @@ public interface SellerMemberRepository extends JpaRepository<SellerMember, Long
 		       m.updatedAt = :now
 		 WHERE m.id = :id
 		   AND m.status = :from
-		   AND m.role = com.squirrel.tickting.domain.seller.type.SellerRole.STAFF
+		   AND m.role = STAFF
 		   AND m.deletedAt IS NULL
 		""")
 	int changeStaffStatus(@Param("id") Long id, @Param("from") SellerMemberStatus from, @Param("to") SellerMemberStatus to,
