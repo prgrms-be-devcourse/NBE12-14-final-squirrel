@@ -3,7 +3,7 @@ package com.squirrel.tickting.domain.performance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.squirrel.tickting.domain.performance.facade.SellerPerformanceFacade;
-import com.squirrel.tickting.domain.performance.service.SellerPerformanceService;
+import com.squirrel.tickting.domain.performance.service.SellerScheduleService;
 import com.squirrel.tickting.support.IntegrationTestSupport;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -23,7 +23,7 @@ class SeatAutoGenerateTest extends IntegrationTestSupport {
 	private static final String EMPTY_VENUE = "좌석 자동 생성 테스트용 빈 공연장";
 
 	@Autowired
-	private SellerPerformanceService sellerPerformanceService;
+	private SellerScheduleService sellerScheduleService;
 
 	@Autowired
 	private SellerPerformanceFacade sellerPerformanceFacade;
@@ -133,7 +133,7 @@ class SeatAutoGenerateTest extends IntegrationTestSupport {
 			Timestamp.valueOf(now.minusDays(1).withNano(0)), alreadyGenerated);
 		Timestamp generatedBefore = generatedAt(alreadyGenerated);
 
-		sellerPerformanceService.generateDueSeats();
+		sellerScheduleService.generateDueSeats();
 
 		assertGenerated(onSale, paused, postponed, saleEnded);
 		assertNotGenerated(draft, tooEarly, canceledSchedule, canceledPerformance, started);
@@ -156,7 +156,7 @@ class SeatAutoGenerateTest extends IntegrationTestSupport {
 			insertPerformance("PUBLISHED", emptyVenueId, now.minusHours(2), now.plusDays(10)));
 		Long normal = insertSchedule(insertPerformance("PUBLISHED", now.plusHours(1)));
 
-		sellerPerformanceService.generateDueSeats();
+		sellerScheduleService.generateDueSeats();
 
 		assertNotGenerated(failing);
 		assertGenerated(normal);
@@ -168,7 +168,7 @@ class SeatAutoGenerateTest extends IntegrationTestSupport {
 		Long scheduleId = insertSchedule(insertPerformance("PUBLISHED", LocalDateTime.now().plusHours(1)));
 
 		runConcurrently(5, i -> () -> {
-			sellerPerformanceService.generateDueSeats();
+			sellerScheduleService.generateDueSeats();
 			return null;
 		});
 
@@ -182,7 +182,7 @@ class SeatAutoGenerateTest extends IntegrationTestSupport {
 		Long performanceId = insertPerformance("PUBLISHED", LocalDateTime.now().plusHours(25));
 		Long scheduleId = insertSchedule(performanceId);
 
-		assertThat(sellerPerformanceService.generateSeatsBySystem(performanceId, scheduleId)).isEmpty();
+		assertThat(sellerScheduleService.generateSeatsBySystem(performanceId, scheduleId)).isEmpty();
 		assertNotGenerated(scheduleId);
 
 		// 작성 중 공연은 판매 오픈이 비어 있어도 오류 없이 건너뛴다.
@@ -190,7 +190,7 @@ class SeatAutoGenerateTest extends IntegrationTestSupport {
 		jdbc.update("UPDATE performance SET sale_open_at = NULL WHERE id = ?", draftId);
 		Long draftSchedule = insertSchedule(draftId);
 
-		assertThat(sellerPerformanceService.generateSeatsBySystem(draftId, draftSchedule)).isEmpty();
+		assertThat(sellerScheduleService.generateSeatsBySystem(draftId, draftSchedule)).isEmpty();
 		assertNotGenerated(draftSchedule);
 
 		sellerPerformanceFacade.generateSeats(MY_BUSINESS, 1L, scheduleId);

@@ -1,6 +1,6 @@
 package com.squirrel.tickting.domain.performance.service;
 
-import com.squirrel.tickting.domain.performance.dto.UserPerformanceResponse;
+import com.squirrel.tickting.domain.performance.dto.PerformanceResponse;
 import com.squirrel.tickting.domain.performance.infra.entity.CancelPolicyRule;
 import com.squirrel.tickting.domain.performance.infra.entity.CommonGuide;
 import com.squirrel.tickting.domain.performance.infra.entity.Performance;
@@ -53,7 +53,7 @@ public class UserPerformanceService {
 	 * - 매진은 시작 전 판매 중 회차의 AVAILABLE 좌석만 본다. HELD 만 남았으면 매진이고, 풀리면 다음 조회부터 다시 판매 중이다. (상태를 저장하지 않고 계산한다)
 	 */
 	@Transactional(readOnly = true)
-	public Page<UserPerformanceResponse.Summary> getPublishedList(Genre genre, String region, String keyword,
+	public Page<PerformanceResponse.Summary> getPublishedList(Genre genre, String region, String keyword,
 		UserPerformanceSaleFilter saleFilter, UserPerformanceSortType sortType, Pageable pageable) {
 		LocalDateTime now = LocalDateTime.now();
 		boolean allGenres = genre == null;
@@ -65,7 +65,7 @@ public class UserPerformanceService {
 			allGenres ? Genre.values()[0] : genre, allRegions, allRegions ? "" : region.trim(),
 			LikeUtil.containsPattern(keyword), saleFilter == null, saleFilter == UserPerformanceSaleFilter.UPCOMING,
 			now, sorted);
-		return rows.map(row -> UserPerformanceResponse.Summary.from(row, SaleStatus.of(row.saleOpenAt(),
+		return rows.map(row -> PerformanceResponse.Summary.from(row, SaleStatus.of(row.saleOpenAt(),
 			row.saleCloseAt(), row.lastStartAt(), row.paused(), row.postponed(), row.hasAvailableSeat(), now)));
 	}
 
@@ -76,7 +76,7 @@ public class UserPerformanceService {
 	 * - 공통 안내: 아직 넣지 않은 유형은 응답에서 null 이다.
 	 */
 	@Transactional(readOnly = true)
-	public UserPerformanceResponse.Detail getPublishedDetail(Long performanceId) {
+	public PerformanceResponse.Detail getPublishedDetail(Long performanceId) {
 		Performance performance = userPerformanceRepository.findPublishedById(performanceId)
 			.orElseThrow(() -> new BusinessException(PerformanceExceptionCode.PERFORMANCE_NOT_FOUND));
 		LocalDateTime now = LocalDateTime.now();
@@ -90,7 +90,7 @@ public class UserPerformanceService {
 			.map(schedule -> toScheduleItem(performance, schedule, scheduleIdsWithSeat.contains(schedule.getId()), now))
 			.toList();
 
-		return UserPerformanceResponse.Detail.from(new Detail(
+		return PerformanceResponse.Detail.from(new Detail(
 			performance,
 			performanceImageRepository.findByPerformanceIdOrderBySortOrder(performanceId),
 			scheduleItems,
@@ -115,29 +115,29 @@ public class UserPerformanceService {
 	 * - 잔여석은 AVAILABLE 만 센다. 판매 좌석을 아직 만들지 않은 회차(판매 오픈 24시간 전보다 이전)는 모든 구역이 0 이다.
 	 */
 	@Transactional(readOnly = true)
-	public UserPerformanceResponse.ZoneSummary getZoneSummary(Long scheduleId) {
+	public PerformanceResponse.ZoneSummary getZoneSummary(Long scheduleId) {
 		PerformanceSchedule schedule = userPerformanceRepository.findVisibleSchedule(scheduleId)
 			.orElseThrow(() -> new BusinessException(PerformanceExceptionCode.USER_SCHEDULE_NOT_FOUND));
 
 		List<ZoneRemaining> remainings = schedule.getSeatsGeneratedAt() == null ? List.of()
 			: userPerformanceRepository.countAvailableSeatsByZone(scheduleId);
-		return UserPerformanceResponse.ZoneSummary.from(schedule,
+		return PerformanceResponse.ZoneSummary.from(schedule,
 			userPerformanceRepository.findZoneGrades(schedule.getPerformance().getId()), remainings);
 	}
 
 	/** 회차의 한 구역 판매 좌석. 볼 수 있는 회차 기준은 구역 요약과 같고, 판매 좌석을 아직 만들지 않은 회차는 404 다. 다른 공연장의 구역 번호로 좌석이 섞이지 않게, 그 회차 공연장의 구역이 아니면 404 다. */
 	@Transactional(readOnly = true)
-	public UserPerformanceResponse.ZoneSeats getZoneSeats(Long scheduleId, Long zoneId) {
+	public PerformanceResponse.ZoneSeats getZoneSeats(Long scheduleId, Long zoneId) {
 		PerformanceSchedule schedule = findSeatSelectableSchedule(scheduleId);
 		// 공연장의 구역 전체를 읽어서 찾지 않고 그 공연장의 구역 한 건만 읽는다. (구역마다 좌석 수를 세는 서브쿼리가 같이 나가서 비쌌다)
 		ZoneName zone = userPerformanceRepository.findZoneName(zoneId, schedule.getPerformance().getVenueId())
 			.orElseThrow(() -> new BusinessException(PerformanceExceptionCode.USER_ZONE_NOT_FOUND));
-		return UserPerformanceResponse.ZoneSeats.from(zone, userPerformanceRepository.findScheduleSeats(scheduleId, zoneId));
+		return PerformanceResponse.ZoneSeats.from(zone, userPerformanceRepository.findScheduleSeats(scheduleId, zoneId));
 	}
 
 	/** 회차의 여러 구역 판매 좌석(PFM-05). 기준은 PFM-04 와 같고, 구역 하나라도 그 회차 공연장의 구역이 아니면 404 다. (일부만 주면 화면이 빠진 구역을 알 수 없다) 구역은 보낸 순서대로 중복 없이 주고, 좌석 쿼리는 구역 수와 상관없이 한 번이다. */
 	@Transactional(readOnly = true)
-	public List<UserPerformanceResponse.ZoneSeats> getZonesSeats(Long scheduleId, List<Long> zoneIds) {
+	public List<PerformanceResponse.ZoneSeats> getZonesSeats(Long scheduleId, List<Long> zoneIds) {
 		PerformanceSchedule schedule = findSeatSelectableSchedule(scheduleId);
 		List<Long> ids = zoneIds.stream().distinct().toList();
 		List<ZoneName> zones = userPerformanceRepository.findZoneNames(ids, schedule.getPerformance().getVenueId());
@@ -148,7 +148,7 @@ public class UserPerformanceService {
 		// 구역은 최대 4개라서 번호로 찾는 표를 만들지 않고 목록에서 고른다.
 		return ids.stream()
 			.map(id -> zones.stream().filter(zone -> zone.getId().equals(id)).findFirst().orElseThrow())
-			.map(zone -> UserPerformanceResponse.ZoneSeats.from(zone, seats.stream()
+			.map(zone -> PerformanceResponse.ZoneSeats.from(zone, seats.stream()
 				.filter(seat -> seat.zoneId().equals(zone.getId()))
 				.map(ZoneSeatRow::toZoneSeat)
 				.toList()))

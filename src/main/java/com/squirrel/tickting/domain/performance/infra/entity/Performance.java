@@ -162,4 +162,10 @@ public class Performance extends BaseTimeEntity {
 	public void changeCancelPolicy(CancelPolicy cancelPolicy) {
 		this.cancelPolicy = cancelPolicy;
 	}
+
+	/** 판매 필드가 하나라도 비었는가. 공개와 판매 좌석 생성이 같은 기준을 쓴다. */
+	public boolean hasMissingSaleField() {
+		return saleOpenAt == null || saleCloseAt == null || maxPerPerson == null || receiveType == null
+			|| bookingFee == null;
+	}
 }

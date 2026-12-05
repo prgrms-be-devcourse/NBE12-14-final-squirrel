@@ -1,6 +1,6 @@
 package com.squirrel.tickting.domain.performance.scheduler;
 
-import com.squirrel.tickting.domain.performance.service.SellerPerformanceService;
+import com.squirrel.tickting.domain.performance.service.SellerScheduleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -21,12 +21,12 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(prefix = "app.performance.seat-generation", name = "enabled", havingValue = "true")
 public class SeatGenerationScheduler {
 
-	private final SellerPerformanceService sellerPerformanceService;
+	private final SellerScheduleService sellerScheduleService;
 
 	@Scheduled(fixedDelayString = "${app.performance.seat-generation.interval}")
 	public void generateDueSeats() {
 		try {
-			sellerPerformanceService.generateDueSeats();
+			sellerScheduleService.generateDueSeats();
 		} catch (RuntimeException e) {
 			// 회차별 실패는 서비스가 처리하므로 여기 오는 것은 대상 조회 실패다. 다음 주기에 다시 시도한다.
 			log.error("판매 좌석 자동 생성 대상을 처리하지 못했다. 다음 주기에 다시 시도한다.", e);

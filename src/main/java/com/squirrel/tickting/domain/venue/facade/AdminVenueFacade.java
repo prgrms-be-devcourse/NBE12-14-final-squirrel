@@ -13,6 +13,7 @@ import com.squirrel.tickting.domain.performance.infra.entity.PerformanceSchedule
 import com.squirrel.tickting.domain.performance.service.PerformanceLockNames;
 import com.squirrel.tickting.domain.performance.service.PerformanceProperties;
 import com.squirrel.tickting.domain.performance.service.SellerPerformanceService;
+import com.squirrel.tickting.domain.performance.service.SellerScheduleService;
 import com.squirrel.tickting.domain.performance.type.PerformanceStatus;
 import com.squirrel.tickting.domain.performance.type.ScheduleStatus;
 import com.squirrel.tickting.domain.venue.infra.entity.Venue;
@@ -51,6 +52,7 @@ public class AdminVenueFacade {
 
 	private final VenueService venueService;
 	private final SellerPerformanceService sellerPerformanceService;
+	private final SellerScheduleService sellerScheduleService;
 	private final BookingService bookingService;
 	private final AuditLogService auditLogService;
 	private final UserPerformanceCache userPerformanceCache;
@@ -62,7 +64,7 @@ public class AdminVenueFacade {
 	public AdminVenueResponse.Impact getImpact(Long venueId) {
 		return transactionTemplate.execute(status -> {
 			Venue venue = venueService.get(venueId);
-			List<PerformanceSchedule> targets = sellerPerformanceService.findCancelableSchedulesOfVenue(venueId,
+			List<PerformanceSchedule> targets = sellerScheduleService.findCancelableSchedulesOfVenue(venueId,
 				LocalDateTime.now());
 			List<Performance> drafts = sellerPerformanceService.findDraftsOfVenue(venueId);
 			List<PerformanceBookingCount> counts = bookingService.countByPerformance(
@@ -160,7 +162,7 @@ public class AdminVenueFacade {
 		}
 		String cancelReason = CANCEL_REASON_PREFIX + reason;
 		List<PerformanceSchedule> canceled = lockedIds.stream()
-			.flatMap(id -> sellerPerformanceService.cancelSchedulesForVenueSuspension(id, cancelReason, now).stream())
+			.flatMap(id -> sellerScheduleService.cancelSchedulesForVenueSuspension(id, cancelReason, now).stream())
 			.toList();
 		if (before == VenueStatus.INACTIVE && canceled.isEmpty()) {
 			throw new BusinessException(VenueExceptionCode.VENUE_NOTHING_TO_CANCEL);
