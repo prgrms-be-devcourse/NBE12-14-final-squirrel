@@ -26,8 +26,64 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 	boolean existsByScheduleIdAndStatusNot(Long scheduleId, BookingStatus status);
 
 	/**
+	 * 탈퇴를 막아야 하는 진행 중인 예매가 있는지. 결제 제한 시각이 남은 결제 대기 예매, 또는 공연이 시작하지 않은 결제 완료·일부 취소 예매다.
+	 * 공연 당일은 취소 불가 구간이라 시작한 뒤에는 취소·환불로 돈이 오갈 일이 없어서 시작 시각까지만 막는다. 날짜를 바꿔 연기된 회차는 시작 시각이 바뀌어 다시 진행 중이 되고, 일정 미정(POSTPONED)이면 원래 시작 시각이 지나도 진행 중이다.
+	 * 취소 회차의 예매는 환불이 반영돼 CANCELED 가 되기 전까지 시작 시각과 상관없이 진행 중이다. 탈퇴하면 받을 수 있는 환불을 잃는다.
+	 * 결제 대기는 제한 시각이 지나면 이미 결제할 수 없어서, 주기 작업이 만료로 바꾸기 전이라도 막지 않는다.
+	 */
+	@Query("""
+		SELECT COUNT(b) > 0
+		FROM Booking b
+		WHERE b.userId = :userId
+		  AND ((b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING AND b.expiresAt > :now)
+		    OR (b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                     com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		        AND (b.schedule.startAt > :now
+		          OR b.schedule.status IN (com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED,
+		                                   com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED))))
+		""")
+	boolean existsOngoing(@Param("userId") Long userId, @Param("now") LocalDateTime now);
+
+	/** 회원 정지 직전의 결제 대기 예매. 결제 제한 시각이 남은 것만이다. (시각이 지났으면 이미 결제할 수 없다) idx_booking_user 로 그 회원의 예매만 읽고 상태·시각은 거른다. */
+	@Query("""
+		SELECT b
+		FROM Booking b
+		WHERE b.userId = :userId
+		  AND b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING
+		  AND b.expiresAt > :now
+		ORDER BY b.id
+		""")
+	List<Booking> findUnexpiredPending(@Param("userId") Long userId, @Param("now") LocalDateTime now);
+
+	/** 회원 정지 직전의 "취소된 회차인데 환불이 반영되지 않은" 예매. 이 환불은 스케줄러가 처리해서 정지가 직접 환불하면 이중 환불이 된다. 환불이 반영돼 CANCELED 가 되면 빠진다. idx_booking_user 로 읽는다. */
+	@Query("""
+		SELECT b
+		FROM Booking b
+		WHERE b.userId = :userId
+		  AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                   com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		  AND b.schedule.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
+		ORDER BY b.id
+		""")
+	List<Booking> findScheduleCancelRefunding(@Param("userId") Long userId);
+
+	/** 회원 정지로 환불할 수 있는 예매(결제 완료·일부 취소, 취소되지 않은 회차, 시작 전이거나 일정 미정)와 이미 발송한 예매. 호출하는 쪽이 shippedAt 으로 나눈다. 일정 미정(POSTPONED)은 공연이 다시 잡힐 예매라 원래 시작 시각이 지났어도 포함한다. idx_booking_user 로 읽는다. */
+	@Query("""
+		SELECT b
+		FROM Booking b
+		WHERE b.userId = :userId
+		  AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		                   com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		  AND b.schedule.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
+		  AND (b.schedule.startAt > :now
+		    OR b.schedule.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED)
+		ORDER BY b.id
+		""")
+	List<Booking> findSuspendCandidates(@Param("userId") Long userId, @Param("now") LocalDateTime now);
+
+	/**
 	 * 예매 시각 최신순, 같으면 번호가 큰 순이다. PostgreSQL 에서 null 파라미터가 타입 오류를 내서 선택 조건은 null 대신 "전부 넘기기"로 쓴다.
-	 * @deprecated 역할별 예매 조회를 BookingQueryService 로 모았다. 새 코드는 BookingQueryRepository.searchOfBusiness 를 쓴다. 이미 쓰는 곳이 있어서 지우지 않고 남겨 둔다.
+	 * @deprecated 역할별 예매 조회를 BookingService 로 모았다. 새 코드는 BookingQueryRepository.searchOfBusiness 를 쓴다. 이미 쓰는 곳이 있어서 지우지 않고 남겨 둔다.
 	 */
 	@Deprecated(since = "2026-11-25")
 	@Query(value = """

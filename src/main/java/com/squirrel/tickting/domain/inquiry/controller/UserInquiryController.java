@@ -2,7 +2,6 @@ package com.squirrel.tickting.domain.inquiry.controller;
 
 import com.squirrel.tickting.domain.inquiry.dto.UserInquiryRequest;
 import com.squirrel.tickting.domain.inquiry.dto.UserInquiryResponse;
-import com.squirrel.tickting.domain.inquiry.facade.UserInquiryFacade;
 import com.squirrel.tickting.domain.inquiry.service.InquiryService;
 import com.squirrel.tickting.global.response.ApiResponse;
 import com.squirrel.tickting.global.response.PageResponse;
@@ -39,7 +38,6 @@ public class UserInquiryController {
 	private static final int DEFAULT_PAGE_SIZE = 20;
 	private static final int MAX_PAGE_SIZE = 20;
 
-	private final UserInquiryFacade userInquiryFacade;
 	private final InquiryService inquiryService;
 
 	@Operation(summary = "문의 유형 목록", description = "예매자가 고를 수 있는 문의 유형을 준다. 판매자 유형은 나오지 않는다.")
@@ -56,7 +54,7 @@ public class UserInquiryController {
 		@AuthenticationPrincipal CustomUserDetails account,
 		@Valid @RequestBody UserInquiryRequest.Create request
 	) {
-		UserInquiryResponse.Created created = userInquiryFacade.create(account.getId(), request);
+		UserInquiryResponse.Created created = inquiryService.createForUser(account.getId(), request);
 		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(created));
 	}
 
@@ -91,7 +89,7 @@ public class UserInquiryController {
 		@PathVariable Long inquiryId,
 		@Valid @RequestBody UserInquiryRequest.Update request
 	) {
-		return ResponseEntity.ok(ApiResponse.success(userInquiryFacade.update(account.getId(), inquiryId, request)));
+		return ResponseEntity.ok(ApiResponse.success(inquiryService.updateForUser(account.getId(), inquiryId, request)));
 	}
 
 	@Operation(summary = "문의 삭제",

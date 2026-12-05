@@ -1,5 +1,6 @@
 package com.squirrel.tickting.domain.user.service;
 
+import com.squirrel.tickting.domain.booking.infra.repository.BookingRepository;
 import com.squirrel.tickting.domain.user.dto.UserRequest;
 import com.squirrel.tickting.domain.user.infra.entity.UserMember;
 import com.squirrel.tickting.domain.user.infra.repository.UserMemberRepository;
@@ -32,6 +33,7 @@ public class UserMemberService {
 	private static final Pattern SIMPLE_EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+");
 
 	private final UserMemberRepository userMemberRepository;
+	private final BookingRepository bookingRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final PasswordVerifier passwordVerifier;
 
@@ -93,9 +95,15 @@ public class UserMemberService {
 		return user;
 	}
 
-	/** 탈퇴. 개인정보를 지우고 탈퇴 시각을 남긴다. 이미 탈퇴했으면 USER_NOT_FOUND. 진행 중인 예매 확인은 파사드가 먼저 한다. */
+	/**
+	 * 탈퇴. 개인정보를 지우고 탈퇴 시각을 남긴다. 이미 탈퇴했으면 USER_NOT_FOUND.
+	 * 진행 중인 예매가 있으면 막는다. 결제했거나 결제 중인 예매가 주인 없이 남으면 환불·문의를 받을 수 없기 때문이다.
+	 */
 	@Transactional
 	public void withdraw(Long userId) {
+		if (bookingRepository.existsOngoing(userId, LocalDateTime.now())) {
+			throw new BusinessException(UserExceptionCode.ONGOING_BOOKING_EXISTS);
+		}
 		getMe(userId).withdraw();
 	}
 

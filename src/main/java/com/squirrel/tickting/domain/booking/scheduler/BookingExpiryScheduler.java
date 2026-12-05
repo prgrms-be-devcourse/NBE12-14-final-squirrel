@@ -1,7 +1,7 @@
 package com.squirrel.tickting.domain.booking.scheduler;
 
-import com.squirrel.tickting.domain.booking.facade.BookingExpiryFacade;
-import com.squirrel.tickting.domain.booking.facade.BookingProperties;
+import com.squirrel.tickting.domain.booking.facade.BookingFacade;
+import com.squirrel.tickting.domain.booking.dto.BookingProperties;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,13 +23,13 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(prefix = "app.booking", name = "expiry-enabled", havingValue = "true")
 public class BookingExpiryScheduler {
 
-	private final BookingExpiryFacade bookingExpiryFacade;
+	private final BookingFacade bookingFacade;
 	private final BookingProperties properties;
 
 	@Scheduled(fixedDelayString = "${app.booking.expiry-interval}")
 	public void expireOverdue() {
 		try {
-			int released = bookingExpiryFacade.expireOverdue(LocalDateTime.now(), properties.expiryBatchSize());
+			int released = bookingFacade.expireOverdue(LocalDateTime.now(), properties.expiryBatchSize());
 			if (released > 0) {
 				log.info("만료된 점유 좌석 {}개를 되돌렸다.", released);
 			}

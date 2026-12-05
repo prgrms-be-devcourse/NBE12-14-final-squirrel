@@ -198,7 +198,7 @@ erDiagram
 | 5 | 실패한 건은 ③ 흐름으로 | `refund` `FAILED` → 자동 재시도 → 관리자 목록 |
 | 6 | 스케줄러가 `DONE`인 환불을 예매에 반영한다 | `booking_seat` 비활성, `schedule_seat` `AVAILABLE`, `payment`·`booking` `CANCELED` |
 
-**구현했습니다**(2026-12-01. 1단계는 2026-11-27, 2~6단계는 `ScheduleCancelScheduler`·`BookingCancelFacade`·`RefundRetryScheduler`). 지키는 것:
+**구현했습니다**(2026-12-01. 1단계는 2026-11-27, 2~6단계는 `ScheduleCancelScheduler`·`BookingFacade`·`RefundRetryScheduler`). 지키는 것:
 
 - 대상: 회차 `CANCELED` + 예매 `PAID`·`PARTIAL_CANCELED` + `PERFORMANCE_CANCEL` 환불 없음. 누가 취소했는지는 보지 않습니다.
 - 금액: 남은 좌석의 가격 + 예매 수수료(취소 수수료 0). 이전 부분 취소에서 뗀 수수료는 돌려주지 않습니다. 상세 사유는 회차의 `cancel_reason`입니다.

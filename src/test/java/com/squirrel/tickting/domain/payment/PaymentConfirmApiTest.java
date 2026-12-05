@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.squirrel.tickting.domain.booking.BookingTestSupport;
-import com.squirrel.tickting.domain.booking.facade.BookingExpiryFacade;
+import com.squirrel.tickting.domain.booking.facade.BookingFacade;
 import com.squirrel.tickting.domain.payment.gateway.MockPaymentGateway;
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDateTime;
@@ -33,7 +33,7 @@ class PaymentConfirmApiTest extends BookingTestSupport {
 	MockPaymentGateway gateway;
 
 	@Autowired
-	BookingExpiryFacade bookingExpiryFacade;
+	BookingFacade bookingFacade;
 
 	@BeforeEach
 	void resetPayments() {
@@ -143,7 +143,7 @@ class PaymentConfirmApiTest extends BookingTestSupport {
 
 		confirm(user.session(), "unavailable_1", order.orderId(), order.amount()).andExpect(status().isBadGateway());
 		// 1분 뒤에 정리 작업이 돈다고 치면, 늘리지 않았다면 이미 만료됐을 시각이다
-		int released = bookingExpiryFacade.expireOverdue(LocalDateTime.now().plusSeconds(60), 100);
+		int released = bookingFacade.expireOverdue(LocalDateTime.now().plusSeconds(60), 100);
 
 		assertThat(released).isZero();
 		assertThat(bookingStatus(order.bookingId())).isEqualTo("PENDING");

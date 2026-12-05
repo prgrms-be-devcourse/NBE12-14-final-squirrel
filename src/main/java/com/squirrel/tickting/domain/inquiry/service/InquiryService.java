@@ -1,5 +1,6 @@
 package com.squirrel.tickting.domain.inquiry.service;
 
+import com.squirrel.tickting.domain.booking.infra.repository.BookingRepository;
 import com.squirrel.tickting.domain.inquiry.dto.SellerInquiryRequest;
 import com.squirrel.tickting.domain.inquiry.dto.SellerInquiryResponse;
 import com.squirrel.tickting.domain.inquiry.dto.UserInquiryRequest;
@@ -11,8 +12,15 @@ import com.squirrel.tickting.domain.inquiry.infra.repository.InquiryRepository;
 import com.squirrel.tickting.domain.inquiry.type.InquiryAction;
 import com.squirrel.tickting.domain.inquiry.type.InquiryCategory;
 import com.squirrel.tickting.domain.inquiry.type.InquiryStatus;
+import com.squirrel.tickting.domain.seller.infra.entity.SellerMember;
+import com.squirrel.tickting.domain.seller.infra.repository.SellerMemberRepository;
+import com.squirrel.tickting.domain.user.infra.entity.UserMember;
+import com.squirrel.tickting.domain.user.infra.repository.UserMemberRepository;
 import com.squirrel.tickting.global.exception.BusinessException;
+import com.squirrel.tickting.global.exception.code.BookingExceptionCode;
 import com.squirrel.tickting.global.exception.code.InquiryExceptionCode;
+import com.squirrel.tickting.global.exception.code.SellerExceptionCode;
+import com.squirrel.tickting.global.exception.code.UserExceptionCode;
 import com.squirrel.tickting.global.security.AccountType;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -37,20 +45,28 @@ public class InquiryService {
 
 	private final InquiryRepository inquiryRepository;
 	private final InquiryHistoryRepository inquiryHistoryRepository;
+	private final BookingRepository bookingRepository;
+	private final UserMemberRepository userMemberRepository;
+	private final SellerMemberRepository sellerMemberRepository;
 
 	public List<UserInquiryResponse.Category> getCategories(AccountType accountType) {
 		return InquiryCategory.allowedFor(accountType).stream().map(UserInquiryResponse.Category::from).toList();
 	}
 
-	/** 예매가 내 것인지와 작성자 이름·이메일은 다른 도메인이라 파사드가 확인해서 넘긴다. */
+	/**
+	 * 예매를 골랐다면 내 예매여야 한다. 상태는 따지지 않는다. 취소·만료된 예매에 대한 문의가 오히려 많기 때문이다.
+	 * 작성자 이름·이메일은 문의에 복사해 둔다. 탈퇴한 회원은 404 다.
+	 */
 	@Transactional
-	public UserInquiryResponse.Created createForUser(Long userId, String authorName, String authorEmail,
-		UserInquiryRequest.Create request) {
+	public UserInquiryResponse.Created createForUser(Long userId, UserInquiryRequest.Create request) {
+		ensureMyBooking(userId, request.bookingId());
+		UserMember user = userMemberRepository.findByIdAndDeletedAtIsNull(userId)
+			.orElseThrow(() -> new BusinessException(UserExceptionCode.USER_NOT_FOUND));
 		Inquiry inquiry = create(Inquiry.builder()
 			.authorType(AccountType.USER)
 			.authorId(userId)
-			.authorName(authorName)
-			.authorEmail(authorEmail)
+			.authorName(user.getName())
+			.authorEmail(user.getEmail())
 			.category(request.category())
 			.bookingId(request.bookingId())
 			.title(request.title().strip())
@@ -59,16 +75,18 @@ public class InquiryService {
 		return UserInquiryResponse.Created.from(inquiry);
 	}
 
-	/** 같은 사업체의 대표·담당자가 함께 보도록 사업체 번호를 남기고 예매는 연결하지 않는다. 작성자 이름·이메일은 판매자 도메인이라 파사드가 읽어서 넘긴다. */
+	/** 같은 사업체의 대표·담당자가 함께 보도록 사업체 번호를 남기고 예매는 연결하지 않는다. 작성자 이름·이메일은 문의에 복사해 둔다. */
 	@Transactional
-	public UserInquiryResponse.Created createForSeller(Long memberId, Long businessId, String authorName,
-		String authorEmail, SellerInquiryRequest.Create request) {
+	public UserInquiryResponse.Created createForSeller(Long memberId, Long businessId,
+		SellerInquiryRequest.Create request) {
+		SellerMember member = sellerMemberRepository.findByIdAndBusinessIdAndDeletedAtIsNull(memberId, businessId)
+			.orElseThrow(() -> new BusinessException(SellerExceptionCode.MEMBER_NOT_FOUND));
 		Inquiry inquiry = create(Inquiry.builder()
 			.authorType(AccountType.SELLER)
 			.authorId(memberId)
 			.businessId(businessId)
-			.authorName(authorName)
-			.authorEmail(authorEmail)
+			.authorName(member.getName())
+			.authorEmail(member.getEmail())
 			.category(request.category())
 			.title(request.title().strip())
 			.content(request.content().strip())
@@ -101,12 +119,21 @@ public class InquiryService {
 		return SellerInquiryResponse.Detail.from(inquiry);
 	}
 
-	/** 예매가 내 것인지는 다른 도메인이라 파사드가 확인한다. */
+	/** 수정도 작성과 같이, 예매를 골랐다면 내 예매여야 한다. 답변 대기인지는 update 가 확인한다. */
 	@Transactional
 	public UserInquiryResponse.Detail updateForUser(Long userId, Long inquiryId, UserInquiryRequest.Update request) {
+		ensureMyBooking(userId, request.bookingId());
 		Inquiry changed = update(AccountType.USER, userId, inquiryId, request.category(), request.bookingId(),
 			request.title(), request.content(), request.images());
 		return UserInquiryResponse.Detail.from(changed);
+	}
+
+	/** 남의 예매·없는 예매는 같은 404 로 답해서 번호가 있는지 알려주지 않는다. */
+	private void ensureMyBooking(Long userId, Long bookingId) {
+		if (bookingId != null) {
+			bookingRepository.findByIdAndUserId(bookingId, userId)
+				.orElseThrow(() -> new BusinessException(BookingExceptionCode.BOOKING_NOT_FOUND));
+		}
 	}
 
 	/** 소프트 삭제. 지우기 직전 내용을 삭제 이력(DELETED)으로 남긴다. */

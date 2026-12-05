@@ -1,6 +1,6 @@
 package com.squirrel.tickting.domain.booking.scheduler;
 
-import com.squirrel.tickting.domain.booking.facade.BookingCancelFacade;
+import com.squirrel.tickting.domain.booking.facade.BookingFacade;
 import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -28,13 +28,13 @@ public class ScheduleCancelScheduler {
 	/** 환불 만들기·예매 반영의 한 번 실행 상한(단계마다, 서버마다). 넘는 것은 다음 주기에 한다. */
 	private static final int MAX_PER_STEP = 100;
 
-	private final BookingCancelFacade bookingCancelFacade;
+	private final BookingFacade bookingFacade;
 
 	@Scheduled(fixedDelay = 1, timeUnit = TimeUnit.MINUTES)
 	public void processCanceledSchedules() {
 		try {
-			BookingCancelFacade.ScheduleRefundRun run =
-				bookingCancelFacade.processCanceledSchedules(LocalDateTime.now(), MAX_PER_STEP);
+			BookingFacade.ScheduleRefundRun run =
+				bookingFacade.processCanceledSchedules(LocalDateTime.now(), MAX_PER_STEP);
 			if (run.requested() + run.applied() + run.completed() > 0) {
 				log.info("회차 취소: 환불 {}건을 만들고, 예매 {}건을 취소로 바꾸고, 회차 {}개의 환불을 마쳤다.",
 					run.requested(), run.applied(), run.completed());

@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.squirrel.tickting.domain.booking.BookingTestSupport;
-import com.squirrel.tickting.domain.booking.facade.BookingExpiryFacade;
+import com.squirrel.tickting.domain.booking.facade.BookingFacade;
 import com.squirrel.tickting.domain.payment.facade.PaymentReconcileFacade;
 import com.squirrel.tickting.domain.payment.gateway.GatewayLookup;
 import com.squirrel.tickting.domain.payment.gateway.GatewayPayment;
@@ -45,7 +45,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 	PaymentService paymentService;
 
 	@Autowired
-	BookingExpiryFacade bookingExpiryFacade;
+	BookingFacade bookingFacade;
 
 	/** 승인을 시작한 지 5분이 지났고, 예매 점유(7분)도 지난 시각. */
 	private final LocalDateTime later = now.plusMinutes(10);
@@ -274,7 +274,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 		User user = signup("first");
 		Order order = lostApproval(user, show, 2);
 
-		int released = bookingExpiryFacade.expireOverdue(later, 100);
+		int released = bookingFacade.expireOverdue(later, 100);
 
 		assertThat(released).isZero();
 		assertThat(bookingStatus(order.bookingId())).isEqualTo("PENDING");
@@ -296,7 +296,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 		Show show = show(1);
 		User user = signup("first");
 		Order order = lostApproval(user, show, 1);
-		bookingExpiryFacade.expireOverdue(later, 100);
+		bookingFacade.expireOverdue(later, 100);
 
 		reconcileFacade.reconcileDue(later);
 
@@ -314,7 +314,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 		gateway.failLookups(true);
 		reconcileFacade.reconcileDue(later);
 
-		int released = bookingExpiryFacade.expireOverdue(afterGiveUp, 100);
+		int released = bookingFacade.expireOverdue(afterGiveUp, 100);
 
 		assertThat(released).isEqualTo(1);
 		assertThat(bookingStatus(order.bookingId())).isEqualTo("EXPIRED");
@@ -330,7 +330,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 		Show show = show(3);
 		User user = signup("first");
 		Order order = lostApproval(user, show, 2);
-		bookingExpiryFacade.expireOverdue(afterGiveUp, 100);
+		bookingFacade.expireOverdue(afterGiveUp, 100);
 		assertThat(bookingStatus(order.bookingId())).isEqualTo("EXPIRED");
 		tossPaid(order, order.amount());
 
@@ -365,7 +365,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 		Show show = show(1);
 		User user = signup("first");
 		Order order = lostApproval(user, show, 1);
-		bookingExpiryFacade.expireOverdue(afterGiveUp, 100);
+		bookingFacade.expireOverdue(afterGiveUp, 100);
 		// 환불 거절을 고르려면 결제 키에 refund_reject_ 접두사가 필요하다
 		gateway.reportLookup(order.orderId(), GatewayLookup.paid(
 			new GatewayPayment("refund_reject_pay", "카드", LocalDateTime.now().withNano(0)), order.amount()));
@@ -568,7 +568,7 @@ class PaymentReconcileTest extends BookingTestSupport {
 		Show show = show(2);
 		User user = signup("first");
 		Order order = lostApproval(user, show, 1);
-		bookingExpiryFacade.expireOverdue(afterGiveUp, 100);
+		bookingFacade.expireOverdue(afterGiveUp, 100);
 		tossPaid(order, order.amount());
 
 		List<Integer> results = runConcurrently(5, i -> () -> reconcileFacade.reconcileDue(later));

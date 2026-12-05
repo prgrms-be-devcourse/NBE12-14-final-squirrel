@@ -3,7 +3,6 @@ package com.squirrel.tickting.domain.inquiry.controller;
 import com.squirrel.tickting.domain.inquiry.dto.SellerInquiryRequest;
 import com.squirrel.tickting.domain.inquiry.dto.SellerInquiryResponse;
 import com.squirrel.tickting.domain.inquiry.dto.UserInquiryResponse;
-import com.squirrel.tickting.domain.inquiry.facade.SellerInquiryFacade;
 import com.squirrel.tickting.domain.inquiry.service.InquiryService;
 import com.squirrel.tickting.global.response.ApiResponse;
 import com.squirrel.tickting.global.response.PageResponse;
@@ -43,7 +42,6 @@ public class SellerInquiryController {
 	private static final int DEFAULT_PAGE_SIZE = 20;
 	private static final int MAX_PAGE_SIZE = 20;
 
-	private final SellerInquiryFacade sellerInquiryFacade;
 	private final InquiryService inquiryService;
 
 	@Operation(summary = "문의 유형 목록", description = "판매자가 고를 수 있는 문의 유형을 준다. 예매자 유형은 나오지 않는다.")
@@ -59,7 +57,7 @@ public class SellerInquiryController {
 		@AuthenticationPrincipal CustomUserDetails account,
 		@Valid @RequestBody SellerInquiryRequest.Create request
 	) {
-		UserInquiryResponse.Created created = sellerInquiryFacade.create(account.getId(), account.getBusinessId(),
+		UserInquiryResponse.Created created = inquiryService.createForSeller(account.getId(), account.getBusinessId(),
 			request);
 		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(created));
 	}

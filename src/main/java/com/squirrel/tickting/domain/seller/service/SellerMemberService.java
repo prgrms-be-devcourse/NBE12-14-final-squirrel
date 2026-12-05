@@ -174,7 +174,7 @@ public class SellerMemberService {
 		return sellerMemberRepository.isDisabled(memberId);
 	}
 
-	/** 없거나 다른 회사 계정이면 MEMBER_NOT_FOUND. 다른 도메인이 작성자 이름·이메일을 복사할 때도 파사드가 이걸 부른다. */
+	/** 없거나 다른 회사 계정이면 MEMBER_NOT_FOUND. */
 	@Transactional(readOnly = true)
 	public SellerMember getMine(Long businessId, Long memberId) {
 		return sellerMemberRepository.findByIdAndBusinessIdAndDeletedAtIsNull(memberId, businessId)

@@ -7,10 +7,10 @@ import com.squirrel.tickting.domain.audit.service.AuditLogService;
 import com.squirrel.tickting.domain.audit.type.ActorType;
 import com.squirrel.tickting.domain.auth.mail.EmailSender.SuspensionRefund;
 import com.squirrel.tickting.domain.auth.mail.EmailSender.SuspensionShipped;
-import com.squirrel.tickting.domain.booking.facade.BookingCancelFacade;
-import com.squirrel.tickting.domain.booking.facade.BookingCancelFacade.AdminRefund;
+import com.squirrel.tickting.domain.booking.facade.BookingFacade;
+import com.squirrel.tickting.domain.booking.facade.BookingFacade.AdminRefund;
 import com.squirrel.tickting.domain.booking.infra.entity.Booking;
-import com.squirrel.tickting.domain.booking.service.UserBookingService;
+import com.squirrel.tickting.domain.booking.service.BookingCancelService;
 import com.squirrel.tickting.domain.payment.type.RefundStatus;
 import com.squirrel.tickting.domain.user.infra.entity.UserMember;
 import com.squirrel.tickting.domain.user.service.UserMemberService;
@@ -37,7 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 관리자의 회원 정지·해제·영향 미리보기(ADM-20~22). 회원·예매·결제(환불)·감사 로그·세션을 엮는다. 정지는 환불이 모두 끝난 뒤에만 한다. 환불은 예매마다 토스를 부르는 일이라 한 트랜잭션으로 묶을 수 없고, 정지를 먼저 하면 환불이 실패했을 때 정지된 회원의 돈이 남는다.
  * 1. 회원 락(user-suspend:{번호}, 기다리지 않는다) 안에서 막는 사유와 환불 대상을 확인한다.
- * 2. 예매마다 전액 환불한다. (BookingCancelFacade.cancelByAdmin: 예매 락 + 트랜잭션, 트랜잭션 밖 토스 호출)
+ * 2. 예매마다 전액 환불한다. (BookingFacade.cancelByAdmin: 예매 락 + 트랜잭션, 트랜잭션 밖 토스 호출)
  * 3. 환불이 모두 DONE 이면 막는 사유를 다시 확인하고 한 트랜잭션에서 정지와 감사 로그를 남긴다.
  * 4. 커밋 뒤에 세션을 끊고 메일을 접수한다.
  * 같은 회원의 정지·해제가 겹치면 두 번째 요청은 락을 못 잡아 409 다. 락을 쥔 사이 새 좌석 점유가 끼어드는 것은 막지 않는다. (예매 흐름에 회원 락·쿼리를 더하지 않으려는 선택이고, doc/seller-progress.md "DB 관련 TODO"에 남겼다)
@@ -50,8 +50,8 @@ public class AdminUserFacade {
 	private static final String TARGET_USER = "USER";
 
 	private final UserMemberService userMemberService;
-	private final UserBookingService userBookingService;
-	private final BookingCancelFacade bookingCancelFacade;
+	private final BookingCancelService bookingCancelService;
+	private final BookingFacade bookingFacade;
 	private final AuditLogService auditLogService;
 	private final DistributedLockExecutor lockExecutor;
 	private final TransactionTemplate transactionTemplate;
@@ -62,22 +62,22 @@ public class AdminUserFacade {
 		return transactionTemplate.execute(status -> {
 			UserMember user = userMemberService.getMe(userId);
 			LocalDateTime now = LocalDateTime.now();
-			List<Booking> candidates = userBookingService.findSuspendCandidates(userId, now);
+			List<Booking> candidates = bookingCancelService.findSuspendCandidates(userId, now);
 			List<AdminUserResponse.RefundTarget> targets = candidates.stream()
 				.filter(booking -> booking.getShippedAt() == null)
 				.map(booking -> new AdminUserResponse.RefundTarget(booking.getId(), booking.getBookingNo(),
 					booking.getPerformance().getTitle(), booking.getSchedule().getStartAt(),
-					userBookingService.activeSeatCount(booking), userBookingService.remainingPaidAmount(booking)))
+					bookingCancelService.activeSeatCount(booking), bookingCancelService.remainingPaidAmount(booking)))
 				.toList();
 			return new AdminUserResponse.SuspendImpact(user.getId(), user.getEmail(), user.getName(),
 				user.getNickname(), user.getStatus(), targets,
 				targets.stream().mapToInt(AdminUserResponse.RefundTarget::refundAmount).sum(),
-				userBookingService.findUnexpiredPending(userId, now).stream()
+				bookingCancelService.findUnexpiredPending(userId, now).stream()
 					.map(booking -> new AdminUserResponse.PendingBooking(booking.getId(), booking.getExpiresAt()))
 					.toList(),
-				userBookingService.findScheduleCancelRefunding(userId).stream()
+				bookingCancelService.findScheduleCancelRefunding(userId).stream()
 					.map(booking -> new AdminUserResponse.ScheduleCancelRefundBooking(booking.getId(),
-						userBookingService.scheduleCancelRefundStatus(booking)))
+						bookingCancelService.scheduleCancelRefundStatus(booking)))
 					.toList(),
 				shipped(candidates).stream()
 					.map(booking -> new AdminUserResponse.ShippedBooking(booking.getId(),
@@ -124,7 +124,7 @@ public class AdminUserFacade {
 		boolean allDone = true;
 		for (Candidate candidate : precheck.refundables()) {
 			try {
-				Optional<AdminRefund> refund = bookingCancelFacade.cancelByAdmin(candidate.bookingId());
+				Optional<AdminRefund> refund = bookingFacade.cancelByAdmin(candidate.bookingId());
 				if (refund.isPresent()) {
 					AdminRefund value = refund.get();
 					refunds.add(new AdminUserResponse.Refund(candidate.bookingId(), value.refundId(), value.amount(),
@@ -173,7 +173,7 @@ public class AdminUserFacade {
 		}
 		LocalDateTime now = LocalDateTime.now();
 		requireNoBlockers(userId, now);
-		List<Booking> candidates = userBookingService.findSuspendCandidates(userId, now);
+		List<Booking> candidates = bookingCancelService.findSuspendCandidates(userId, now);
 		List<Candidate> refundables = candidates.stream()
 			.filter(booking -> booking.getShippedAt() == null)
 			.map(AdminUserFacade::candidate)
@@ -186,17 +186,17 @@ public class AdminUserFacade {
 
 	/** 결제 대기와 취소 회차 환불 중은 정지를 막는다. 결제 대기가 먼저다. (사용자가 기다리면 풀리는 쪽) */
 	private void requireNoBlockers(Long userId, LocalDateTime now) {
-		if (!userBookingService.findUnexpiredPending(userId, now).isEmpty()) {
+		if (!bookingCancelService.findUnexpiredPending(userId, now).isEmpty()) {
 			throw new BusinessException(UserExceptionCode.SUSPEND_PENDING_BOOKING);
 		}
-		if (!userBookingService.findScheduleCancelRefunding(userId).isEmpty()) {
+		if (!bookingCancelService.findScheduleCancelRefunding(userId).isEmpty()) {
 			throw new BusinessException(UserExceptionCode.SUSPEND_SCHEDULE_CANCEL_REFUNDING);
 		}
 	}
 
 	/** 환불이 끝난 뒤에 환불할 예매가 새로 보이면(락 사이에 점유가 끼어듦) 정지하지 않고 다시 확인하게 한다. */
 	private void requireNoRefundTargets(Long userId, LocalDateTime now) {
-		if (userBookingService.findSuspendCandidates(userId, now).stream().anyMatch(booking -> booking.getShippedAt() == null)) {
+		if (bookingCancelService.findSuspendCandidates(userId, now).stream().anyMatch(booking -> booking.getShippedAt() == null)) {
 			throw new BusinessException(UserExceptionCode.SUSPEND_REFUND_NOT_CONFIRMED);
 		}
 	}
