@@ -6,10 +6,12 @@ import com.squirrel.tickting.domain.audit.type.ActorType;
 import com.squirrel.tickting.domain.booking.infra.entity.Booking;
 import com.squirrel.tickting.domain.booking.service.BookingService;
 import com.squirrel.tickting.domain.booking.type.BookingStatus;
+import com.squirrel.tickting.domain.payment.dto.PaymentProperties;
 import com.squirrel.tickting.domain.payment.gateway.GatewayLookup;
 import com.squirrel.tickting.domain.payment.gateway.GatewayPayment;
 import com.squirrel.tickting.domain.payment.gateway.GatewayUnavailableException;
 import com.squirrel.tickting.domain.payment.gateway.PaymentGateway;
+import com.squirrel.tickting.domain.payment.gateway.RefundSender;
 import com.squirrel.tickting.domain.payment.infra.entity.Payment;
 import com.squirrel.tickting.domain.payment.infra.entity.Refund;
 import com.squirrel.tickting.domain.payment.service.PaymentService;
@@ -32,7 +34,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -49,7 +50,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@EnableConfigurationProperties(PaymentReconcileProperties.class)
 public class PaymentReconcileFacade {
 
 	private static final String AUDIT_TARGET_TYPE = "PAYMENT";
@@ -61,8 +61,7 @@ public class PaymentReconcileFacade {
 
 	private final DistributedLockExecutor lockExecutor;
 	private final TransactionTemplate transactionTemplate;
-	private final PaymentProperties paymentProperties;
-	private final PaymentReconcileProperties properties;
+	private final PaymentProperties properties;
 	private final PaymentGateway paymentGateway;
 	private final PaymentService paymentService;
 	private final RefundService refundService;
@@ -101,8 +100,8 @@ public class PaymentReconcileFacade {
 	public int reconcileDue(LocalDateTime now) {
 		Timer.Sample cycle = Timer.start(meterRegistry);
 		try {
-			List<Long> paymentIds = paymentService.findReconcileDue(now.minus(properties.readyAfter()),
-				now.minus(properties.processingAfter()), properties.batchSize(), properties.readyBatchSize());
+			List<Long> paymentIds = paymentService.findReconcileDue(now.minus(properties.reconcile().readyAfter()),
+				now.minus(properties.reconcile().processingAfter()), properties.reconcile().batchSize(), properties.reconcile().readyBatchSize());
 			lastDue.set(paymentIds.size());
 			int reconciled = 0;
 			for (Long paymentId : paymentIds) {
@@ -176,7 +175,7 @@ public class PaymentReconcileFacade {
 
 		GatewayLookup.Outcome outcome = lookup.outcome();
 		if (outcome == GatewayLookup.Outcome.UNDECIDED) {
-			if (age(payment, now).compareTo(properties.giveUpAfter()) < 0) {
+			if (age(payment, now).compareTo(properties.reconcile().giveUpAfter()) < 0) {
 				count("undecided");
 				return false;
 			}
@@ -306,6 +305,6 @@ public class PaymentReconcileFacade {
 
 	/** 락을 못 잡으면 COMMON004 BusinessException 이다. */
 	private <T> T withBookingLock(Long bookingId, Supplier<T> action) {
-		return lockExecutor.execute(List.of("booking:" + bookingId), paymentProperties.lockWait(), action);
+		return lockExecutor.execute(List.of("booking:" + bookingId), properties.lockWait(), action);
 	}
 }

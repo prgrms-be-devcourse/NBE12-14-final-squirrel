@@ -1,8 +1,5 @@
-package com.squirrel.tickting.domain.payment.facade;
+package com.squirrel.tickting.domain.payment.gateway;
 
-import com.squirrel.tickting.domain.payment.gateway.GatewayRejectedException;
-import com.squirrel.tickting.domain.payment.gateway.GatewayUnavailableException;
-import com.squirrel.tickting.domain.payment.gateway.PaymentGateway;
 import com.squirrel.tickting.domain.payment.infra.entity.Refund;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

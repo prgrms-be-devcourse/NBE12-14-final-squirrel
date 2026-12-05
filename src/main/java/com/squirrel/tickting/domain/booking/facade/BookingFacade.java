@@ -1,7 +1,7 @@
 package com.squirrel.tickting.domain.booking.facade;
 
-import com.squirrel.tickting.domain.booking.dto.BookingCommand;
 import com.squirrel.tickting.domain.booking.dto.BookingCommand.CancelPlan;
+import com.squirrel.tickting.domain.booking.dto.BookingCommand;
 import com.squirrel.tickting.domain.booking.dto.BookingProperties;
 import com.squirrel.tickting.domain.booking.dto.BookingRequest;
 import com.squirrel.tickting.domain.booking.dto.BookingResponse;
@@ -9,7 +9,7 @@ import com.squirrel.tickting.domain.booking.service.BookingCancelService;
 import com.squirrel.tickting.domain.booking.service.BookingService;
 import com.squirrel.tickting.domain.booking.type.BookingStatus;
 import com.squirrel.tickting.domain.booking.type.ReceiveMethod;
-import com.squirrel.tickting.domain.payment.facade.PaymentReconcileProperties;
+import com.squirrel.tickting.domain.payment.dto.PaymentProperties;
 import com.squirrel.tickting.domain.payment.gateway.GatewayRejectedException;
 import com.squirrel.tickting.domain.payment.gateway.GatewayUnavailableException;
 import com.squirrel.tickting.domain.payment.gateway.PaymentGateway;
@@ -23,8 +23,8 @@ import com.squirrel.tickting.domain.performance.infra.entity.CancelPolicyRule;
 import com.squirrel.tickting.domain.performance.infra.entity.Performance;
 import com.squirrel.tickting.domain.performance.infra.entity.ScheduleSeat;
 import com.squirrel.tickting.domain.performance.service.ScheduleSeatService;
-import com.squirrel.tickting.domain.performance.service.ScheduleService;
 import com.squirrel.tickting.domain.performance.service.ScheduleService.BookableSchedule;
+import com.squirrel.tickting.domain.performance.service.ScheduleService;
 import com.squirrel.tickting.domain.performance.type.ReceiveType;
 import com.squirrel.tickting.domain.user.infra.entity.UserMember;
 import com.squirrel.tickting.domain.user.service.UserMemberService;
@@ -63,7 +63,7 @@ public class BookingFacade {
 	private final DistributedLockExecutor lockExecutor;
 	private final TransactionTemplate transactionTemplate;
 	private final BookingProperties properties;
-	private final PaymentReconcileProperties reconcileProperties;
+	private final PaymentProperties paymentProperties;
 	private final ScheduleService scheduleService;
 	private final ScheduleSeatService scheduleSeatService;
 	private final UserMemberService userMemberService;
@@ -215,7 +215,7 @@ public class BookingFacade {
 	}
 
 	/**
-	 * 판매자·관리자가 취소한 회차의 예매를 스케줄러가 처리한다. (doc/part5-operations-area.md 5-2 ④) 이 경로는 순서가 반대라 환불에 성공한 뒤에 예매를 취소한다. (화면의 "결제 완료·취소"가 돈의 상태와 맞게) 토스 전송은 환불 스케줄러(RefundRetryFacade)가 맡는다.
+	 * 판매자·관리자가 취소한 회차의 예매를 스케줄러가 처리한다. (doc/part5-operations-area.md 5-2 ④) 이 경로는 순서가 반대라 환불에 성공한 뒤에 예매를 취소한다. (화면의 "결제 완료·취소"가 돈의 상태와 맞게) 토스 전송은 환불 스케줄러(RefundFacade)가 맡는다.
 	 * 취소 회차의 예매에 환불(REQUESTED)을 만들고, 완료된 환불을 예매에 반영하고, 남은 것이 없는 회차를 완료로 표시한다. 주기 작업 스레드를 오래 잡지 않게 만들기와 반영은 각각 maxPerStep 건까지만 하고 나머지는 다음 실행으로 넘긴다.
 	 */
 	public ScheduleRefundRun processCanceledSchedules(LocalDateTime now, int maxPerStep) {
@@ -383,7 +383,7 @@ public class BookingFacade {
 	 * @return 되돌린 좌석 수
 	 */
 	public int expireOverdue(LocalDateTime now, int batchSize) {
-		List<Long> awaitingReconcile = paymentService.findProcessingBookingIds(now.minus(reconcileProperties.giveUpAfter()));
+		List<Long> awaitingReconcile = paymentService.findProcessingBookingIds(now.minus(paymentProperties.reconcile().giveUpAfter()));
 		int released = 0;
 		while (true) {
 			List<Long> processed = transactionTemplate.execute(status -> {

@@ -1,6 +1,6 @@
 package com.squirrel.tickting.domain.payment.service;
 
-import com.squirrel.tickting.domain.payment.facade.RefundRetryProperties;
+import com.squirrel.tickting.domain.payment.dto.PaymentProperties;
 import com.squirrel.tickting.domain.payment.infra.entity.Payment;
 import com.squirrel.tickting.domain.payment.infra.entity.Refund;
 import com.squirrel.tickting.domain.payment.infra.repository.RefundRepository;
@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RefundService {
 
 	private final RefundRepository refundRepository;
-	private final RefundRetryProperties retryProperties;
+	private final PaymentProperties properties;
 
 	/** 토스에 보낼 환불 한 건을 처음부터 요청 중(PROCESSING)으로 만들고, 호출한 쪽이 커밋한 뒤에 토스를 부른다. 도중에 서버가 죽어도 "보내다 만 환불"이 DB 에 남아 재시도가 같은 멱등키로 이어서 처리한다. 멱등키는 여기서 한 번 정하고 바꾸지 않는다. (UNIQUE 인덱스 uq_refund_idempotency_key) */
 	@Transactional
@@ -42,7 +42,7 @@ public class RefundService {
 	}
 
 	/**
-	 * 바로 보내지 않고 쌓아 둘 환불 한 건(REQUESTED)을 만든다. 회차·공연 취소처럼 한 번에 여러 건을 환불할 때 쓰고, 환불 스케줄러(RefundRetryFacade.sendRequested)가 하나씩 보낸다. 멱등키는 start 와 같다.
+	 * 바로 보내지 않고 쌓아 둘 환불 한 건(REQUESTED)을 만든다. 회차·공연 취소처럼 한 번에 여러 건을 환불할 때 쓰고, 환불 스케줄러(RefundFacade.sendRequested)가 하나씩 보낸다. 멱등키는 start 와 같다.
 	 * @param reasonDetail 자세한 사유. 없으면 null
 	 */
 	@Transactional
@@ -78,7 +78,7 @@ public class RefundService {
 	/** 관리자 환불 목록. exhaustedOnly 면 자동 재시도를 다 쓴 것만 준다. 기준 횟수는 재시도 스케줄러 설정을 그대로 읽어서, 설정을 바꿔도 "스케줄러가 포기한 환불"과 목록이 어긋나지 않는다. */
 	@Transactional(readOnly = true)
 	public Page<Refund> searchForAdmin(RefundStatus status, boolean exhaustedOnly, Pageable pageable) {
-		int minRetryCount = exhaustedOnly ? retryProperties.maxCount() : 0;
+		int minRetryCount = exhaustedOnly ? properties.refundRetry().maxCount() : 0;
 		return refundRepository.searchForAdmin(status, minRetryCount, pageable);
 	}
 
