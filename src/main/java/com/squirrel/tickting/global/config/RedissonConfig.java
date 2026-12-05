@@ -14,7 +14,8 @@ import org.springframework.context.annotation.Configuration;
  * 접속 정보는 spring.data.redis.* 속성이 아니라 DataRedisConnectionDetails 에서 읽는다.
  * 테스트의 Testcontainers 처럼 Spring Boot 가 접속 정보를 따로 주는 경우에도 같은 주소로 붙게 하려는 것이다.
  *
- * TODO: ElastiCache(클러스터·TLS)로 옮길 때 단일 서버 설정을 바꾼다.
+ * 단일 노드(클러스터 모드가 아닌 구성)만 지원한다. 운영의 ElastiCache 도 이 구성으로 붙는다.
+ * 클러스터 모드로 바꾸면 useClusterServers 로 설정을 바꿔야 한다.
  */
 @Configuration
 @RequiredArgsConstructor
