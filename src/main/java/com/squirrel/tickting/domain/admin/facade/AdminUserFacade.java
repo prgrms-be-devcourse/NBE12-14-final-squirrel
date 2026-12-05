@@ -35,16 +35,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 관리자의 회원 정지·해제·영향 미리보기(ADM-20~22). 회원·예매·결제(환불)·감사 로그·세션을 엮는다.
- *
- * 정지는 환불이 모두 끝난 뒤에만 한다. 환불은 예매마다 토스를 부르는 일이라 한 트랜잭션으로 묶을 수 없고, 정지를 먼저 하면
- * 환불이 실패했을 때 정지된 회원의 돈이 남는다. 순서는 아래와 같다.
- *   1. 회원 락(user-suspend:{번호}, 기다리지 않는다) 안에서 막는 사유와 환불 대상을 확인한다.
- *   2. 예매마다 전액 환불한다. (BookingCancelFacade.cancelByAdmin: 예매 락 + 트랜잭션, 트랜잭션 밖 토스 호출)
- *   3. 환불이 모두 DONE 이면 막는 사유를 다시 확인하고 한 트랜잭션에서 정지와 감사 로그를 남긴다.
- *   4. 커밋 뒤에 세션을 끊고 메일을 접수한다.
- * 같은 회원의 정지·해제가 겹치면 두 번째 요청은 락을 못 잡아 409 다. 락을 쥔 사이 새 좌석 점유가 끼어드는 것은 막지 않는다.
- * (예매 흐름에 회원 락·쿼리를 더하지 않으려는 선택이고, doc/seller-progress.md "DB 관련 TODO"에 남겼다)
+ * 관리자의 회원 정지·해제·영향 미리보기(ADM-20~22). 회원·예매·결제(환불)·감사 로그·세션을 엮는다. 정지는 환불이 모두 끝난 뒤에만 한다. 환불은 예매마다 토스를 부르는 일이라 한 트랜잭션으로 묶을 수 없고, 정지를 먼저 하면 환불이 실패했을 때 정지된 회원의 돈이 남는다.
+ * 1. 회원 락(user-suspend:{번호}, 기다리지 않는다) 안에서 막는 사유와 환불 대상을 확인한다.
+ * 2. 예매마다 전액 환불한다. (BookingCancelFacade.cancelByAdmin: 예매 락 + 트랜잭션, 트랜잭션 밖 토스 호출)
+ * 3. 환불이 모두 DONE 이면 막는 사유를 다시 확인하고 한 트랜잭션에서 정지와 감사 로그를 남긴다.
+ * 4. 커밋 뒤에 세션을 끊고 메일을 접수한다.
+ * 같은 회원의 정지·해제가 겹치면 두 번째 요청은 락을 못 잡아 409 다. 락을 쥔 사이 새 좌석 점유가 끼어드는 것은 막지 않는다. (예매 흐름에 회원 락·쿼리를 더하지 않으려는 선택이고, doc/seller-progress.md "DB 관련 TODO"에 남겼다)
  */
 @Slf4j
 @Component
@@ -62,7 +58,6 @@ public class AdminUserFacade {
 	private final SessionAuthenticator sessionAuthenticator;
 	private final UserSuspensionNotifier notifier;
 
-	/** 지금 정지하면 무엇이 환불되고 무엇이 정지를 막는지 보여 준다. 읽기만 한다. */
 	public AdminUserResponse.SuspendImpact getImpact(Long userId) {
 		return transactionTemplate.execute(status -> {
 			UserMember user = userMemberService.getMe(userId);
@@ -110,7 +105,6 @@ public class AdminUserFacade {
 		return outcome.response();
 	}
 
-	/** 정지한 시각은 정지했을 때만 값이 있다. */
 	private record SuspendOutcome(AdminUserResponse.Suspended response, String email, LocalDateTime suspendedAt,
 								  List<SuspensionRefund> refundedMail, List<SuspensionShipped> shippedMail) {
 	}

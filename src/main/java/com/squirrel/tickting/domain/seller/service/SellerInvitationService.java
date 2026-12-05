@@ -46,26 +46,19 @@ public class SellerInvitationService {
 	private final SecureRandom random = new SecureRandom();
 
 	/**
-	 * 만든 초대와 메일에 넣을 값. 토큰 원문은 응답에 넣으면 안 되고 메일에만 들어가서, 응답 DTO 와 나눠 서비스 안에 둔다.
-	 *
+	 * 만든 초대와 메일에 넣을 값. 토큰 원문은 응답에 넣으면 안 되고 메일에만 들어가서 응답 DTO 와 나눠 서비스 안에 둔다.
 	 * @param token 메일 링크에 들어가는 토큰 원문. 어디에도 저장하지 않는다
 	 */
 	public record Issued(Long invitationId, String email, String companyName, String token, LocalDateTime expiresAt) {
 	}
 
-	/**
-	 * 담당자 가입 결과와 감사 로그에 쓸 값.
-	 *
-	 * @param previousPhone 비활성 계정을 되살렸을 때 바꾸기 전 번호. 새로 만들었으면 null
-	 */
+	/** 담당자 가입 결과와 감사 로그에 쓸 값. previousPhone 은 비활성 계정을 되살렸을 때 바꾸기 전 번호이고, 새로 만들었으면 null 이다. */
 	public record Joined(SellerInvitationResponse.Accepted accepted, Long businessId, String previousPhone) {
 	}
 
 	/**
-	 * 초대를 만든다. 그 이메일의 사용 중(활성) 판매자 계정이 있으면(어느 회사든) EMAIL_DUPLICATED.
-	 * 활성 계정은 이메일당 하나라서 가입 단계까지 가도 실패하므로, 담당자가 헤매지 않게 초대할 때 막는다.
-	 * 비활성 계정만 있으면 초대할 수 있다. 같은 회사의 비활성 계정이면 가입할 때 그 계정을 되살린다.
-	 * 같은 회사가 같은 이메일로 보낸 쓰지 않은 초대는 무효로 만들어서, 가장 최근 링크만 살아 있다.
+	 * 초대를 만든다. 그 이메일의 사용 중(활성) 판매자 계정이 있으면(어느 회사든) EMAIL_DUPLICATED. 활성 계정은 이메일당 하나라 가입 단계에서 실패하므로 담당자가 헤매지 않게 초대할 때 막는다. 비활성 계정만 있으면 초대할 수 있고, 같은 회사의 비활성 계정이면 가입할 때 되살린다.
+	 * 같은 회사가 같은 이메일로 보낸 쓰지 않은 초대는 무효로 만들어서 가장 최근 링크만 살아 있다.
 	 */
 	@Transactional
 	public Issued invite(Long businessId, Long inviterId, String rawEmail, LocalDateTime now, Duration linkTtl) {
@@ -87,7 +80,7 @@ public class SellerInvitationService {
 		return new Issued(invitation.getId(), email, business.getCompanyName(), token, invitation.getExpiresAt());
 	}
 
-	/** 초대를 무효로 만든다. 메일 발송을 접수하지 못했을 때 되돌리는 용도다. 이미 쓴 초대는 그대로 둔다. */
+	/** 메일 발송을 접수하지 못했을 때 초대를 무효로 되돌린다. 이미 쓴 초대는 그대로 둔다. */
 	@Transactional
 	public void expire(Long invitationId, LocalDateTime now) {
 		sellerInvitationRepository.expire(invitationId, now);
@@ -103,10 +96,8 @@ public class SellerInvitationService {
 
 	/**
 	 * 초대 링크로 담당자 계정을 만든다. 확인 순서: 비밀번호 확인(400 AUTH005) → 링크(400 SELLER008) → 활성 계정 중복(409 SELLER000).
-	 * 같은 회사에 그 이메일의 비활성 계정이 있으면 새로 만들지 않고 그 계정을 새 비밀번호·이름·휴대폰으로 되살린다. (같은 회사 안에서는 이메일당 계정 하나)
-	 * 링크 사용 기록과 계정 생성·재활성화가 한 트랜잭션이라, 실패하면 링크도 소모되지 않는다.
-	 * 같은 링크로 동시에 가입하면 markUsed 의 조건이 한 요청만 통과시킨다. 다른 회사에서 같은 이메일 계정이 동시에 활성화되면
-	 * 확인을 함께 통과해도 uq_seller_email_active 가 막고 SELLER000 으로 바뀐다. (UniqueConstraintCodes)
+	 * 같은 회사에 그 이메일의 비활성 계정이 있으면 새로 만들지 않고 새 비밀번호·이름·휴대폰으로 되살린다. (같은 회사 안에서는 이메일당 계정 하나) 링크 사용 기록과 계정 생성·재활성화가 한 트랜잭션이라, 실패하면 링크도 소모되지 않는다.
+	 * 같은 링크로 동시에 가입하면 markUsed 의 조건이 한 요청만 통과시킨다. 다른 회사에서 같은 이메일 계정이 동시에 활성화되면 uq_seller_email_active 가 막고 SELLER000 으로 바뀐다. (UniqueConstraintCodes)
 	 */
 	@Transactional
 	public Joined accept(SellerInvitationRequest.Accept request) {

@@ -106,7 +106,6 @@ public class AdminSellerBusinessResponse {
 		}
 	}
 
-	/** 승인 결과. 바뀐 상태와 처리 시각만 준다. */
 	@Builder
 	@Schema(name = "SellerBusinessApproval", description = "사업체 승인 결과")
 	public record Approval(
@@ -127,7 +126,6 @@ public class AdminSellerBusinessResponse {
 		}
 	}
 
-	/** 반려 결과. 바뀐 상태와 저장된 반려 사유, 처리 시각을 준다. */
 	@Builder
 	@Schema(name = "SellerBusinessRejection", description = "사업체 반려 결과")
 	public record Rejection(

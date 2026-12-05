@@ -10,13 +10,9 @@ public enum PaymentStatus {
 	 * 같은 결제의 승인 요청이 겹치지 않게 막는 표시이기도 하다.
 	 */
 	PROCESSING,
-	/** 승인 완료 */
 	DONE,
-	/** 실패 */
 	FAILED,
-	/** 일부 환불 */
 	PARTIAL_CANCELED,
-	/** 전액 환불 */
 	CANCELED;
 
 	/** 승인을 거친 상태. 환불되면 상태가 일부·전액 환불로 바뀌어도 승인 기록은 그대로 보여야 해서 함께 본다. */

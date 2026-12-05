@@ -9,6 +9,5 @@ public enum UserPerformanceSaleFilter {
 
 	/** 판매 중이고 남은 좌석이 있음. 매진(SOLD_OUT)은 지금 살 수 없어서 넣지 않는다 */
 	ON_SALE,
-	/** 판매 오픈 전 */
 	UPCOMING
 }

@@ -37,29 +37,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 결제 불일치 보정. 승인 요청의 응답을 받지 못했거나 응답을 받고도 우리 쪽 반영이 실패해서 승인 중(PROCESSING)으로 남은 결제와,
- * 준비(READY)로 오래 남은 결제를 토스에 조회해서 확정한다. (doc/part5-operations-area.md 5-2 ②)
- * 결제(payment), 예매(booking), 판매 좌석(schedule_seat), 환불(refund), 감사 로그가 얽혀서 서비스끼리 부르지 않고 이 파사드가 엮는다.
- *
- * 승인 중(PROCESSING)을 준비(READY)보다 먼저 처리한다. 승인 중은 돈이 걸려 있어서, 이탈로 쌓인 준비 뒤로 밀리면 안 된다.
- * 준비는 토스에 조회하지 않고 바로 닫는다. 승인 요청은 반드시 결제를 승인 중으로 바꾼 뒤 토스를 부르므로, 승인을 한 번도 시도하지 않은
- * 결제에는 토스에서 나간 돈이 없다. 닫은 뒤 늦게 승인 요청이 와도 결제가 준비 상태가 아니라 거절된다.
- *
- * 승인 중 결제는 토스에 조회한 결과로 나눈다. 돈이 나갔는지가 기준이고, 모르면 아무것도 바꾸지 않는다.
- *   1. 결제됨 + 예매가 아직 결제 대기(좌석이 아직 내 것): 예매를 확정한다. 결제 DONE, 예매 PAID, 좌석 SOLD.
- *   2. 결제됨 + 예매가 이미 만료됐거나 다른 결제로 끝남: 받은 돈을 돌려준다. 결제 DONE 으로 기록한 뒤 환불(사유 SYSTEM)을 만들어
- *      토스에 보내고 결제를 CANCELED 로 바꾼다. 만료된 예매는 CANCELED 로 바꾼다. 감사 로그(SYSTEM)를 남긴다.
- *      토스에 보내는 일이 실패하면 환불 재시도 작업이 같은 멱등키로 이어서 처리한다.
- *   3. 결제 안 됨(조회되는 결제가 없거나 실패·만료·취소로 끝남): 결제를 FAILED 로 닫고 예매를 바로 만료시켜 좌석을 풀어 준다.
- *      같은 예매에 다른 결제가 진행 중이거나 승인돼 있으면 예매는 건드리지 않는다.
- *   4. 아직 모름(토스가 끝나지 않았다고 답함, 조회 실패): 아무것도 바꾸지 않고 다음 주기에 다시 조회한다.
- *      단 토스가 끝나지 않았다고만 답하며 giveUpAfter 가 지난 결제는 3번으로 본다. (더 이상 결제될 수 없다)
- *
- * 서버가 여러 대여도 안전하고 낭비도 없다. 서버들이 같은 오래된 결제부터 고르므로, 결제마다 선점 락(reconcile-payment:{id})을 기다리지 않고
- * 시도해서 다른 서버가 처리 중인 결제는 건너뛰고 다음 결제로 넘어간다. (안 그러면 두 서버가 같은 결제를 토스에 중복 조회한다)
- * 결제를 바꾸는 쪽은 예매 단위 분산락(booking:{id}) 안에서 결제가 아직 닫히지 않았는지 다시 확인하고,
- * 다른 서버나 승인 요청이 먼저 끝냈다면 아무것도 하지 않는다. 같은 락을 결제 승인·예매 취소도 쓴다.
- * 토스를 부르는 조회와 환불은 DB 트랜잭션과 락 밖에서 한다.
+ * 승인 응답을 받지 못했거나 우리 쪽 반영이 실패해서 승인 중(PROCESSING)으로 남은 결제와, 준비(READY)로 오래 남은 결제를 확정한다. (doc/part5-operations-area.md 5-2 ②) 결제·예매·판매 좌석·환불·감사 로그가 얽혀 파사드가 엮는다.
+ * 승인 중을 준비보다 먼저 처리한다. 돈이 걸려 있어서 이탈로 쌓인 준비 뒤로 밀리면 안 된다. 준비는 토스에 조회하지 않고 닫는다. (승인을 한 번도 시도하지 않은 결제에는 나간 돈이 없고, 닫은 뒤 승인 요청이 와도 준비 상태가 아니라 거절된다)
+ * 승인 중 결제는 토스 조회 결과로 나눈다. 돈이 나갔는지가 기준이고 모르면 아무것도 바꾸지 않는다.
+ * 1. 결제됨 + 예매가 아직 결제 대기: 예매를 확정한다. 결제 DONE, 예매 PAID, 좌석 SOLD.
+ * 2. 결제됨 + 예매가 이미 만료됐거나 다른 결제로 끝남: 받은 돈을 환불한다. 결제 DONE 으로 기록한 뒤 환불(사유 SYSTEM)을 만들어 토스에 보내고 결제를 CANCELED, 만료된 예매는 CANCELED 로 바꾼다. 감사 로그(SYSTEM)를 남긴다. 토스 전송이 실패하면 환불 재시도 작업이 같은 멱등키로 이어서 처리한다.
+ * 3. 결제 안 됨(조회되는 결제가 없거나 실패·만료·취소): 결제를 FAILED 로 닫고 예매를 바로 만료시켜 좌석을 푼다. 같은 예매에 다른 결제가 진행 중이거나 승인돼 있으면 예매는 건드리지 않는다.
+ * 4. 아직 모름(토스가 끝나지 않았다고 답함, 조회 실패): 아무것도 바꾸지 않고 다음 주기에 다시 조회한다. 단 giveUpAfter 가 지난 결제는 3번으로 본다.
+ * 서버가 여러 대여도 안전하다. 같은 오래된 결제부터 고르므로 결제마다 선점 락(reconcile-payment:{id})을 기다리지 않고 시도해 다른 서버가 처리 중이면 건너뛴다. 결제를 바꾸는 쪽은 예매 단위 분산락(booking:{id}) 안에서 아직 닫히지 않았는지 다시 확인한다. 같은 락을 결제 승인·예매 취소도 쓴다. 토스 조회와 환불은 DB 트랜잭션과 락 밖에서 한다.
  */
 @Slf4j
 @Component
@@ -87,7 +72,7 @@ public class PaymentReconcileFacade {
 	private final AuditLogService auditLogService;
 	private final MeterRegistry meterRegistry;
 
-	/** 마지막 주기에 조회 대상으로 골라낸 결제 수. 한 번에 batchSize 까지만 고르므로, 이 값이 계속 batchSize 이면 처리가 유입을 따라가지 못하는 것이다. */
+	/** 계속 batchSize 이면 처리가 유입을 따라가지 못하는 것이다. */
 	private final AtomicInteger lastDue = new AtomicInteger();
 
 	@PostConstruct
@@ -102,7 +87,6 @@ public class PaymentReconcileFacade {
 		meterRegistry.counter(METRIC_RESULT, "result", result).increment();
 	}
 
-	/** 락 안에서 결제를 바꾼 결과. 환불을 만들었으면 트랜잭션이 끝난 뒤 토스에 보낼 환불 번호가 들어 있다. */
 	private record Settled(boolean changed, Long refundId) {
 
 		static Settled unchanged() {
@@ -111,9 +95,7 @@ public class PaymentReconcileFacade {
 	}
 
 	/**
-	 * 확인할 때가 된 결제를 하나씩 차례로 처리한다. 승인 중은 batchSize 건까지 토스에 조회해서 확정하고, 준비는 readyBatchSize 건까지
-	 * 조회 없이 닫는다. 한 건이 예외로 끝나도 나머지는 이어서 처리한다.
-	 *
+	 * 승인 중은 batchSize 건까지 토스에 조회해서 확정하고, 준비는 readyBatchSize 건까지 조회 없이 닫는다. 한 건이 예외로 끝나도 나머지는 이어서 처리한다.
 	 * @return 이번에 상태를 바꾼 결제 수
 	 */
 	public int reconcileDue(LocalDateTime now) {
@@ -144,11 +126,7 @@ public class PaymentReconcileFacade {
 		}
 	}
 
-	/**
-	 * 다른 서버가 이 결제를 처리 중이면 기다리지 않고 건너뛴다. 서버들이 같은 오래된 결제부터 고르기 때문에, 이 락이 없으면 서로 같은
-	 * 결제를 토스에 중복 조회하고 처리량은 서버를 늘려도 그대로다. 락 이름은 예매 락(booking:)과 달라서 결제·예매 취소를 막지 않는다.
-	 * 락을 못 잡은 것(건너뜀)과 안에서 예매 락을 못 잡은 것을 가르려고 안에 들어갔는지를 따로 적어 둔다.
-	 */
+	/** 다른 서버가 이 결제를 처리 중이면 기다리지 않고 건너뛴다. 서버들이 같은 오래된 결제부터 고르기 때문에 이 락이 없으면 서로 같은 결제를 토스에 중복 조회한다. 락 이름은 예매 락(booking:)과 달라서 결제·예매 취소를 막지 않는다. */
 	private boolean reconcileClaimed(Long paymentId, LocalDateTime now) {
 		AtomicBoolean entered = new AtomicBoolean();
 		try {
@@ -209,7 +187,6 @@ public class PaymentReconcileFacade {
 			: settleUnpaid(payment, now, "토스 조회 결과 결제되지 않음");
 	}
 
-	// ---------------------------------------------------------------- 결제 안 됨
 
 	private boolean settleUnpaid(Payment snapshot, LocalDateTime now, String reason) {
 		Boolean closed = withBookingLock(snapshot.getBookingId(), () -> transactionTemplate.execute(status -> {
@@ -237,7 +214,6 @@ public class PaymentReconcileFacade {
 		return Boolean.TRUE.equals(closed);
 	}
 
-	// ---------------------------------------------------------------- 결제됨
 
 	private boolean settlePaid(Payment snapshot, GatewayLookup lookup, LocalDateTime now) {
 		if (!snapshot.getAmount().equals(lookup.amount())) {
@@ -302,10 +278,7 @@ public class PaymentReconcileFacade {
 		return new Settled(true, refund.getId());
 	}
 
-	/**
-	 * 만든 환불을 토스에 보내고 결과를 기록한다. DB 트랜잭션과 락 밖에서 한다. 실패하거나 도중에 서버가 죽어도 환불은 요청 중(PROCESSING)으로
-	 * 남아서 환불 재시도 작업이 같은 멱등키로 이어서 처리한다.
-	 */
+	/** DB 트랜잭션과 락 밖에서 한다. 실패하거나 도중에 서버가 죽어도 환불은 요청 중(PROCESSING)으로 남아 환불 재시도 작업이 같은 멱등키로 이어서 처리한다. */
 	private void sendRefund(Long refundId) {
 		Refund refund = refundService.getWithPayment(refundId);
 		String failReason = refundSender.send(refund);
@@ -321,19 +294,17 @@ public class PaymentReconcileFacade {
 		}
 	}
 
-	// ---------------------------------------------------------------- 공통
 
 	private static boolean isUnsettled(Payment payment) {
 		return payment.getStatus() == PaymentStatus.READY || payment.getStatus() == PaymentStatus.PROCESSING;
 	}
 
-	/** 결제가 이 상태로 남은 지 얼마나 됐나. 승인 중은 승인을 시작한 때부터, 준비는 준비한 때부터 잰다. */
 	private static Duration age(Payment payment, LocalDateTime now) {
 		LocalDateTime since = payment.getProcessingStartedAt() != null ? payment.getProcessingStartedAt() : payment.getCreatedAt();
 		return Duration.between(since, now);
 	}
 
-	/** 결제 승인·예매 취소와 같은 예매 단위 락을 잡고 그 안에서 실행한다. 락을 못 잡으면 COMMON004 BusinessException 이다. */
+	/** 락을 못 잡으면 COMMON004 BusinessException 이다. */
 	private <T> T withBookingLock(Long bookingId, Supplier<T> action) {
 		return lockExecutor.execute(List.of("booking:" + bookingId), paymentProperties.lockWait(), action);
 	}

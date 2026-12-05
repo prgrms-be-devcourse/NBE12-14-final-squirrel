@@ -8,8 +8,6 @@ public enum PerformanceStatus {
 
 	/** 판매자가 작성 중. 예매자에게 보이지 않는다. */
 	DRAFT,
-	/** 공개됨 */
 	PUBLISHED,
-	/** 공연 전체 취소 */
 	CANCELED
 }

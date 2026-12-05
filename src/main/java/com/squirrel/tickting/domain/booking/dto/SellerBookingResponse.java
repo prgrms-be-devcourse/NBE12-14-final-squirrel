@@ -252,7 +252,6 @@ public class SellerBookingResponse {
 				.toList();
 		}
 
-		/** 묶는 기준(등급과 가격). */
 		private record Kind(String gradeName, int price) {
 		}
 	}
