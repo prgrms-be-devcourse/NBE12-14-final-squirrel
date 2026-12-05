@@ -48,9 +48,9 @@ public interface UserMemberRepository extends JpaRepository<UserMember, Long> {
 	@Modifying
 	@Query("""
 		UPDATE UserMember u
-		SET u.status = com.squirrel.tickting.domain.user.type.UserStatus.SUSPENDED,
+		SET u.status = SUSPENDED,
 		    u.suspendedAt = :now, u.suspendReason = :reason, u.updatedAt = :now
-		WHERE u.id = :id AND u.status = com.squirrel.tickting.domain.user.type.UserStatus.ACTIVE AND u.deletedAt IS NULL
+		WHERE u.id = :id AND u.status = ACTIVE AND u.deletedAt IS NULL
 		""")
 	int suspend(@Param("id") Long id, @Param("reason") String reason, @Param("now") LocalDateTime now);
 
@@ -58,9 +58,9 @@ public interface UserMemberRepository extends JpaRepository<UserMember, Long> {
 	@Modifying
 	@Query("""
 		UPDATE UserMember u
-		SET u.status = com.squirrel.tickting.domain.user.type.UserStatus.ACTIVE,
+		SET u.status = ACTIVE,
 		    u.suspendedAt = NULL, u.suspendReason = NULL, u.updatedAt = :now
-		WHERE u.id = :id AND u.status = com.squirrel.tickting.domain.user.type.UserStatus.SUSPENDED AND u.deletedAt IS NULL
+		WHERE u.id = :id AND u.status = SUSPENDED AND u.deletedAt IS NULL
 		""")
 	int unsuspend(@Param("id") Long id, @Param("now") LocalDateTime now);
 

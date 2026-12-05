@@ -35,12 +35,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		SELECT COUNT(b) > 0
 		FROM Booking b
 		WHERE b.userId = :userId
-		  AND ((b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING AND b.expiresAt > :now)
-		    OR (b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                     com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		  AND ((b.status = PENDING AND b.expiresAt > :now)
+		    OR (b.status IN (PAID,
+		                     PARTIAL_CANCELED)
 		        AND (b.schedule.startAt > :now
-		          OR b.schedule.status IN (com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED,
-		                                   com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED))))
+		          OR b.schedule.status IN (POSTPONED,
+		                                   CANCELED))))
 		""")
 	boolean existsOngoing(@Param("userId") Long userId, @Param("now") LocalDateTime now);
 
@@ -49,7 +49,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		SELECT b
 		FROM Booking b
 		WHERE b.userId = :userId
-		  AND b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING
+		  AND b.status = PENDING
 		  AND b.expiresAt > :now
 		ORDER BY b.id
 		""")
@@ -60,9 +60,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		SELECT b
 		FROM Booking b
 		WHERE b.userId = :userId
-		  AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                   com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
-		  AND b.schedule.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
+		  AND b.status IN (PAID,
+		                   PARTIAL_CANCELED)
+		  AND b.schedule.status = CANCELED
 		ORDER BY b.id
 		""")
 	List<Booking> findScheduleCancelRefunding(@Param("userId") Long userId);
@@ -72,11 +72,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		SELECT b
 		FROM Booking b
 		WHERE b.userId = :userId
-		  AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                   com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
-		  AND b.schedule.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
+		  AND b.status IN (PAID,
+		                   PARTIAL_CANCELED)
+		  AND b.schedule.status <> CANCELED
 		  AND (b.schedule.startAt > :now
-		    OR b.schedule.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED)
+		    OR b.schedule.status = POSTPONED)
 		ORDER BY b.id
 		""")
 	List<Booking> findSuspendCandidates(@Param("userId") Long userId, @Param("now") LocalDateTime now);
@@ -140,20 +140,20 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Booking b
-		   SET b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
+		   SET b.status = PAID,
 		       b.updatedAt = :now
 		 WHERE b.id = :id
-		   AND b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING
+		   AND b.status = PENDING
 		""")
 	int markPaid(@Param("id") Long id, @Param("now") LocalDateTime now);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Booking b
-		   SET b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.EXPIRED,
+		   SET b.status = EXPIRED,
 		       b.updatedAt = :now
 		 WHERE b.id IN :ids
-		   AND b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING
+		   AND b.status = PENDING
 		""")
 	int markExpired(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
 
@@ -161,11 +161,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Booking b
-		   SET b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.CANCELED,
+		   SET b.status = CANCELED,
 		       b.canceledAt = :now,
 		       b.updatedAt = :now
 		 WHERE b.id = :id
-		   AND b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.EXPIRED
+		   AND b.status = EXPIRED
 		""")
 	int markExpiredAsCanceled(@Param("id") Long id, @Param("now") LocalDateTime now);
 
@@ -173,14 +173,14 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Booking b
-		   SET b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED,
+		   SET b.status = PARTIAL_CANCELED,
 		       b.updatedAt = :now
 		 WHERE b.id = :id
-		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND b.status IN (PAID,
+		                    PARTIAL_CANCELED)
 		   AND NOT EXISTS (SELECT s.id FROM PerformanceSchedule s
 		                    WHERE s.id = b.scheduleId
-		                      AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED)
+		                      AND s.status = CANCELED)
 		""")
 	int markPartiallyCanceled(@Param("id") Long id, @Param("now") LocalDateTime now);
 
@@ -196,9 +196,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		 WHERE b.performanceId = :performanceId
 		   AND b.businessId = :businessId
 		   AND (:allSchedules = true OR b.scheduleId = :scheduleId)
-		   AND b.receiveType = com.squirrel.tickting.domain.booking.type.ReceiveMethod.DELIVERY
-		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND b.receiveType = DELIVERY
+		   AND b.status IN (PAID,
+		                    PARTIAL_CANCELED)
 		   AND ((:shipped = true AND b.shippedAt IS NOT NULL) OR (:shipped = false AND b.shippedAt IS NULL))
 		 ORDER BY s.startAt, b.createdAt, b.id
 		""")
@@ -216,9 +216,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		       b.updatedAt = :now
 		 WHERE b.id = :id
 		   AND b.businessId = :businessId
-		   AND b.receiveType = com.squirrel.tickting.domain.booking.type.ReceiveMethod.DELIVERY
-		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND b.receiveType = DELIVERY
+		   AND b.status IN (PAID,
+		                    PARTIAL_CANCELED)
 		""")
 	int ship(@Param("id") Long id, @Param("businessId") Long businessId, @Param("carrier") String carrier,
 		@Param("trackingNo") String trackingNo, @Param("now") LocalDateTime now);
@@ -257,15 +257,15 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Booking b
-		   SET b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.CANCELED,
+		   SET b.status = CANCELED,
 		       b.canceledAt = :now,
 		       b.updatedAt = :now
 		 WHERE b.id = :id
-		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND b.status IN (PAID,
+		                    PARTIAL_CANCELED)
 		   AND NOT EXISTS (SELECT s.id FROM PerformanceSchedule s
 		                    WHERE s.id = b.scheduleId
-		                      AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED)
+		                      AND s.status = CANCELED)
 		""")
 	int markCanceled(@Param("id") Long id, @Param("now") LocalDateTime now);
 
@@ -273,12 +273,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Booking b
-		   SET b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.CANCELED,
+		   SET b.status = CANCELED,
 		       b.canceledAt = :now,
 		       b.updatedAt = :now
 		 WHERE b.id = :id
-		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND b.status IN (PAID,
+		                    PARTIAL_CANCELED)
 		""")
 	int markCanceledBySchedule(@Param("id") Long id, @Param("now") LocalDateTime now);
 
@@ -288,8 +288,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		UPDATE Booking b
 		   SET b.updatedAt = :now
 		 WHERE b.id = :id
-		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND b.status IN (PAID,
+		                    PARTIAL_CANCELED)
 		""")
 	int lockPaid(@Param("id") Long id, @Param("now") LocalDateTime now);
 
@@ -299,10 +299,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		  FROM Booking b
 		 WHERE b.scheduleId = :scheduleId
 		   AND b.id > :afterId
-		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND b.status IN (PAID,
+		                    PARTIAL_CANCELED)
 		   AND NOT EXISTS (SELECT r.id FROM b.refunds r
-		                    WHERE r.reasonType = com.squirrel.tickting.domain.payment.type.RefundReasonType.PERFORMANCE_CANCEL)
+		                    WHERE r.reasonType = PERFORMANCE_CANCEL)
 		 ORDER BY b.id
 		""")
 	List<Long> findScheduleRefundTargetIds(@Param("scheduleId") Long scheduleId, @Param("afterId") Long afterId,
@@ -313,11 +313,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 		  FROM Booking b
 		 WHERE b.scheduleId = :scheduleId
 		   AND b.id > :afterId
-		   AND b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                    com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		   AND b.status IN (PAID,
+		                    PARTIAL_CANCELED)
 		   AND EXISTS (SELECT r.id FROM b.refunds r
-		                WHERE r.reasonType = com.squirrel.tickting.domain.payment.type.RefundReasonType.PERFORMANCE_CANCEL
-		                  AND r.status = com.squirrel.tickting.domain.payment.type.RefundStatus.DONE)
+		                WHERE r.reasonType = PERFORMANCE_CANCEL
+		                  AND r.status = DONE)
 		 ORDER BY b.id
 		""")
 	List<Long> findScheduleCancelApplyTargetIds(@Param("scheduleId") Long scheduleId, @Param("afterId") Long afterId,
@@ -327,10 +327,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
 	@Query("""
 		SELECT b.performanceId AS performanceId,
-		       SUM(CASE WHEN b.status IN (com.squirrel.tickting.domain.booking.type.BookingStatus.PAID,
-		                                  com.squirrel.tickting.domain.booking.type.BookingStatus.PARTIAL_CANCELED)
+		       SUM(CASE WHEN b.status IN (PAID,
+		                                  PARTIAL_CANCELED)
 		                THEN 1 ELSE 0 END) AS refundTargetCount,
-		       SUM(CASE WHEN b.status = com.squirrel.tickting.domain.booking.type.BookingStatus.PENDING
+		       SUM(CASE WHEN b.status = PENDING
 		                THEN 1 ELSE 0 END) AS pendingCount
 		FROM Booking b
 		WHERE b.scheduleId IN :scheduleIds

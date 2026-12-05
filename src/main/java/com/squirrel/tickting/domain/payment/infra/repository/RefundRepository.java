@@ -30,10 +30,10 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Refund r
-		   SET r.status = com.squirrel.tickting.domain.payment.type.RefundStatus.PROCESSING,
+		   SET r.status = PROCESSING,
 		       r.lastAttemptedAt = :now
 		 WHERE r.id = :id
-		   AND r.status = com.squirrel.tickting.domain.payment.type.RefundStatus.REQUESTED
+		   AND r.status = REQUESTED
 		""")
 	int claimRequested(@Param("id") Long id, @Param("now") LocalDateTime now);
 
@@ -56,13 +56,13 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Refund r
-		   SET r.status = com.squirrel.tickting.domain.payment.type.RefundStatus.PROCESSING,
+		   SET r.status = PROCESSING,
 		       r.retryCount = r.retryCount + 1,
 		       r.lastAttemptedAt = :now
 		 WHERE r.id = :id
 		   AND r.lastAttemptedAt < :cutoff
-		   AND (r.status = com.squirrel.tickting.domain.payment.type.RefundStatus.PROCESSING
-		        OR (r.status = com.squirrel.tickting.domain.payment.type.RefundStatus.FAILED
+		   AND (r.status = PROCESSING
+		        OR (r.status = FAILED
 		            AND r.retryCount < :maxCount))
 		""")
 	int claimForRetry(@Param("id") Long id, @Param("now") LocalDateTime now, @Param("cutoff") LocalDateTime cutoff,
@@ -75,11 +75,11 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 		UPDATE Refund r
-		   SET r.status = com.squirrel.tickting.domain.payment.type.RefundStatus.PROCESSING,
+		   SET r.status = PROCESSING,
 		       r.retryCount = r.retryCount + 1,
 		       r.lastAttemptedAt = :now
 		 WHERE r.id = :id
-		   AND r.status = com.squirrel.tickting.domain.payment.type.RefundStatus.FAILED
+		   AND r.status = FAILED
 		""")
 	int claimFailedForManualRetry(@Param("id") Long id, @Param("now") LocalDateTime now);
 
