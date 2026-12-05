@@ -1,4 +1,4 @@
-package com.squirrel.tickting.domain.queue.service;
+package com.squirrel.tickting.domain.queue.dto;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
