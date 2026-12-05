@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * 역할별 예매 조회(BookingQueryService)의 범위. 판매자에게 다른 사업체의 예매가 보이지 않는지를 지킨다.
+ * 역할별 예매 조회(BookingService)의 범위. 판매자에게 다른 사업체의 예매가 보이지 않는지를 지킨다.
  * 예매자 범위는 UserBookingApiTest 가, 역할별 경로 권한(403)은 SecurityConfigTest 가 확인한다.
  * 시드 공연을 믿는 다른 테스트가 있어서 테이블을 비우지 않고, 시드에 없는 사업체 번호로 넣은 행만 지운다.
  */

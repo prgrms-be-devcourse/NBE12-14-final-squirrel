@@ -7,8 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.squirrel.tickting.domain.booking.service.BookingCancelPlan;
-import com.squirrel.tickting.domain.booking.service.BookingService;
+import com.squirrel.tickting.domain.booking.dto.BookingCommand.CancelPlan;
+import com.squirrel.tickting.domain.booking.service.BookingCancelService;
 import com.squirrel.tickting.domain.payment.gateway.MockPaymentGateway;
 import com.squirrel.tickting.domain.payment.infra.entity.Payment;
 import com.squirrel.tickting.domain.payment.infra.entity.Refund;
@@ -47,7 +47,7 @@ class BookingCancelApiTest extends BookingTestSupport {
 	MockPaymentGateway gateway;
 
 	@Autowired
-	BookingService bookingService;
+	BookingCancelService bookingCancelService;
 
 	@Autowired
 	PaymentService paymentService;
@@ -396,7 +396,7 @@ class BookingCancelApiTest extends BookingTestSupport {
 
 		assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(tx -> {
 			LocalDateTime requestedAt = LocalDateTime.now();
-			BookingCancelPlan plan = bookingService.planCancel(user.id(), paid.bookingId(), paid.bookingSeatIds(),
+			CancelPlan plan = bookingCancelService.planCancel(user.id(), paid.bookingId(), paid.bookingSeatIds(),
 				requestedAt);
 			// 계산한 뒤 반영하기 전에 판매자가 취소한다. 다른 연결에서 커밋돼야 해서 새 스레드를 쓴다.
 			CompletableFuture.runAsync(() -> cancelSchedule(show.scheduleId())).join();
@@ -404,7 +404,7 @@ class BookingCancelApiTest extends BookingTestSupport {
 			Refund refund = refundService.start(payment, paid.bookingId(), plan.refundAmount(),
 				RefundReasonType.USER_CANCEL, requestedAt);
 			paymentService.applyCancel(payment, plan.fullyCanceled());
-			bookingService.applyCancel(plan, refund.getId(), requestedAt);
+			bookingCancelService.applyCancel(plan, refund.getId(), requestedAt);
 		})).isInstanceOf(BusinessException.class);
 
 		assertThat(count("refund")).isZero();

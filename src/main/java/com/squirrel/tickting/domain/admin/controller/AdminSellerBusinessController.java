@@ -2,7 +2,6 @@ package com.squirrel.tickting.domain.admin.controller;
 
 import com.squirrel.tickting.domain.admin.dto.AdminSellerBusinessRequest;
 import com.squirrel.tickting.domain.admin.dto.AdminSellerBusinessResponse;
-import com.squirrel.tickting.domain.admin.facade.AdminSellerBusinessFacade;
 import com.squirrel.tickting.domain.seller.service.SellerBusinessService;
 import com.squirrel.tickting.domain.seller.type.SellerBusinessSearchStatus;
 import com.squirrel.tickting.global.response.ApiResponse;
@@ -38,7 +37,6 @@ public class AdminSellerBusinessController {
 
 	private final SellerBusinessService sellerBusinessService;
 	/** 상태를 바꾸는 승인·반려는 감사 로그와 함께 처리하므로 파사드로 부른다. 조회는 서비스를 바로 부른다. */
-	private final AdminSellerBusinessFacade adminSellerBusinessFacade;
 
 	@Operation(summary = "사업체 목록·검색",
 		description = "상호·대표자명·사업자번호에서 검색어를 부분 일치로 찾는다. 상태를 주지 않으면 승인 대기만 보이고, "
@@ -79,7 +77,8 @@ public class AdminSellerBusinessController {
 		@AuthenticationPrincipal CustomUserDetails admin,
 		@PathVariable Long businessId
 	) {
-		AdminSellerBusinessResponse.Approval response = adminSellerBusinessFacade.approve(admin.getId(), businessId);
+		AdminSellerBusinessResponse.Approval response = AdminSellerBusinessResponse.Approval.from(
+			sellerBusinessService.approve(admin.getId(), businessId));
 		return ResponseEntity.ok(ApiResponse.success(response));
 	}
 
@@ -92,8 +91,8 @@ public class AdminSellerBusinessController {
 		@PathVariable Long businessId,
 		@Valid @RequestBody AdminSellerBusinessRequest.Reject request
 	) {
-		AdminSellerBusinessResponse.Rejection response = adminSellerBusinessFacade.reject(
-			admin.getId(), businessId, request.reason());
+		AdminSellerBusinessResponse.Rejection response = AdminSellerBusinessResponse.Rejection.from(
+			sellerBusinessService.reject(admin.getId(), businessId, request.reason()));
 		return ResponseEntity.ok(ApiResponse.success(response));
 	}
 }

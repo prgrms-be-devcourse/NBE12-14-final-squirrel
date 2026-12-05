@@ -1,34 +1,49 @@
 package com.squirrel.tickting.domain.booking.service;
 
+import com.squirrel.tickting.domain.booking.dto.BookingCommand;
+import com.squirrel.tickting.domain.booking.dto.BookingCommand.Scope;
+import com.squirrel.tickting.domain.booking.dto.BookingRequest;
 import com.squirrel.tickting.domain.booking.dto.BookingResponse;
 import com.squirrel.tickting.domain.booking.infra.entity.Booking;
 import com.squirrel.tickting.domain.booking.infra.entity.BookingSeat;
+import com.squirrel.tickting.domain.booking.infra.repository.BookingQueryRepository;
 import com.squirrel.tickting.domain.booking.infra.repository.BookingRepository;
 import com.squirrel.tickting.domain.booking.infra.repository.BookingSeatRepository;
 import com.squirrel.tickting.domain.booking.type.BookingStatus;
 import com.squirrel.tickting.domain.booking.type.ReceiveMethod;
-import com.squirrel.tickting.domain.payment.infra.entity.Refund;
-import com.squirrel.tickting.domain.payment.type.RefundReasonType;
-import com.squirrel.tickting.domain.payment.type.RefundStatus;
 import com.squirrel.tickting.domain.performance.infra.entity.PerformanceSchedule;
 import com.squirrel.tickting.domain.performance.type.ScheduleStatus;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.BookingExceptionCode;
+import com.squirrel.tickting.global.exception.code.CommonExceptionCode;
+import java.security.SecureRandom;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Collection;
-import java.util.LinkedHashSet;
+import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
-import java.util.Objects;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-@Slf4j
+/**
+ * 결제 전까지의 예매(생성, 결제 연동, 만료)와 예매 조회(예매자·판매자·관리자 목록·상세).
+ * 다른 도메인(결제·공연·회원)이 빌려 쓰는 조회도 여기 있다. 결제 뒤의 취소는 {@link BookingCancelService}가 맡는다.
+ * 목록·상세는 역할마다 API 주소와 응답 모양은 다르고 찾는 방법만 여기서 한 번 쓴다.
+ * 누구의 예매까지 보이는지는 컨트롤러가 토큰으로 만든 BookingCommand.Scope 로 정한다. 남의 예매는 없는 예매와 같은 404 다.
+ */
 @Service
 @RequiredArgsConstructor
 public class BookingService {
@@ -39,9 +54,27 @@ public class BookingService {
 	private static final List<BookingStatus> PAID_STATUSES =
 		List.of(BookingStatus.PAID, BookingStatus.PARTIAL_CANCELED);
 
+	private static final String BOOKING_NO_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+	private static final int BOOKING_NO_RANDOM_LENGTH = 7;
+	private static final DateTimeFormatter BOOKING_NO_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+	private static final SecureRandom RANDOM = new SecureRandom();
+
+	/** 예매자 목록에 보이는 상태. 만료(EXPIRED)는 돈이 나가지 않은 무효 예매라 내역에서 빼고, 골라도 400 이다. */
+	private static final Set<BookingStatus> USER_VISIBLE = EnumSet.of(BookingStatus.PENDING, BookingStatus.PAID,
+		BookingStatus.PARTIAL_CANCELED, BookingStatus.CANCELED);
+
+	/** 판매자가 상태를 고르지 않았을 때: 남은 표가 있는 예매. 현장 확인·배송·응대에 남은 표가 없는 예매는 필요 없다. */
+	private static final Set<BookingStatus> SELLER_DEFAULT = EnumSet.of(BookingStatus.PAID,
+		BookingStatus.PARTIAL_CANCELED);
+
+	/** 날짜를 비웠을 때의 구간. null 을 넘기지 않으려고 서비스가 생기기 전과 아주 먼 뒤로 채운다. */
+	private static final LocalDate MIN_DATE = LocalDate.of(2000, 1, 1);
+	private static final LocalDate MAX_DATE = LocalDate.of(9999, 12, 31);
+
 	private final BookingRepository bookingRepository;
 	private final BookingSeatRepository bookingSeatRepository;
 	private final ObjectMapper objectMapper;
+	private final BookingQueryRepository bookingQueryRepository;
 	private final CancelPolicyCalculator cancelPolicyCalculator;
 
 	/** 분산락(사용자·공연) 안에서 불러야 동시에 들어온 두 요청이 같은 값을 보고 함께 통과하지 않는다. */
@@ -185,220 +218,14 @@ public class BookingService {
 		bookingRepository.markExpiredAsCanceled(bookingId, now);
 	}
 
-	/**
-	 * 호출한 쪽의 트랜잭션과 예매 단위 락 안에서 불러야 계산과 반영 사이에 다른 취소가 끼어들지 않는다.
-	 * 판정 순서: 없거나 남의 예매 404 → 결제 완료·일부 취소가 아님 409 → 취소된 회차 409 → 취소 불가 기간 400 → 취소할 수 없는 좌석 400
-	 * @param bookingSeatIds 비어 있으면(null 포함) 남은 좌석 전부다
-	 */
-	@Transactional
-	public BookingCancelPlan planCancel(Long userId, Long bookingId, List<Long> bookingSeatIds, LocalDateTime now) {
-		Booking booking = bookingRepository.findByIdAndUserId(bookingId, userId)
-			.orElseThrow(() -> new BusinessException(BookingExceptionCode.BOOKING_NOT_FOUND));
-		if (booking.getStatus() != BookingStatus.PAID && booking.getStatus() != BookingStatus.PARTIAL_CANCELED) {
-			throw new BusinessException(BookingExceptionCode.BOOKING_NOT_CANCELABLE);
-		}
-		// 계산기도 취소 불가로 답하지만, 그러면 "취소할 수 없는 기간"으로 보여 환불을 못 받는다고 오해한다.
-		if (booking.getSchedule().getStatus() == ScheduleStatus.CANCELED) {
-			throw new BusinessException(BookingExceptionCode.BOOKING_NOT_CANCELABLE,
-				"취소된 회차입니다. 환불은 자동으로 처리됩니다.");
-		}
-		CancelPolicyCalculator.Quote quote = cancelPolicyCalculator.quote(booking, now);
-		if (!quote.cancelable()) {
-			throw new BusinessException(BookingExceptionCode.CANCEL_PERIOD_OVER);
-		}
-
-		List<BookingSeat> activeSeats = activeSeats(booking);
-		List<BookingSeat> targets = selectTargets(activeSeats, bookingSeatIds);
-
-		int feeRate = quote.feeRate();
-		List<BookingCancelPlan.Line> lines = targets.stream()
-			.map(seat -> new BookingCancelPlan.Line(seat.getId(), seat.getScheduleSeatId(),
-				CancelPolicyCalculator.seatFee(seat.getPrice(), feeRate)))
-			.toList();
-		int cancelFeeTotal = lines.stream().mapToInt(BookingCancelPlan.Line::cancelFee).sum();
-		// 예매 수수료는 취소한 좌석 몫만 돌려준다. (좌석 1장당 붙는 수수료라서. 임시 정책)
-		int refundAmount = paidAmount(targets) - cancelFeeTotal;
-		return new BookingCancelPlan(bookingId, feeRate, lines, cancelFeeTotal, refundAmount,
-			targets.size() == activeSeats.size(), quote.freePostponement() != null);
-	}
-
-	/**
-	 * 취소 규정과 상관없이 수수료 없이 남은 좌석을 모두 취소한다. 락 안에서 불러야 한다.
-	 * 락을 기다리는 사이 바뀐 예매(직접 전체 취소, 발송, 공연 시작)는 실패가 아니라 건너뛴다. 회차가 그 사이 취소됐으면 스케줄러가 환불할 예매라 409 다.
-	 * @return 환불할 것이 없으면 비어 있다
-	 */
-	@Transactional
-	public Optional<BookingCancelPlan> planAdminCancel(Long bookingId, LocalDateTime now) {
-		Booking booking = getById(bookingId);
-		if (!PAID_STATUSES.contains(booking.getStatus()) || booking.getShippedAt() != null) {
-			return Optional.empty();
-		}
-		PerformanceSchedule schedule = booking.getSchedule();
-		if (schedule.getStatus() == ScheduleStatus.CANCELED) {
-			throw new BusinessException(BookingExceptionCode.BOOKING_NOT_CANCELABLE,
-				"취소된 회차입니다. 환불은 자동으로 처리됩니다.");
-		}
-		if (schedule.getStatus() != ScheduleStatus.POSTPONED && !schedule.getStartAt().isAfter(now)) {
-			return Optional.empty();
-		}
-		List<BookingSeat> activeSeats = activeSeats(booking);
-		List<BookingCancelPlan.Line> lines = activeSeats.stream()
-			.map(seat -> new BookingCancelPlan.Line(seat.getId(), seat.getScheduleSeatId(), 0))
-			.toList();
-		return Optional.of(new BookingCancelPlan(bookingId, 0, lines, 0, paidAmount(activeSeats), true, false));
-	}
-
-	/**
-	 * 상태 조건이 있는 UPDATE 라서 그 사이 다른 요청이 먼저 취소했거나 회차가 취소됐으면 행 수가 모자라고, 예외로 트랜잭션 전체(환불 행 포함)를 되돌린다.
-	 * 좌석 도메인 상태(SOLD)는 바꾸지 않고 되돌릴 판매 좌석 번호만 돌려준다. 끝난 회차의 좌석을 지워 번호가 없는 좌석은 빠진다
-	 */
-	@Transactional
-	public List<Long> applyCancel(BookingCancelPlan plan, Long refundId, LocalDateTime now) {
-		List<Long> scheduleSeatIds = cancelSeats(plan, refundId, now);
-		int changed = plan.fullyCanceled()
-			? bookingRepository.markCanceled(plan.bookingId(), now)
-			: bookingRepository.markPartiallyCanceled(plan.bookingId(), now);
-		if (changed != 1) {
-			throw new BusinessException(BookingExceptionCode.BOOKING_NOT_CANCELABLE);
-		}
-		return scheduleSeatIds;
-	}
-
-	@Transactional(readOnly = true)
-	public List<Long> findScheduleRefundTargets(Long scheduleId, long afterId, int limit) {
-		return bookingRepository.findScheduleRefundTargetIds(scheduleId, afterId, Limit.of(limit));
-	}
-
-	public record ScheduleRefund(int amount, String reason) {
-	}
-
-	/**
-	 * 예매 행을 잠근 뒤에 읽어야 한다. 먼저 읽으면 진행 중이던 직접 취소의 좌석까지 환불 금액에 들어간다.
-	 * 일부 취소한 예매는 남은 좌석분만이고, 이전 부분 취소에서 뗀 수수료는 돌려주지 않는다.
-	 * @return 환불을 만들지 않아도 되면(상태가 바뀜, 이미 환불이 있음) 비어 있다
-	 * @throws IllegalStateException 환불 대상인데 남은 좌석이 없다. 예매와 좌석이 어긋난 것이다
-	 */
-	@Transactional
-	public Optional<ScheduleRefund> prepareScheduleRefund(Long bookingId, LocalDateTime now) {
-		if (bookingRepository.lockPaid(bookingId, now) == 0) {
-			return Optional.empty();
-		}
-		Booking booking = getById(bookingId);
-		boolean requested = booking.getRefunds().stream()
-			.anyMatch(refund -> refund.getReasonType() == RefundReasonType.PERFORMANCE_CANCEL);
-		if (booking.getSchedule().getStatus() != ScheduleStatus.CANCELED || requested) {
-			return Optional.empty();
-		}
-		List<BookingSeat> activeSeats = activeSeats(booking);
-		if (activeSeats.isEmpty()) {
-			throw new IllegalStateException("환불할 남은 좌석이 없다. 예매 번호: " + bookingId);
-		}
-		return Optional.of(new ScheduleRefund(paidAmount(activeSeats), booking.getSchedule().getCancelReason()));
-	}
-
-	@Transactional(readOnly = true)
-	public List<Long> findScheduleCancelApplyTargets(Long scheduleId, long afterId, int limit) {
-		return bookingRepository.findScheduleCancelApplyTargetIds(scheduleId, afterId, Limit.of(limit));
-	}
-
-	public record ScheduleCancel(BookingCancelPlan plan, Long refundId) {
-	}
-
-	/**
-	 * 환불 금액이 남은 좌석의 합과 달라도 남은 좌석은 모두 취소한다. 돈은 이미 나갔고 반영하지 않으면 결제 완료로 남기 때문이다. 대신 오류 로그를 남겨 사람이 확인한다.
-	 * @return 반영할 것이 없으면(끝난 환불이 없음, 이미 반영됨) 비어 있다
-	 */
-	@Transactional
-	public Optional<ScheduleCancel> planScheduleCancel(Long bookingId) {
-		Booking booking = getById(bookingId);
-		Refund done = booking.getRefunds().stream()
-			.filter(refund -> refund.getReasonType() == RefundReasonType.PERFORMANCE_CANCEL
-				&& refund.getStatus() == RefundStatus.DONE)
-			.findFirst()
-			.orElse(null);
-		if (done == null) {
-			return Optional.empty();
-		}
-		if (!PAID_STATUSES.contains(booking.getStatus())) {
-			boolean applied = booking.getBookingSeats().stream()
-				.anyMatch(seat -> done.getId().equals(seat.getRefundId()));
-			if (!applied) {
-				log.error("회차 취소 환불이 아닌 경로로 끝난 예매에 완료된 회차 취소 환불이 있다. 이중 환불인지 확인해야 한다. "
-					+ "예매 번호: {}, 환불 번호: {}", bookingId, refundIds(booking));
-			}
-			return Optional.empty();
-		}
-		List<BookingSeat> activeSeats = activeSeats(booking);
-		int remaining = paidAmount(activeSeats);
-		if (done.getAmount() != remaining) {
-			log.error("회차 취소 환불 금액이 남은 좌석의 합과 다르다. 남은 좌석은 모두 취소하니 확인해야 한다. "
-				+ "예매 번호: {}, 환불 번호: {}, 환불 금액: {}, 남은 좌석 합: {}",
-				bookingId, refundIds(booking), done.getAmount(), remaining);
-		}
-		List<BookingCancelPlan.Line> lines = activeSeats.stream()
-			.map(seat -> new BookingCancelPlan.Line(seat.getId(), seat.getScheduleSeatId(), 0))
-			.toList();
-		return Optional.of(new ScheduleCancel(
-			new BookingCancelPlan(bookingId, 0, lines, 0, done.getAmount(), true, false), done.getId()));
-	}
-
-	/** 상태 조건은 applyCancel 과 같고 회차 조건만 없다. 좌석 도메인 상태는 바꾸지 않는다. */
-	@Transactional
-	public List<Long> applyScheduleCancel(BookingCancelPlan plan, Long refundId, LocalDateTime now) {
-		List<Long> scheduleSeatIds = cancelSeats(plan, refundId, now);
-		if (bookingRepository.markCanceledBySchedule(plan.bookingId(), now) != 1) {
-			throw new BusinessException(BookingExceptionCode.BOOKING_NOT_CANCELABLE);
-		}
-		return scheduleSeatIds;
-	}
-
-	/** 그 사이 취소된 좌석이 있으면 트랜잭션 전체를 되돌린다. */
-	private List<Long> cancelSeats(BookingCancelPlan plan, Long refundId, LocalDateTime now) {
-		for (BookingCancelPlan.Line line : plan.lines()) {
-			if (bookingSeatRepository.cancel(line.bookingSeatId(), plan.bookingId(), line.cancelFee(), refundId, now) != 1) {
-				throw new BusinessException(BookingExceptionCode.SEAT_NOT_CANCELABLE);
-			}
-		}
-		return plan.lines().stream()
-			.map(BookingCancelPlan.Line::scheduleSeatId)
-			.filter(Objects::nonNull)
-			.toList();
-	}
-
-	private static List<Long> refundIds(Booking booking) {
-		return booking.getRefunds().stream().map(Refund::getId).toList();
-	}
-
-	static List<BookingSeat> activeSeats(Booking booking) {
-		return booking.getBookingSeats().stream().filter(BookingSeat::isActive).toList();
-	}
-
-	/** 취소 수수료를 떼지 않은 금액이다. */
-	static int paidAmount(List<BookingSeat> seats) {
-		return seats.stream().mapToInt(seat -> seat.getPrice() + seat.getBookingFee()).sum();
-	}
-
-	/** 하나라도 이 예매의 활성 좌석이 아니면(이미 취소됨, 다른 예매의 좌석) 전체를 거절한다. */
-	private static List<BookingSeat> selectTargets(List<BookingSeat> activeSeats, List<Long> bookingSeatIds) {
-		if (bookingSeatIds == null || bookingSeatIds.isEmpty()) {
-			return activeSeats;
-		}
-		Set<Long> requested = new LinkedHashSet<>(bookingSeatIds);
-		List<BookingSeat> targets = activeSeats.stream().filter(seat -> requested.contains(seat.getId())).toList();
-		if (targets.size() != requested.size()) {
-			throw new BusinessException(BookingExceptionCode.SEAT_NOT_CANCELABLE);
-		}
-		return targets;
-	}
-
 	/** 좌석 점유와 같은 트랜잭션에서 불러야 "점유는 됐는데 예매는 없는" 좌석이 생기지 않는다. 예매번호 중복·활성 좌석 중복은 DB UNIQUE 인덱스가 막는다. */
 	@Transactional
-	public BookingResponse.Created create(BookingCreateCommand command) {
-		int ticketAmount = command.seats().stream().mapToInt(BookingCreateCommand.SeatLine::price).sum();
+	public BookingResponse.Created create(BookingCommand.Create command) {
+		int ticketAmount = command.seats().stream().mapToInt(BookingCommand.Create.SeatLine::price).sum();
 		int bookingFeeAmount = command.bookingFee() * command.seats().size();
 
 		Booking booking = bookingRepository.save(Booking.builder()
-			.bookingNo(BookingNumbers.next(command.today()))
+			.bookingNo(nextBookingNo(command.today()))
 			.userId(command.userId())
 			.scheduleId(command.scheduleId())
 			.performanceId(command.performanceId())
@@ -429,5 +256,117 @@ public class BookingService {
 				.build())
 			.toList());
 		return BookingResponse.Created.from(booking, seats);
+	}
+
+	/**
+	 * 사용자에게 보이는 예매번호. 날짜(yyyyMMdd) + 영문 대문자·숫자 7자리다. (예: 20261109KCZB03R)
+	 * 순서대로 늘어나는 번호는 예매 건수를 짐작하게 하고 남의 번호를 추측하기 쉬워서 무작위로 만든다.
+	 * 겹치면 UNIQUE 인덱스(uq_booking_no)가 막는다. 겹칠 확률이 아주 낮아서 다시 만드는 코드는 두지 않는다.
+	 */
+	private static String nextBookingNo(LocalDate today) {
+		StringBuilder number = new StringBuilder(BOOKING_NO_DATE.format(today));
+		for (int i = 0; i < BOOKING_NO_RANDOM_LENGTH; i++) {
+			number.append(BOOKING_NO_CHARS.charAt(RANDOM.nextInt(BOOKING_NO_CHARS.length())));
+		}
+		return number.toString();
+	}
+
+	// ---------- 조회: 예매자·판매자·관리자 ----------
+
+	/**
+	 * 예매 목록. 정렬은 최신 예매순으로 고정하고, pageable 은 페이지 번호와 크기만 쓴다.
+	 * 시작 날짜가 끝 날짜보다 늦거나 예매자가 볼 수 없는 상태를 고르면 400 이다.
+	 */
+	@Transactional(readOnly = true)
+	public <T> Page<T> search(Scope scope, BookingRequest.Search request, Pageable pageable,
+		Function<Booking, T> toItem) {
+		Collection<BookingStatus> statuses = statuses(scope, request.status());
+		LocalDate fromDate = request.from() == null ? MIN_DATE : request.from();
+		LocalDate toDate = request.to() == null ? MAX_DATE : request.to();
+		if (fromDate.isAfter(toDate)) {
+			throw new BusinessException(CommonExceptionCode.INVALID_INPUT);
+		}
+		LocalDateTime from = fromDate.atStartOfDay();
+		LocalDateTime to = toDate.plusDays(1).atStartOfDay();
+		String title = titlePattern(request.title());
+		Pageable page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+
+		Page<Booking> bookings = switch (scope) {
+			case Scope.OfUser user ->
+				bookingQueryRepository.searchOfUser(user.userId(), statuses, from, to, title, page);
+			case Scope.OfBusiness business ->
+				bookingQueryRepository.searchOfBusiness(business.businessId(), statuses, from, to, title, page);
+			case Scope.All all -> title.isEmpty() && statuses.size() == BookingStatus.values().length
+				? bookingQueryRepository.searchAllByPeriod(from, to, page)
+				: bookingQueryRepository.searchAll(statuses, from, to, title, page);
+		};
+		return bookings.map(toItem);
+	}
+
+	/** 예매 하나. 상태와 상관없이 찾는다. (결제 화면이 결제 대기 예매를 읽는다) */
+	@Transactional(readOnly = true)
+	public <T> T getDetail(Scope scope, Long bookingId, Function<Booking, T> toDetail) {
+		return toDetail.apply(find(scope, bookingId));
+	}
+
+	/**
+	 * 결제·환불·취소 규정까지 담은 예매 하나. 예매자 상세와 관리자 상세가 쓴다.
+	 * 취소 가능 여부·지금 수수료율은 예매 취소와 같은 계산기에서 받아, 화면에 보인 수수료와 실제 환불이 어긋나지 않는다.
+	 */
+	@Transactional(readOnly = true)
+	public <T> T getFullDetail(Scope scope, Long bookingId,
+		BiFunction<Booking, BookingResponse.Detail, T> toDetail) {
+		Booking booking = find(scope, bookingId);
+		CancelPolicyCalculator.Quote quote = cancelPolicyCalculator.quote(booking, LocalDateTime.now());
+		BookingResponse.Detail detail = BookingResponse.Detail.from(booking, readCancelPolicy(booking), quote);
+		return toDetail.apply(booking, detail);
+	}
+
+	private Booking find(Scope scope, Long bookingId) {
+		return (switch (scope) {
+			case Scope.OfUser user -> bookingQueryRepository.findByIdAndUserId(bookingId, user.userId());
+			case Scope.OfBusiness business ->
+				bookingQueryRepository.findByIdAndBusinessId(bookingId, business.businessId());
+			case Scope.All all -> bookingQueryRepository.findById(bookingId);
+		}).orElseThrow(() -> new BusinessException(BookingExceptionCode.BOOKING_NOT_FOUND));
+	}
+
+	/** 고른 상태가 없으면 역할별 기본 상태. 예매자는 보이는 상태 밖을 고르면 400 이다. */
+	private static Collection<BookingStatus> statuses(Scope scope, List<BookingStatus> requested) {
+		boolean empty = requested == null || requested.isEmpty();
+		return switch (scope) {
+			case Scope.OfUser user -> {
+				if (empty) {
+					yield USER_VISIBLE;
+				}
+				if (!USER_VISIBLE.containsAll(requested)) {
+					throw new BusinessException(CommonExceptionCode.INVALID_INPUT);
+				}
+				yield EnumSet.copyOf(requested);
+			}
+			case Scope.OfBusiness business -> empty ? SELLER_DEFAULT : EnumSet.copyOf(requested);
+			case Scope.All all -> empty ? EnumSet.allOf(BookingStatus.class) : EnumSet.copyOf(requested);
+		};
+	}
+
+	/** 제목 부분 일치용 LIKE 패턴. 사용자가 넣은 %·_ 가 와일드카드로 쓰이지 않게 '!' 로 이스케이프한다. 비우면 빈 문자열. */
+	private static String titlePattern(String title) {
+		if (title == null || title.isBlank()) {
+			return "";
+		}
+		String escaped = title.strip().toLowerCase(Locale.ROOT)
+			.replace("!", "!!")
+			.replace("%", "!%")
+			.replace("_", "!_");
+		return "%" + escaped + "%";
+	}
+
+	/** 예매할 때 복사해 둔 취소 규정 구간. 공연에서 먼 구간부터(daysFrom 큰 순) 돌려준다. */
+	private List<BookingResponse.CancelRule> readCancelPolicy(Booking booking) {
+		BookingResponse.CancelRule[] rules =
+			objectMapper.readValue(booking.getCancelPolicySnapshot(), BookingResponse.CancelRule[].class);
+		return Arrays.stream(rules)
+			.sorted(Comparator.comparing(BookingResponse.CancelRule::daysFrom).reversed())
+			.toList();
 	}
 }

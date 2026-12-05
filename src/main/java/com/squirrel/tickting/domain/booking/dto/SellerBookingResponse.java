@@ -252,7 +252,10 @@ public class SellerBookingResponse {
 				.toList();
 		}
 
-		private record Kind(String gradeName, int price) {
+		private record Kind(
+			String gradeName,
+			int price
+		) {
 		}
 	}
 }

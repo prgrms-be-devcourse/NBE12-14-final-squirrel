@@ -3,8 +3,8 @@ package com.squirrel.tickting.domain.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.squirrel.tickting.domain.booking.facade.BookingExpiryFacade;
-import com.squirrel.tickting.domain.booking.facade.BookingProperties;
+import com.squirrel.tickting.domain.booking.facade.BookingFacade;
+import com.squirrel.tickting.domain.booking.dto.BookingProperties;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +20,7 @@ import org.springframework.core.env.Environment;
 class BookingExpiryTest extends BookingTestSupport {
 
 	@Autowired
-	BookingExpiryFacade bookingExpiryFacade;
+	BookingFacade bookingFacade;
 
 	@Autowired
 	BookingProperties properties;
@@ -79,7 +79,7 @@ class BookingExpiryTest extends BookingTestSupport {
 		Show show = show(1);
 		Long bookingId = insertBooking(show, 0, 7L, LocalDateTime.now().minusMinutes(1), "PENDING");
 
-		int released = bookingExpiryFacade.expireOverdue(LocalDateTime.now(), 100);
+		int released = bookingFacade.expireOverdue(LocalDateTime.now(), 100);
 
 		assertThat(released).isEqualTo(1);
 		assertThat(bookingStatus(bookingId)).isEqualTo("EXPIRED");
@@ -95,7 +95,7 @@ class BookingExpiryTest extends BookingTestSupport {
 		Show show = show(1);
 		Long bookingId = insertBooking(show, 0, 7L, LocalDateTime.now().plusMinutes(3), "PENDING");
 
-		int released = bookingExpiryFacade.expireOverdue(LocalDateTime.now(), 100);
+		int released = bookingFacade.expireOverdue(LocalDateTime.now(), 100);
 
 		assertThat(released).isZero();
 		assertThat(bookingStatus(bookingId)).isEqualTo("PENDING");
@@ -110,7 +110,7 @@ class BookingExpiryTest extends BookingTestSupport {
 		Show show = show(1);
 		Long bookingId = insertBooking(show, 0, 7L, LocalDateTime.now().minusMinutes(30), "PAID");
 
-		int released = bookingExpiryFacade.expireOverdue(LocalDateTime.now(), 100);
+		int released = bookingFacade.expireOverdue(LocalDateTime.now(), 100);
 
 		assertThat(released).isZero();
 		assertThat(bookingStatus(bookingId)).isEqualTo("PAID");
@@ -133,7 +133,7 @@ class BookingExpiryTest extends BookingTestSupport {
 		}
 
 		// 배치를 작게 해서 서버들이 서로 다른 예매 묶음을 가져가며 겹치게 한다
-		List<Integer> results = runConcurrently(threads, i -> () -> bookingExpiryFacade.expireOverdue(LocalDateTime.now(), 7));
+		List<Integer> results = runConcurrently(threads, i -> () -> bookingFacade.expireOverdue(LocalDateTime.now(), 7));
 
 		assertThat(results.stream().mapToInt(Integer::intValue).sum()).isEqualTo(50);
 		assertThat(bookingIds).allSatisfy(id -> {

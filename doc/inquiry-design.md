@@ -84,9 +84,7 @@ inquiry (문의 1건 = 1행, 첨부 사진 주소는 image_urls 컬럼에 JSON �
 domain/inquiry
   controller/UserInquiryController   예매자 API (/api/v1/inquiries)
   controller/SellerInquiryController 판매자 API (/api/v1/seller/inquiries)
-  facade/UserInquiryFacade           작성: 예매(내 예매인가) + 회원(이름·이메일) + 문의(저장), 수정: 예매 + 문의
-  facade/SellerInquiryFacade         작성: 판매자 계정(이름·이메일) + 문의(저장)
-  service/InquiryService             문의·이력 저장과 조회 (자기 도메인만)
+  service/InquiryService             문의·이력 저장과 조회. 작성자 이름·이메일과 내 예매 확인은 다른 도메인의 repository 로 읽는다
   dto/UserInquiryRequest, UserInquiryResponse, SellerInquiryRequest, SellerInquiryResponse
   infra/entity/Inquiry, InquiryHistory
   type/InquiryStatus, InquiryCategory, InquiryAction
@@ -97,7 +95,7 @@ domain/admin
   dto/AdminInquiryRequest, AdminInquiryResponse
 ```
 
-- 작성·수정은 여러 도메인을 읽고 써서 파사드가 순서대로 부른다. 삭제·목록·상세는 문의만 다루고, 예매 번호·공연 제목은 문의의 **읽기 전용 연관**(`Inquiry → Booking`)에서 꺼낸다.
+- 작성·수정은 서비스가 예매·회원 repository 로 읽어 확인하고 문의에 쓴다(파사드 없음). 삭제·목록·상세는 문의만 다루고, 예매 번호·공연 제목은 문의의 **읽기 전용 연관**(`Inquiry → Booking`)에서 꺼낸다.
 - "내 것인가"는 작성자 종류 + 번호를 조회 조건에 넣어 거른다. 남의 문의는 403이 아니라 **404**다.
 - **수정·삭제와 답변이 겹칠 때**: 서비스가 먼저 상태를 확인(답변 완료면 409 `INQUIRY002`)한 뒤, `UPDATE … WHERE status = 'WAITING' AND deleted_at IS NULL`로 바꾼다. 확인과 UPDATE 사이에 답변이 끝나면 바뀐 행이 0이라 409다. 먼저 커밋한 쪽만 성공하므로 "수정된 내용에 답변이 달렸는데 답변은 옛 내용을 보고 쓴 것"이 생기지 않는다. 관리자 답변도 같은 조건(`answerIfWaiting`)으로 바꿔서, 수정·삭제·답변 중 먼저 커밋한 하나만 성공한다. 두 관리자가 동시에 답변해도 같다. Redis 락은 쓰지 않았다. 여러 자원을 한꺼번에 바꾸는 흐름이 아니라 행 하나의 상태 조건으로 충분해서다.
 - 수정은 내용을 통째로 바꾼다(PUT). 같은 작성자가 두 화면에서 동시에 고치면 나중 요청이 이긴다. 두 수정 모두 이력에 남아서 따로 막지 않았다.

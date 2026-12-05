@@ -1,5 +1,8 @@
 package com.squirrel.tickting.domain.seller.service;
 
+import com.squirrel.tickting.domain.audit.service.AuditLogCommand;
+import com.squirrel.tickting.domain.audit.service.AuditLogService;
+import com.squirrel.tickting.domain.audit.type.ActorType;
 import com.squirrel.tickting.domain.seller.infra.entity.SellerBusiness;
 import com.squirrel.tickting.domain.seller.infra.entity.SellerMember;
 import com.squirrel.tickting.domain.seller.infra.repository.SellerBusinessRepository;
@@ -10,6 +13,7 @@ import com.squirrel.tickting.domain.seller.type.SellerRole;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.SellerExceptionCode;
 import com.squirrel.tickting.global.util.LikeUtil;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -17,13 +21,14 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 판매자 사업체만 다룬다. 승인·반려처럼 감사 로그가 얽히는 흐름은 파사드가 이어 준다. */
+/** 판매자 사업체. 승인·반려는 감사 로그를 같은 트랜잭션에 남겨서, 로그 없이 승인만 남는 일이 없다. */
 @Service
 @RequiredArgsConstructor
 public class SellerBusinessService {
 
 	private final SellerBusinessRepository sellerBusinessRepository;
 	private final SellerMemberRepository sellerMemberRepository;
+	private final AuditLogService auditLogService;
 
 	/**
 	 * 사업체 검색. 검색어가 비어 있으면 상태 조건만 적용한다.
@@ -62,6 +67,8 @@ public class SellerBusinessService {
 	public SellerBusiness approve(Long adminId, Long businessId) {
 		SellerBusiness business = getPendingBusiness(businessId);
 		business.approve(adminId);
+		saveHistory(adminId, businessId, "APPROVE", Map.of("status", SellerBusinessStatus.PENDING),
+			Map.of("status", business.getStatus()));
 		return business;
 	}
 
@@ -74,6 +81,9 @@ public class SellerBusinessService {
 	public SellerBusiness reject(Long adminId, Long businessId, String reason) {
 		SellerBusiness business = getPendingBusiness(businessId);
 		business.reject(adminId, reason.strip());
+		// 로그에는 저장된(공백을 자른) 반려 사유를 남긴다
+		saveHistory(adminId, businessId, "REJECT", Map.of("status", SellerBusinessStatus.PENDING),
+			Map.of("status", business.getStatus(), "rejectReason", business.getRejectReason()));
 		return business;
 	}
 
@@ -89,5 +99,18 @@ public class SellerBusinessService {
 	private SellerBusiness getBusiness(Long businessId) {
 		return sellerBusinessRepository.findById(businessId)
 			.orElseThrow(() -> new BusinessException(SellerExceptionCode.BUSINESS_NOT_FOUND));
+	}
+
+	private void saveHistory(Long adminId, Long businessId, String action, Map<String, Object> before,
+		Map<String, Object> after) {
+		auditLogService.saveHistory(AuditLogCommand.builder()
+			.actorType(ActorType.ADMIN)
+			.actorId(adminId)
+			.targetType("SELLER_BUSINESS")
+			.targetId(businessId)
+			.action(action)
+			.before(before)
+			.after(after)
+			.build());
 	}
 }

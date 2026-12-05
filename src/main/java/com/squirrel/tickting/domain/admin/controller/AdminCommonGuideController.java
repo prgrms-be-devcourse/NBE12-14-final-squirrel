@@ -2,7 +2,6 @@ package com.squirrel.tickting.domain.admin.controller;
 
 import com.squirrel.tickting.domain.admin.dto.AdminCommonGuideRequest;
 import com.squirrel.tickting.domain.admin.dto.AdminCommonGuideResponse;
-import com.squirrel.tickting.domain.admin.facade.AdminCommonGuideFacade;
 import com.squirrel.tickting.domain.performance.service.CommonGuideService;
 import com.squirrel.tickting.domain.performance.type.GuideType;
 import com.squirrel.tickting.global.response.ApiResponse;
@@ -30,8 +29,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminCommonGuideController {
 
 	private final CommonGuideService commonGuideService;
-	/** 수정은 감사 로그와 함께 남겨야 해서 파사드가 한다. 목록은 서비스를 바로 부른다. */
-	private final AdminCommonGuideFacade adminCommonGuideFacade;
 
 	@Operation(summary = "공통 안내 목록",
 		description = "유형마다 한 줄씩 준다. 아직 넣지 않은 유형도 content 를 null 로 함께 준다.")
@@ -52,8 +49,8 @@ public class AdminCommonGuideController {
 		@PathVariable GuideType type,
 		@Valid @RequestBody AdminCommonGuideRequest.Update request
 	) {
-		AdminCommonGuideResponse.Guide response = adminCommonGuideFacade.update(admin.getId(), type,
-			request.content());
+		AdminCommonGuideResponse.Guide response = AdminCommonGuideResponse.Guide.from(
+			commonGuideService.update(admin.getId(), type, request.content()));
 		return ResponseEntity.ok(ApiResponse.success(response));
 	}
 }

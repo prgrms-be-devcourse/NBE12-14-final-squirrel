@@ -1575,7 +1575,7 @@ Query: `title`, `status`(`PENDING/PAID/PARTIAL_CANCELED/CANCELED`, 여러 개), 
 | `from`, `to` | **예매한 날짜** 구간(`2026-11-01`, 둘 다 포함). 하나만 줘도 됩니다. `from`이 `to`보다 늦으면 400 `COMMON000` |
 
 - 정렬은 최신 예매순 하나로 고정입니다. 정렬마다 인덱스가 필요해서 고르게 하지 않았습니다.
-- 누구의 예매까지 보이는지는 토큰으로만 정합니다. 요청으로 회원·사업체 번호를 받지 않습니다. 세 API는 주소와 응답 모양만 다르고 찾는 코드(`BookingQueryService`)를 함께 씁니다.
+- 누구의 예매까지 보이는지는 토큰으로만 정합니다. 요청으로 회원·사업체 번호를 받지 않습니다. 세 API는 주소와 응답 모양만 다르고 찾는 코드(`BookingService`)를 함께 씁니다.
 
 - 로그인한 예매자 본인의 예매만 나옵니다. 회원 번호는 토큰에서 꺼냅니다. 판매자·관리자 토큰은 403, 토큰이 없으면 401입니다.
 - 시간 초과(`EXPIRED`)는 나오지 않고, `status`로 보내면 400입니다. 돈이 나가지 않은 무효 예매라 내역에서 뺍니다. 화면에서 거르면 한 페이지 개수와 전체 개수가 어긋나서 서버가 조회할 때 거릅니다.
@@ -3079,7 +3079,7 @@ Body 없음. 공연장 좌석을 복사합니다(회차 1개 = 트랜잭션 1개
 
 ### SLR-18 회차별 예매 목록 — `GET /api/v1/seller/schedules/{scheduleId}/bookings` (구현됨, 사용 중단 예정)
 
-> 2026-11-25 역할별 예매 조회를 한곳(`BookingQueryService`)으로 모으면서 사용 중단 예정(`@Deprecated`)으로 표시했습니다. 쓰는 화면이 있어서 동작은 그대로입니다. 새 화면은 SLR-23을 씁니다.
+> 2026-11-25 역할별 예매 조회를 한곳(`BookingService`)으로 모으면서 사용 중단 예정(`@Deprecated`)으로 표시했습니다. 쓰는 화면이 있어서 동작은 그대로입니다. 새 화면은 SLR-23을 씁니다.
 
 Query: `status`, `receiveType`, `bookingNo`, `page`, `size`
 
@@ -3971,7 +3971,7 @@ Query: `authorType`(`USER`/`SELLER`), `status`(`WAITING`/`ANSWERED`), `deleted`(
 | 9 | 환불이 모두 `DONE`이면 5~7을 다시 확인하고 한 트랜잭션에서 정지 + 감사 로그 | 새로 보이면 `USER005`·`USER006`·`USER007` |
 | 10 | 커밋 뒤 세션 끊기 → 메일 접수 | 실패해도 정지는 유지 |
 
-- **전액 환불**: 취소 규정과 상관없이 수수료 0%, 남은 좌석 전부, 환불 사유 종류 `ADMIN`. 공연 당일이어도 시작 전이면 환불한다. 예매마다 `booking:{id}` 락 + 트랜잭션에서 좌석 취소·환불 행(`PROCESSING`)을 만들고, 트랜잭션 밖에서 토스를 부르고, `DONE`/`FAILED`를 기록한다(BKG-06과 같은 3단계, `BookingCancelFacade.cancelByAdmin`). 환불 중 회원이 직접 취소한 좌석은 빼고 남은 좌석만 환불하며, 이미 전체 취소됐거나 발송·시작된 예매는 건너뛴다. 회차 취소와 겹쳐 `BOOKING008`이 난 예매는 그 예매의 결과를 `FAILED`로 담는다.
+- **전액 환불**: 취소 규정과 상관없이 수수료 0%, 남은 좌석 전부, 환불 사유 종류 `ADMIN`. 공연 당일이어도 시작 전이면 환불한다. 예매마다 `booking:{id}` 락 + 트랜잭션에서 좌석 취소·환불 행(`PROCESSING`)을 만들고, 트랜잭션 밖에서 토스를 부르고, `DONE`/`FAILED`를 기록한다(BKG-06과 같은 3단계, `BookingFacade.cancelByAdmin`). 환불 중 회원이 직접 취소한 좌석은 빼고 남은 좌석만 환불하며, 이미 전체 취소됐거나 발송·시작된 예매는 건너뛴다. 회차 취소와 겹쳐 `BOOKING008`이 난 예매는 그 예매의 결과를 `FAILED`로 담는다.
 - **환불이 하나라도 `FAILED`·`PROCESSING`이면 정지하지 않는다.** BKG-06이 토스 실패를 200 + `FAILED`로 답하는 것과 같은 이유로, 200으로 `status: ACTIVE`와 예매별 결과를 돌려준다. 환불은 ADM-06이나 환불 스케줄러가 이어서 처리한다. 좌석 취소가 이미 끝난 예매라 다시 정지를 호출하면 그 예매는 대상이 아니다.
 - 정지 UPDATE는 `WHERE status = 'ACTIVE'`(조건부)이고 `suspended_at`·`suspend_reason`을 함께 채운다. 감사 로그 `ADMIN`/`USER`/`SUSPEND`(전 `{status}`, 후 `{status, reason, refundedBookingIds}`).
 - 정지하면 그 회원의 모든 세션을 끊는다(관리자 세션은 그대로). 이후 `BookingFacade.createBooking`은 `!isActive()`면 403 `USER004`를 던진다. 결제 쪽에는 넣지 않는다.
