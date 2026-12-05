@@ -1,7 +1,7 @@
 package com.squirrel.tickting.domain.user.facade;
 
-import com.squirrel.tickting.domain.user.dto.AdminUserRequest;
-import com.squirrel.tickting.domain.user.dto.AdminUserResponse;
+import com.squirrel.tickting.domain.user.dto.UserRequest;
+import com.squirrel.tickting.domain.user.dto.UserResponse;
 import com.squirrel.tickting.domain.audit.service.AuditLogCommand;
 import com.squirrel.tickting.domain.audit.service.AuditLogService;
 import com.squirrel.tickting.domain.audit.type.ActorType;
@@ -58,29 +58,29 @@ public class AdminUserFacade {
 	private final SessionAuthenticator sessionAuthenticator;
 	private final UserSuspensionNotifier notifier;
 
-	public AdminUserResponse.SuspendImpact getImpact(Long userId) {
+	public UserResponse.SuspendImpact getImpact(Long userId) {
 		return transactionTemplate.execute(status -> {
 			UserMember user = userMemberService.getMe(userId);
 			LocalDateTime now = LocalDateTime.now();
 			List<Booking> candidates = bookingCancelService.findSuspendCandidates(userId, now);
-			List<AdminUserResponse.RefundTarget> targets = candidates.stream()
+			List<UserResponse.RefundTarget> targets = candidates.stream()
 				.filter(booking -> booking.getShippedAt() == null)
-				.map(booking -> new AdminUserResponse.RefundTarget(booking.getId(), booking.getBookingNo(),
+				.map(booking -> new UserResponse.RefundTarget(booking.getId(), booking.getBookingNo(),
 					booking.getPerformance().getTitle(), booking.getSchedule().getStartAt(),
 					bookingCancelService.activeSeatCount(booking), bookingCancelService.remainingPaidAmount(booking)))
 				.toList();
-			return new AdminUserResponse.SuspendImpact(user.getId(), user.getEmail(), user.getName(),
+			return new UserResponse.SuspendImpact(user.getId(), user.getEmail(), user.getName(),
 				user.getNickname(), user.getStatus(), targets,
-				targets.stream().mapToInt(AdminUserResponse.RefundTarget::refundAmount).sum(),
+				targets.stream().mapToInt(UserResponse.RefundTarget::refundAmount).sum(),
 				bookingCancelService.findUnexpiredPending(userId, now).stream()
-					.map(booking -> new AdminUserResponse.PendingBooking(booking.getId(), booking.getExpiresAt()))
+					.map(booking -> new UserResponse.PendingBooking(booking.getId(), booking.getExpiresAt()))
 					.toList(),
 				bookingCancelService.findScheduleCancelRefunding(userId).stream()
-					.map(booking -> new AdminUserResponse.ScheduleCancelRefundBooking(booking.getId(),
+					.map(booking -> new UserResponse.ScheduleCancelRefundBooking(booking.getId(),
 						bookingCancelService.scheduleCancelRefundStatus(booking)))
 					.toList(),
 				shipped(candidates).stream()
-					.map(booking -> new AdminUserResponse.ShippedBooking(booking.getId(),
+					.map(booking -> new UserResponse.ShippedBooking(booking.getId(),
 						booking.getPerformance().getTitle(), booking.getSchedule().getStartAt()))
 					.toList());
 		});
@@ -91,7 +91,7 @@ public class AdminUserFacade {
 	 * → 환불 확인 없음 409 → 예매별 전액 환불. 환불이 하나라도 DONE 이 아니면 정지하지 않고 status 가 ACTIVE 인 결과를 돌려준다.
 	 * 쓰기가 일어나는 락 안에서는 요청 스레드가 환불 수만큼 토스를 기다린다. (회원 한 명의 진행 중 예매 수만큼이다)
 	 */
-	public AdminUserResponse.Suspended suspend(Long adminId, Long userId, AdminUserRequest.Suspend request,
+	public UserResponse.Suspended suspend(Long adminId, Long userId, UserRequest.Suspend request,
 		HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
 		userMemberService.getMe(userId);
 		SuspendOutcome outcome = lockExecutor.execute(List.of(lockName(userId)), Duration.ZERO,
@@ -105,7 +105,7 @@ public class AdminUserFacade {
 		return outcome.response();
 	}
 
-	private record SuspendOutcome(AdminUserResponse.Suspended response, String email, LocalDateTime suspendedAt,
+	private record SuspendOutcome(UserResponse.Suspended response, String email, LocalDateTime suspendedAt,
 								  List<SuspensionRefund> refundedMail, List<SuspensionShipped> shippedMail) {
 	}
 
@@ -115,11 +115,11 @@ public class AdminUserFacade {
 	private record Precheck(String email, List<Candidate> refundables, List<Candidate> shipped) {
 	}
 
-	private SuspendOutcome suspendLocked(Long adminId, Long userId, AdminUserRequest.Suspend request) {
+	private SuspendOutcome suspendLocked(Long adminId, Long userId, UserRequest.Suspend request) {
 		Precheck precheck = transactionTemplate.execute(status -> precheck(userId, request));
 		List<Long> shippedIds = precheck.shipped().stream().map(Candidate::bookingId).toList();
 
-		List<AdminUserResponse.Refund> refunds = new ArrayList<>();
+		List<UserResponse.Refund> refunds = new ArrayList<>();
 		List<SuspensionRefund> refundedMail = new ArrayList<>();
 		boolean allDone = true;
 		for (Candidate candidate : precheck.refundables()) {
@@ -127,7 +127,7 @@ public class AdminUserFacade {
 				Optional<AdminRefund> refund = bookingFacade.cancelByAdmin(candidate.bookingId());
 				if (refund.isPresent()) {
 					AdminRefund value = refund.get();
-					refunds.add(new AdminUserResponse.Refund(candidate.bookingId(), value.refundId(), value.amount(),
+					refunds.add(new UserResponse.Refund(candidate.bookingId(), value.refundId(), value.amount(),
 						value.status()));
 					if (value.status() == RefundStatus.DONE) {
 						refundedMail.add(new SuspensionRefund(candidate.bookingNo(), candidate.performanceTitle(),
@@ -139,16 +139,16 @@ public class AdminUserFacade {
 			} catch (RuntimeException e) {
 				// 예매 하나의 실패가 다른 예매의 환불을 막지 않는다. 취소되지 않은 예매라 재호출하면 다시 시도된다.
 				log.warn("회원 정지의 환불 대상 예매를 취소하지 못했다. 예매 번호: {}", candidate.bookingId(), e);
-				refunds.add(new AdminUserResponse.Refund(candidate.bookingId(), null, null, RefundStatus.FAILED));
+				refunds.add(new UserResponse.Refund(candidate.bookingId(), null, null, RefundStatus.FAILED));
 				allDone = false;
 			}
 		}
 		if (!allDone) {
-			return new SuspendOutcome(new AdminUserResponse.Suspended(userId, UserStatus.ACTIVE, refunds, shippedIds),
+			return new SuspendOutcome(new UserResponse.Suspended(userId, UserStatus.ACTIVE, refunds, shippedIds),
 				precheck.email(), null, List.of(), List.of());
 		}
 
-		List<Long> refundedIds = refunds.stream().map(AdminUserResponse.Refund::bookingId).toList();
+		List<Long> refundedIds = refunds.stream().map(UserResponse.Refund::bookingId).toList();
 		LocalDateTime suspendedAt = transactionTemplate.execute(status -> {
 			LocalDateTime now = LocalDateTime.now();
 			requireNoBlockers(userId, now);
@@ -162,11 +162,11 @@ public class AdminUserFacade {
 			.map(candidate -> new SuspensionShipped(candidate.bookingNo(), candidate.performanceTitle(),
 				candidate.scheduleStartAt()))
 			.toList();
-		return new SuspendOutcome(new AdminUserResponse.Suspended(userId, UserStatus.SUSPENDED, refunds, shippedIds),
+		return new SuspendOutcome(new UserResponse.Suspended(userId, UserStatus.SUSPENDED, refunds, shippedIds),
 			precheck.email(), suspendedAt, refundedMail, shippedMail);
 	}
 
-	private Precheck precheck(Long userId, AdminUserRequest.Suspend request) {
+	private Precheck precheck(Long userId, UserRequest.Suspend request) {
 		UserMember user = userMemberService.getMe(userId);
 		if (user.getStatus() == UserStatus.SUSPENDED) {
 			throw new BusinessException(UserExceptionCode.ALREADY_SUSPENDED);
@@ -204,7 +204,7 @@ public class AdminUserFacade {
 	/**
 	 * 정지를 푼다. 검사 순서: 요청 형식 → 회원 404 → 락 409 → 정지 상태가 아님 409. 환불한 예매는 되돌리지 않는다.
 	 */
-	public AdminUserResponse.Unsuspended unsuspend(Long adminId, Long userId, AdminUserRequest.Unsuspend request) {
+	public UserResponse.Unsuspended unsuspend(Long adminId, Long userId, UserRequest.Unsuspend request) {
 		userMemberService.getMe(userId);
 		String email = lockExecutor.execute(List.of(lockName(userId)), Duration.ZERO,
 			() -> transactionTemplate.execute(status -> {
@@ -220,7 +220,7 @@ public class AdminUserFacade {
 				return user.getEmail();
 			}));
 		notifier.unsuspended(userId, email);
-		return new AdminUserResponse.Unsuspended(userId, UserStatus.ACTIVE);
+		return new UserResponse.Unsuspended(userId, UserStatus.ACTIVE);
 	}
 
 	private static List<Booking> shipped(List<Booking> candidates) {
