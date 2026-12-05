@@ -14,11 +14,8 @@ public enum SaleStatus {
 	POSTPONED,
 	/** 판매자가 일시 중지. 아직 시작하지 않은 회차에 일시 중지는 있고 판매 중은 없다 */
 	PAUSED,
-	/** 판매 오픈 전 */
 	UPCOMING,
-	/** 판매 중 */
 	ON_SALE,
-	/** 남은 좌석이 없음 */
 	SOLD_OUT,
 	/** 판매 종료 (판매 종료 시각이 지났거나 마지막 회차가 시작됨) */
 	ENDED;

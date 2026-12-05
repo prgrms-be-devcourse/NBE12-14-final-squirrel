@@ -29,10 +29,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 비밀번호 찾기. 계정(user·seller 도메인)과 재설정 링크·메일(auth 도메인)을 엮는다.
- *
- * <p>발송은 이메일 인증처럼 비동기다. 접수하면 바로 응답하고 메일은 발송 스레드가 뒤에서 보낸다. (스레드는 이메일 인증과 같이 쓴다)
- * 메일을 보내는 동안 DB 트랜잭션을 쥐지 않는다. (파사드는 트랜잭션을 열지 않고, 서비스가 각자 짧게 연다)
- * 비밀번호를 바꾸면 그 계정의 로그인 세션을 모두 끊는다.
+ * <p>발송은 이메일 인증처럼 비동기다. 접수하면 바로 응답하고 메일은 발송 스레드(이메일 인증과 같이 쓴다)가 뒤에서 보낸다. 메일을 보내는 동안 DB 트랜잭션을 쥐지 않는다. 비밀번호를 바꾸면 그 계정의 로그인 세션을 모두 끊는다.
  */
 @Slf4j
 @Component
@@ -50,16 +47,12 @@ public class PasswordResetFacade {
 	private final MeterRegistry meterRegistry;
 	private final Clock clock;
 
-	/**
-	 * 예매자 재설정 메일을 요청한다. 확인 순서: 이메일 가입 여부(404) → 재요청 간격(429) → 하루 한도(429) → 발송 대기(503).
-	 * 가입되지 않은 이메일이면 간격·하루 키를 만들지 않는다.
-	 */
+	/** 확인 순서: 이메일 가입 여부(404) → 재요청 간격(429) → 하루 한도(429) → 발송 대기(503). 가입되지 않은 이메일이면 간격·하루 키를 만들지 않는다. */
 	public PasswordResetResponse.Sent requestForUser(PasswordResetRequest.Mail request) {
 		Long userId = userMemberService.getPasswordResetTarget(request.email()).getId();
 		return request(AccountType.USER, userId, request.email());
 	}
 
-	/** 판매자(대표·담당자) 재설정 메일을 요청한다. 확인 순서는 예매자와 같다. */
 	public PasswordResetResponse.Sent requestForSeller(PasswordResetRequest.Mail request) {
 		Long memberId = sellerMemberService.getPasswordResetTarget(request.email()).getId();
 		return request(AccountType.SELLER, memberId, request.email());

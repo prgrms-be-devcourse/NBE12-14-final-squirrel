@@ -79,7 +79,6 @@ public class UserPerformanceResponse {
 		}
 	}
 
-	/** 공연 상세. (API 명세 PFM-02) */
 	@Builder
 	@Schema(name = "UserPerformanceDetail", description = "공연 상세")
 	public record Detail(

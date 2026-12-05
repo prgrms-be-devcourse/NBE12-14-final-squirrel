@@ -32,11 +32,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/**
- * 예매(주문서). 좌석 점유와 PENDING 예매 생성은 한 트랜잭션이다.
- * 환불의 성공·실패는 refund 가 가지므로 예매 상태에는 섞지 않는다.
- * 사용자·회차·공연은 다른 도메인이라 저장할 때는 번호만 쓴다. 읽을 때는 아래의 읽기 전용 연관을 쓴다.
- */
+/** 예매(주문서). 환불의 성공·실패는 refund 가 가지므로 예매 상태에는 섞지 않는다. 사용자·회차·공연은 다른 도메인이라 저장할 때는 번호만 쓰고, 읽을 때는 아래의 읽기 전용 연관을 쓴다. */
 @Entity
 @Table(name = "booking")
 @Getter
@@ -53,11 +49,9 @@ public class Booking extends BaseTimeEntity {
 	@Column(nullable = false, length = 30)
 	private String bookingNo;
 
-	/** 예매자 번호 (user_member) */
 	@Column(nullable = false)
 	private Long userId;
 
-	/** 회차 번호 (performance_schedule) */
 	@Column(name = "schedule_id", nullable = false)
 	private Long scheduleId;
 
@@ -65,18 +59,11 @@ public class Booking extends BaseTimeEntity {
 	@Column(name = "performance_id", nullable = false)
 	private Long performanceId;
 
-	/**
-	 * 사업체 번호 (seller_business). 판매자의 사업체 전체 예매 목록을 공연 조인 없이 읽으려고 예매 때 공연에서 복사해 둔다.
-	 * 공연의 사업체는 바뀌지 않아서 원본과 어긋나지 않는다. (idx_booking_business_created)
-	 */
+	/** 사업체 번호. 판매자의 사업체 전체 예매 목록을 공연 조인 없이 읽으려고 예매 때 공연에서 복사해 둔다. 공연의 사업체는 바뀌지 않아서 어긋나지 않는다. (idx_booking_business_created) */
 	@Column(name = "business_id", nullable = false)
 	private Long businessId;
 
-	/**
-	 * 읽기 전용 연관. 응답을 만들 때 예매에서 바로 공연·회차·좌석·결제를 꺼내 쓰려는 것이다. (DB 에 FK 제약은 없다)
-	 * 저장하거나 바꿀 때는 위의 번호(scheduleId, performanceId)를 쓰고, 이 필드들은 INSERT·UPDATE 에 들어가지 않는다.
-	 * 지연 로딩이라 트랜잭션 안에서만 꺼낼 수 있고, 목록은 default_batch_fetch_size 로 묶어서 읽어서 예매마다 쿼리가 나가지 않는다.
-	 */
+	/** 읽기 전용 연관. 응답을 만들 때 예매에서 바로 공연·회차·좌석·결제를 꺼내 쓰려는 것이다. 저장·변경에는 위의 번호를 쓰고 이 필드들은 INSERT·UPDATE 에 들어가지 않는다. 지연 로딩이라 트랜잭션 안에서만 꺼낼 수 있고, 목록은 default_batch_fetch_size 로 묶어 읽어서 예매마다 쿼리가 나가지 않는다. */
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "performance_id", insertable = false, updatable = false,
 		foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
@@ -127,7 +114,6 @@ public class Booking extends BaseTimeEntity {
 	@Column(nullable = false)
 	private String ordererEmail;
 
-	/** 배송일 때만 값이 있다. */
 	@Column(length = 50)
 	private String recipientName;
 
@@ -137,7 +123,6 @@ public class Booking extends BaseTimeEntity {
 	@Column(length = 500)
 	private String recipientAddress;
 
-	/** 판매자가 발송 처리할 때 입력한다. */
 	@Column(length = 50)
 	private String carrier;
 
@@ -148,11 +133,9 @@ public class Booking extends BaseTimeEntity {
 	@Column
 	private LocalDateTime shippedAt;
 
-	/** 좌석 가격 합계 */
 	@Column(nullable = false)
 	private Integer ticketAmount;
 
-	/** 좌석 수 x 공연의 예매 수수료 */
 	@Column(nullable = false)
 	private Integer bookingFeeAmount;
 
@@ -169,7 +152,6 @@ public class Booking extends BaseTimeEntity {
 	@Column(nullable = false)
 	private LocalDateTime expiresAt;
 
-	/** 전부 취소됐을 때만 값이 있다. */
 	@Column
 	private LocalDateTime canceledAt;
 
@@ -178,10 +160,7 @@ public class Booking extends BaseTimeEntity {
 		this.expiresAt = expiresAt;
 	}
 
-	/**
-	 * 결제 준비 때 수령 방법과 배송 정보를 확정한다. 현장 수령이면 받는 사람 정보는 비운다.
-	 * 결제 준비를 다시 요청하면 이전에 넣은 배송 정보가 남지 않게 매번 통째로 바꾼다.
-	 */
+	/** 결제 준비 때 수령 방법과 배송 정보를 확정한다. 현장 수령이면 받는 사람 정보는 비운다. 준비를 다시 요청해도 이전 배송 정보가 남지 않게 매번 통째로 바꾼다. */
 	public void changeReceiveInfo(ReceiveMethod receiveType, String recipientName, String recipientPhone,
 		String recipientAddress) {
 		boolean delivery = receiveType == ReceiveMethod.DELIVERY;

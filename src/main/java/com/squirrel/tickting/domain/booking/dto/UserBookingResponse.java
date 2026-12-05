@@ -18,7 +18,6 @@ import java.util.Comparator;
 import java.util.List;
 import lombok.Builder;
 
-/** 예매자(User) 화면의 예매 응답. 예매 도메인을 함께 쓰는 C(BookingResponse)·A와 파일을 나누려고 역할 이름을 붙인다. */
 public class UserBookingResponse {
 
 	private UserBookingResponse() {

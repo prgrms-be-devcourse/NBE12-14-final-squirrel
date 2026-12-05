@@ -34,7 +34,6 @@ public class GlobalExceptionHandler {
 
 	private static final String RETRY_AFTER_SECONDS = "1";
 
-	/** 서비스에서 의도적으로 던진 비즈니스 예외 (도메인별 ExceptionCode 전부) */
 	@ExceptionHandler(BusinessException.class)
 	public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
 		ExceptionCode ec = e.getExceptionCode();
@@ -47,7 +46,7 @@ public class GlobalExceptionHandler {
 		return response.body(ApiResponse.error(e.getMessage(), ec.getCode()));
 	}
 
-	/** 시큐리티 인증 실패. 주로 컨트롤러 구간. 토큰 없는 요청의 401 은 EntryPoint 가 처리한다 */
+	/** 시큐리티 인증 실패. 로그인하지 않은 요청의 401 은 EntryPoint 가 처리한다. */
 	@ExceptionHandler(AuthenticationException.class)
 	public ResponseEntity<ApiResponse<Void>> handleAuthentication(AuthenticationException e) {
 		AuthExceptionCode ec = AuthExceptionCode.AUTHENTICATION_FAILED;
@@ -65,7 +64,6 @@ public class GlobalExceptionHandler {
 			.body(ApiResponse.error(ec.getMessage(), ec.getCode()));
 	}
 
-	/** @Valid 요청 본문 검증 실패 (필드 제약 위반) */
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
 		String message = e.getBindingResult().getFieldErrors().stream()
@@ -86,7 +84,6 @@ public class GlobalExceptionHandler {
 			.body(ApiResponse.error("요청 형식이 올바르지 않습니다.", ec.getCode()));
 	}
 
-	/** 경로 변수·쿼리 파라미터 타입이 맞지 않는 경우. (예: 숫자 자리에 문자열) */
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
 	public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
 		CommonExceptionCode ec = CommonExceptionCode.INVALID_INPUT;
@@ -96,7 +93,6 @@ public class GlobalExceptionHandler {
 				"'" + e.getName() + "' 값이 올바르지 않습니다.", ec.getCode()));
 	}
 
-	/** 필수 쿼리 파라미터가 빠진 경우 */
 	@ExceptionHandler(MissingServletRequestParameterException.class)
 	public ResponseEntity<ApiResponse<Void>> handleMissingParam(MissingServletRequestParameterException e) {
 		CommonExceptionCode ec = CommonExceptionCode.INVALID_INPUT;
@@ -171,11 +167,7 @@ public class GlobalExceptionHandler {
 		return false;
 	}
 
-	/**
-	 * DB 제약(UNIQUE 등) 위반. 서비스가 미리 확인하지만 동시 요청은 그 확인을 함께 통과할 수 있다.
-	 * 안 잡으면 500 이라 409 로 바꾼다. 어떤 UNIQUE 인덱스인지 UniqueConstraintCodes 에 등록돼 있으면
-	 * 그 에러(이메일 중복 등)로, 아니면 일반 충돌 에러(COMMON003)로 응답한다.
-	 */
+	/** DB 제약(UNIQUE 등) 위반. 서비스가 미리 확인해도 동시 요청은 그 확인을 함께 통과할 수 있어서, 안 잡으면 500 이다. UniqueConstraintCodes 에 등록된 인덱스면 그 에러(이메일 중복 등)로, 아니면 COMMON003 으로 409 를 응답한다. */
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException e) {
 		ExceptionCode ec = UniqueConstraintCodes.find(e).orElse(CommonExceptionCode.CONFLICT);
@@ -184,7 +176,6 @@ public class GlobalExceptionHandler {
 			.body(ApiResponse.error(ec.getMessage(), ec.getCode()));
 	}
 
-	/** 위에서 못 잡은 모든 예외. 원문 메시지는 노출하지 않는다 */
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ApiResponse<Void>> handleUnknown(Exception e) {
 		CommonExceptionCode ec = CommonExceptionCode.INTERNAL_ERROR;

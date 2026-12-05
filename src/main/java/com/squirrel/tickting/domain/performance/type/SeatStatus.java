@@ -6,11 +6,9 @@ package com.squirrel.tickting.domain.performance.type;
  */
 public enum SeatStatus {
 
-	/** 판매 가능 */
 	AVAILABLE,
 	/** 결제 중 임시 점유. held_by, held_until 이 채워진다. */
 	HELD,
-	/** 판매 완료 */
 	SOLD,
 	/** 판매 제외 (무대 설치, 시야 방해, 등급 미지정 구역) */
 	BLOCKED,

@@ -18,12 +18,7 @@ public interface PerformanceRepository extends JpaRepository<Performance, Long> 
 	/** 내 사업체의 공연. 남의 공연은 없는 것과 같게 비어서 돌아온다. */
 	Optional<Performance> findByIdAndBusinessId(Long id, Long businessId);
 
-	/**
-	 * 내 사업체의 공연 목록. 최신 등록이 먼저 나오고 등록 시각이 같으면 번호가 큰 것이 먼저다.
-	 * 상태가 비는 경우(null)를 쿼리 안에서 처리하지 않도록 호출하는 쪽이 항상 값을 채워서 넘긴다.
-	 *   - statuses: 비지 않은 상태 목록 (상태를 따지지 않으면 모든 상태)
-	 * 정렬은 쿼리에 고정했으므로 pageable 에는 정렬을 넣지 않는다.
-	 */
+	/** 내 사업체의 공연 목록. 최신 등록이 먼저, 같으면 번호가 큰 것이 먼저다. 정렬은 쿼리에 고정했으므로 pageable 에는 정렬을 넣지 않는다. statuses 는 비지 않게 호출하는 쪽이 채워 넘긴다. (상태를 따지지 않으면 모든 상태) */
 	@Query(value = """
 		SELECT p
 		FROM Performance p
@@ -55,10 +50,7 @@ public interface PerformanceRepository extends JpaRepository<Performance, Long> 
 		@Param("statuses") Collection<PerformanceStatus> statuses
 	);
 
-	/**
-	 * 주어진 규정들 중에 주어진 상태의 공연이 쓰는 규정 번호. 규정 목록의 editable 을 한 페이지에 쿼리 한 번으로 계산한다.
-	 * 규정마다 따로 묻지 않으려는 것이고, 조건은 existsByCancelPolicyAndStatuses 와 같아야 한다.
-	 */
+	/** 주어진 규정들 중에 주어진 상태의 공연이 쓰는 규정 번호. 규정 목록의 editable 을 한 페이지에 쿼리 한 번으로 계산하려는 것이고, 조건은 existsByCancelPolicyAndStatuses 와 같아야 한다. */
 	@Query("""
 		SELECT DISTINCT p.cancelPolicy.id
 		FROM Performance p
@@ -84,10 +76,7 @@ public interface PerformanceRepository extends JpaRepository<Performance, Long> 
 		""")
 	Optional<Long> findLockableCancelPolicyId(@Param("performanceId") Long performanceId);
 
-	/**
-	 * 작성 중일 때만 공개로 바꾼다. 공개 두 번이나 삭제와 겹칠 때 락이 듣지 않아도 DB 가 막는 마지막 방어선이다.
-	 * 대량 UPDATE 는 updated_at 자동 갱신을 거치지 않아 직접 넣는다. 바뀐 행이 0이면 작성 중이 아니라는 뜻이다.
-	 */
+	/** 작성 중일 때만 공개로 바꾼다. 공개 두 번이나 삭제와 겹칠 때 락이 듣지 않아도 DB 가 막는 마지막 방어선이다. 대량 UPDATE 라 updated_at 은 직접 넣고, 0행이면 작성 중이 아니라는 뜻이다. */
 	@Modifying(clearAutomatically = true)
 	@Query("""
 		UPDATE Performance p
@@ -98,10 +87,7 @@ public interface PerformanceRepository extends JpaRepository<Performance, Long> 
 		""")
 	int publishIfDraft(@Param("id") Long id, @Param("now") LocalDateTime now);
 
-	/**
-	 * 공개 중일 때만 취소로 바꾸고 바뀐 행 수를 돌려준다. 락이 듣지 않아도 두 번 취소되지 않게 하는 상태 조건부 UPDATE 다.
-	 * 일괄 UPDATE 는 updated_at 을 자동으로 채우지 못해 직접 넣고, 영속성 컨텍스트는 비우지 않는다.
-	 */
+	/** 공개 중일 때만 취소로 바꾸고 바뀐 행 수를 돌려준다. 락이 듣지 않아도 두 번 취소되지 않게 하는 상태 조건부 UPDATE 다. updated_at 은 직접 넣고 영속성 컨텍스트는 비우지 않는다. */
 	@Modifying(flushAutomatically = true)
 	@Query("""
 		UPDATE Performance p

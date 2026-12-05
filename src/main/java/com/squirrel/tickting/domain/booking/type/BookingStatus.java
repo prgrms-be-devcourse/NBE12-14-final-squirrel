@@ -8,11 +8,8 @@ public enum BookingStatus {
 
 	/** 좌석을 잡고 결제를 기다리는 중 */
 	PENDING,
-	/** 결제 완료 */
 	PAID,
-	/** 일부 좌석만 취소됨 */
 	PARTIAL_CANCELED,
-	/** 전체 취소됨 */
 	CANCELED,
 	/** 결제 제한 시간(7분)이 지나 무효 */
 	EXPIRED

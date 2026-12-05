@@ -8,9 +8,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum GuideType {
 
-	/** 예매 안내 */
 	BOOKING_GUIDE("예매 안내"),
-	/** 환불 안내 */
 	REFUND_GUIDE("환불 안내");
 
 	private final String label;

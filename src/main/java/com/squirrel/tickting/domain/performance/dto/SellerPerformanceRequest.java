@@ -205,7 +205,6 @@ public class SellerPerformanceRequest {
 		}
 	}
 
-	/** 연기 회차 새 일정 확정(SLR-29) 본문. */
 	@Schema(name = "SellerSchedulePostponeConfirmRequest", description = "연기 회차 새 일정 확정 요청")
 	public record SchedulePostponeConfirm(
 

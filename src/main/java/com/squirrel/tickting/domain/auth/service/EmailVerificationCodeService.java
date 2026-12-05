@@ -23,20 +23,14 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 /**
- * 가입 전 이메일 인증번호의 저장·확인·횟수 제한. 가입 전이라 회원이 없으므로 이메일로 구분한다.
- * 서버가 여러 대라 모두 Redis 에 두고, 확인과 변경은 Lua 스크립트 하나로 한다.
- * (인증을 마친 이메일로 가입하면 그 시각이 DB(user_member.email_verified_at)에 남고, 여기에는 몇 분 뒤 사라져도 되는 값만 있다)
- *
- * <p>예매자와 판매자가 함께 쓰지만 인증 상태는 계정 종류별로 따로 둔다. 모든 메서드가 계정 종류(USER, SELLER)를 받고 키에 들어간다.
- * 한쪽에서 인증한 이메일로 다른 쪽에 가입할 수 없고, 하루 발송 한도와 재발송 간격도 따로 센다.
- * (두 계정은 테이블이 달라 같은 이메일로 둘 다 가입할 수 있어서, 한 사람이 양쪽에서 인증을 받을 수도 있다)
- *
- * <p>Redis 키 (이메일은 해시로만 남긴다. 해시를 중괄호로 묶어 같은 이메일의 키가 같은 슬롯에 놓이게 했다. 아래 {종류}는 USER 또는 SELLER)
+ * 가입 전 이메일 인증번호의 저장·확인·횟수 제한. 가입 전이라 회원이 없으므로 이메일로 구분한다. 서버가 여러 대라 모두 Redis 에 두고, 확인과 변경은 Lua 스크립트 하나로 한다. (인증을 마친 이메일로 가입하면 그 시각이 DB(user_member.email_verified_at)에 남고, 여기에는 몇 분 뒤 사라져도 되는 값만 있다)
+ * <p>예매자와 판매자가 함께 쓰지만 인증 상태는 계정 종류(USER, SELLER)별로 키를 나눈다. 한쪽에서 인증한 이메일로 다른 쪽에 가입할 수 없고, 하루 발송 한도와 재발송 간격도 따로 센다. (두 계정은 테이블이 달라 같은 이메일로 둘 다 가입할 수 있다)
+ * <p>Redis 키 ({종류}는 USER 또는 SELLER. 이메일은 해시로만 남기고, 해시를 중괄호로 묶어 같은 이메일의 키가 같은 슬롯에 놓이게 했다)
  * <ul>
- *   <li>{@code tickting:email-verify:{종류}:{이메일 해시}:code} 해시. 인증번호·발급 식별값·틀린 횟수. 유효 시간이 지나면 사라진다</li>
- *   <li>{@code tickting:email-verify:{종류}:{이메일 해시}:resend} 재발송 간격 동안만 있는 표시</li>
- *   <li>{@code tickting:email-verify:{종류}:{이메일 해시}:daily:{한국 날짜}} 그날 발송 횟수. 날짜가 키에 있어서 자정이 지나면 0부터 시작한다</li>
- *   <li>{@code tickting:email-verify:{종류}:{이메일 해시}:verified} 인증을 마쳤다는 표시. 가입에 성공하거나 유효 시간이 지나면 사라진다</li>
+ * <li>{@code tickting:email-verify:{종류}:{이메일 해시}:code} 해시. 인증번호·발급 식별값·틀린 횟수. 유효 시간이 지나면 사라진다</li>
+ * <li>{@code tickting:email-verify:{종류}:{이메일 해시}:resend} 재발송 간격 동안만 있는 표시</li>
+ * <li>{@code tickting:email-verify:{종류}:{이메일 해시}:daily:{한국 날짜}} 그날 발송 횟수. 날짜가 키에 있어서 자정이 지나면 0부터 시작한다</li>
+ * <li>{@code tickting:email-verify:{종류}:{이메일 해시}:verified} 인증을 마쳤다는 표시. 가입에 성공하거나 유효 시간이 지나면 사라진다</li>
  * </ul>
  */
 @Slf4j
@@ -66,21 +60,15 @@ public class EmailVerificationCodeService {
 	private final SecureRandom random = new SecureRandom();
 
 	/**
-	 * 발급한 인증번호와 되돌리는 데 필요한 값. 응답에 들어갈 값(두 시각)과 메일에 들어갈 값(번호)이 섞여 있어
-	 * 응답 DTO 하나로 표현할 수 없어서 서비스 안에 둔다.
-	 *
-	 * @param type     어느 계정의 인증인지. 되돌릴 때 같은 종류의 키를 찾는 데 쓴다
-	 * @param nonce    이 발급의 식별값. 나중에 되돌릴 때 저장된 번호가 이 발급의 것인지 알아보는 데 쓴다
+	 * 발급한 인증번호와 되돌리는 데 필요한 값. 응답에 들어갈 값(두 시각)과 메일에 들어갈 값(번호)이 섞여 있어 서비스 안에 둔다.
+	 * @param nonce    이 발급의 식별값. 되돌릴 때 저장된 번호가 이 발급의 것인지 알아보는 데 쓴다
 	 * @param dailyKey 하루 횟수를 센 키. 자정을 넘겨 되돌려도 센 날의 키를 되돌린다
 	 */
 	public record Issued(AccountType type, String emailHash, String code, String nonce, String dailyKey,
 						 LocalDateTime expiresAt, LocalDateTime resendAvailableAt) {
 	}
 
-	/**
-	 * 새 인증번호를 만들어 저장한다. 이전 번호는 바로 무효가 된다.
-	 * 재발송 간격 안이면 EMAIL_VERIFICATION_TOO_SOON, 하루 한도를 넘었으면 EMAIL_VERIFICATION_DAILY_LIMIT. (이 순서로 확인한다)
-	 */
+	/** 이전 번호는 바로 무효가 된다. 재발송 간격 안이면 EMAIL_VERIFICATION_TOO_SOON, 하루 한도를 넘었으면 EMAIL_VERIFICATION_DAILY_LIMIT. (이 순서로 확인한다) */
 	public Issued issue(AccountType type, String normalizedEmail) {
 		LocalDateTime now = now();
 		String code = generateCode();
@@ -113,10 +101,8 @@ public class EmailVerificationCodeService {
 	}
 
 	/**
-	 * 인증번호를 확인한다. 맞으면 번호를 지우고 이메일을 "인증함"으로 표시한다. (번호는 한 번만 쓰이고, 같은 번호로 동시에 확인해도 하나만 성공한다)
-	 * 번호를 지운 뒤 표시를 남기기 전에 Redis 가 실패하면 사용자는 번호를 다시 받아야 한다. (드문 경우라 받아들인다)
-	 * 유효한 번호가 없으면 EMAIL_VERIFICATION_CODE_INVALID, 틀렸으면 남은 횟수를 담은 EMAIL_VERIFICATION_CODE_MISMATCH.
-	 * 마지막 기회까지 틀리면 번호가 폐기되므로 MISMATCH 가 아니라 INVALID 다.
+	 * 인증번호를 확인한다. 맞으면 번호를 지우고 이메일을 "인증함"으로 표시한다. (번호는 한 번만 쓰이고, 같은 번호로 동시에 확인해도 하나만 성공한다) 번호를 지운 뒤 표시를 남기기 전에 Redis 가 실패하면 번호를 다시 받아야 한다. (드문 경우라 받아들인다)
+	 * 유효한 번호가 없으면 EMAIL_VERIFICATION_CODE_INVALID, 틀렸으면 남은 횟수를 담은 EMAIL_VERIFICATION_CODE_MISMATCH. 마지막 기회까지 틀리면 번호가 폐기되므로 MISMATCH 가 아니라 INVALID 다.
 	 */
 	public LocalDateTime confirm(AccountType type, String normalizedEmail, String code) {
 		Long result = redis.execute(CONFIRM_SCRIPT, List.of(codeKey(type, sha256(normalizedEmail))), code,
@@ -135,10 +121,7 @@ public class EmailVerificationCodeService {
 		return markVerified(type, normalizedEmail);
 	}
 
-	/**
-	 * 이메일을 인증한 것으로 표시하고 표시가 사라지는 시각을 돌려준다. 이미 표시가 있으면 유효 시간을 새로 시작한다.
-	 * 인증번호를 맞힌 사람만 부르는 것이 원칙이고, 테스트가 인증을 건너뛰어 가입하려고 쓰기도 한다.
-	 */
+	/** 표시가 사라지는 시각을 돌려준다. 이미 표시가 있으면 유효 시간을 새로 시작한다. 인증번호를 맞힌 사람만 부르는 것이 원칙이고, 테스트가 인증을 건너뛰어 가입하려고 쓰기도 한다. */
 	public LocalDateTime markVerified(AccountType type, String normalizedEmail) {
 		redis.opsForValue().set(verifiedKey(type, sha256(normalizedEmail)), VERIFIED_VALUE, properties.verifiedTtl());
 		return now().plus(properties.verifiedTtl());
