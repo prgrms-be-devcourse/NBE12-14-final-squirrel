@@ -65,6 +65,12 @@ public class SellerMember extends SoftDeletableEntity {
 		this.phone = phone;
 	}
 
+	/** 감사 로그에 남기는 휴대폰. 010****5678 처럼 앞 세 자리와 뒤 네 자리만 남긴다. */
+	public static String maskPhone(String phone) {
+		int hidden = phone.length() - 7;
+		return phone.substring(0, 3) + "*".repeat(hidden) + phone.substring(phone.length() - 4);
+	}
+
 	public void deactivate() {
 		this.status = SellerMemberStatus.INACTIVE;
 	}

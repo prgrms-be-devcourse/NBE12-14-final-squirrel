@@ -1,7 +1,10 @@
 package com.squirrel.tickting.domain.seller.service;
 
-import com.squirrel.tickting.domain.seller.dto.SellerInvitationRequest;
-import com.squirrel.tickting.domain.seller.dto.SellerInvitationResponse;
+import com.squirrel.tickting.domain.audit.service.AuditLogCommand;
+import com.squirrel.tickting.domain.audit.service.AuditLogService;
+import com.squirrel.tickting.domain.audit.type.ActorType;
+import com.squirrel.tickting.domain.seller.dto.SellerRequest;
+import com.squirrel.tickting.domain.seller.dto.SellerResponse;
 import com.squirrel.tickting.domain.seller.infra.entity.SellerBusiness;
 import com.squirrel.tickting.domain.seller.infra.entity.SellerInvitation;
 import com.squirrel.tickting.domain.seller.infra.entity.SellerMember;
@@ -24,6 +27,8 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -36,11 +41,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class SellerInvitationService {
 
 	private static final int TOKEN_BYTES = 32;
+	private static final String TARGET_MEMBER = "SELLER_MEMBER";
 
 	private final SellerInvitationRepository sellerInvitationRepository;
 	private final SellerBusinessRepository sellerBusinessRepository;
 	private final SellerMemberRepository sellerMemberRepository;
 	private final PasswordEncoder passwordEncoder;
+	private final AuditLogService auditLogService;
 	private final Clock clock;
 
 	private final SecureRandom random = new SecureRandom();
@@ -50,10 +57,6 @@ public class SellerInvitationService {
 	 * @param token 메일 링크에 들어가는 토큰 원문. 어디에도 저장하지 않는다
 	 */
 	public record Issued(Long invitationId, String email, String companyName, String token, LocalDateTime expiresAt) {
-	}
-
-	/** 담당자 가입 결과와 감사 로그에 쓸 값. previousPhone 은 비활성 계정을 되살렸을 때 바꾸기 전 번호이고, 새로 만들었으면 null 이다. */
-	public record Joined(SellerInvitationResponse.Accepted accepted, Long businessId, String previousPhone) {
 	}
 
 	/**
@@ -88,10 +91,10 @@ public class SellerInvitationService {
 
 	/** 링크가 아직 쓸 수 있는지 본다. 토큰을 소모하지 않는다. (메일 보안 프로그램이나 링크 미리보기가 열어도 링크가 죽지 않게) */
 	@Transactional(readOnly = true)
-	public SellerInvitationResponse.Validity validate(SellerInvitationRequest.Validate request) {
+	public SellerResponse.Validity validate(SellerRequest.Validate request) {
 		return sellerInvitationRepository.findUsableByToken(sha256(request.token()), now())
-			.map(SellerInvitationResponse.Validity::from)
-			.orElseGet(SellerInvitationResponse.Validity::invalid);
+			.map(SellerResponse.Validity::from)
+			.orElseGet(SellerResponse.Validity::invalid);
 	}
 
 	/**
@@ -100,7 +103,7 @@ public class SellerInvitationService {
 	 * 같은 링크로 동시에 가입하면 markUsed 의 조건이 한 요청만 통과시킨다. 다른 회사에서 같은 이메일 계정이 동시에 활성화되면 uq_seller_email_active 가 막고 SELLER000 으로 바뀐다. (UniqueConstraintCodes)
 	 */
 	@Transactional
-	public Joined accept(SellerInvitationRequest.Accept request) {
+	public SellerResponse.Accepted accept(SellerRequest.Accept request) {
 		// DB 를 보지 않고 끝낼 수 있는 검사라 링크 확인보다 먼저 한다
 		if (!request.password().equals(request.passwordConfirm())) {
 			throw new BusinessException(AuthExceptionCode.PASSWORD_CONFIRM_MISMATCH);
@@ -126,9 +129,8 @@ public class SellerInvitationService {
 			if (sellerMemberRepository.reactivateWithProfile(memberId, password, request.name(), request.phone(), now) == 0) {
 				throw new BusinessException(SellerExceptionCode.EMAIL_DUPLICATED);
 			}
-			return new Joined(
-				SellerInvitationResponse.Accepted.from(sellerMemberRepository.findById(memberId).orElseThrow(), true),
-				businessId, previousPhone);
+			saveJoined(businessId, memberId, true, previousPhone, request.phone());
+			return SellerResponse.Accepted.from(sellerMemberRepository.findById(memberId).orElseThrow(), true);
 		}
 		SellerMember member = sellerMemberRepository.save(SellerMember.builder()
 			.business(sellerBusinessRepository.getReferenceById(businessId))
@@ -139,7 +141,25 @@ public class SellerInvitationService {
 			.role(SellerRole.STAFF)
 			.status(SellerMemberStatus.ACTIVE)
 			.build());
-		return new Joined(SellerInvitationResponse.Accepted.from(member, false), businessId, null);
+		saveJoined(businessId, member.getId(), false, null, request.phone());
+		return SellerResponse.Accepted.from(member, false);
+	}
+
+	/** 로그인 전 요청이라 행위자는 가입한 담당자 계정이다. 링크 사용과 계정 생성·재활성화와 같은 트랜잭션이라 로그를 남기지 못하면 가입도 취소된다. */
+	private void saveJoined(Long businessId, Long memberId, boolean reactivated, String previousPhone, String phone) {
+		Map<String, Object> after = new LinkedHashMap<>();
+		after.put("status", SellerMemberStatus.ACTIVE);
+		after.put("phone", SellerMember.maskPhone(phone));
+		auditLogService.saveHistory(AuditLogCommand.builder()
+			.actorType(ActorType.SELLER)
+			.actorId(memberId)
+			.businessId(businessId)
+			.targetType(TARGET_MEMBER)
+			.targetId(memberId)
+			.action(reactivated ? "REACTIVATE" : "CREATE")
+			.before(reactivated ? Map.of("status", SellerMemberStatus.INACTIVE, "phone", SellerMember.maskPhone(previousPhone)) : null)
+			.after(after)
+			.build());
 	}
 
 	private LocalDateTime now() {

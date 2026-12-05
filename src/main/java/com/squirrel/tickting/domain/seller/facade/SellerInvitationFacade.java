@@ -5,8 +5,9 @@ import com.squirrel.tickting.domain.audit.service.AuditLogService;
 import com.squirrel.tickting.domain.audit.type.ActorType;
 import com.squirrel.tickting.domain.auth.mail.EmailSendExecutor;
 import com.squirrel.tickting.domain.auth.mail.EmailSender;
-import com.squirrel.tickting.domain.seller.dto.SellerInvitationRequest;
-import com.squirrel.tickting.domain.seller.dto.SellerInvitationResponse;
+import com.squirrel.tickting.domain.seller.dto.SellerInvitationProperties;
+import com.squirrel.tickting.domain.seller.dto.SellerRequest;
+import com.squirrel.tickting.domain.seller.dto.SellerResponse;
 import com.squirrel.tickting.domain.seller.service.SellerInvitationService;
 import com.squirrel.tickting.domain.seller.service.SellerInvitationService.Issued;
 import com.squirrel.tickting.global.exception.BusinessException;
@@ -47,7 +48,7 @@ public class SellerInvitationFacade {
 	 * 발송을 접수하지 못하면 만든 초대를 무효로 돌려서 대표가 바로 다시 초대할 수 있게 한다.
 	 * 접수한 뒤 발송이 실패하면 초대는 그대로 두고 로그만 남긴다. 메일이 오지 않으면 대표가 다시 초대한다. (이전 링크는 무효가 된다)
 	 */
-	public SellerInvitationResponse.Invited invite(Long businessId, Long inviterId, SellerInvitationRequest.Invite request) {
+	public SellerResponse.Invited invite(Long businessId, Long inviterId, SellerRequest.Invite request) {
 		LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
 		// 감사 로그에는 이메일을 넣지 않는다. 초대 번호로 seller_invitation 에서 찾는다
 		Issued issued = transactionTemplate.execute(status -> {
@@ -70,7 +71,7 @@ public class SellerInvitationFacade {
 			sellerInvitationService.expire(issued.invitationId(), now);
 			throw new BusinessException(AuthExceptionCode.EMAIL_SEND_QUEUE_FULL);
 		}
-		return new SellerInvitationResponse.Invited(issued.invitationId(), issued.email(), issued.expiresAt());
+		return new SellerResponse.Invited(issued.invitationId(), issued.email(), issued.expiresAt());
 	}
 
 	/** 링크는 # 뒤에 토큰을 둔다. 브라우저가 # 뒷부분을 서버로 보내지 않아서 Nginx 접근 로그에 토큰이 남지 않는다. */

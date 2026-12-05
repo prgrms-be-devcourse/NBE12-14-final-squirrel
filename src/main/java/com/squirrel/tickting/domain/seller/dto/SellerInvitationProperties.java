@@ -1,4 +1,4 @@
-package com.squirrel.tickting.domain.seller.facade;
+package com.squirrel.tickting.domain.seller.dto;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;

@@ -1,7 +1,10 @@
 package com.squirrel.tickting.domain.seller.service;
 
-import com.squirrel.tickting.domain.seller.dto.SellerMemberRequest;
-import com.squirrel.tickting.domain.seller.dto.SellerMemberResponse;
+import com.squirrel.tickting.domain.audit.service.AuditLogCommand;
+import com.squirrel.tickting.domain.audit.service.AuditLogService;
+import com.squirrel.tickting.domain.audit.type.ActorType;
+import com.squirrel.tickting.domain.seller.dto.SellerRequest;
+import com.squirrel.tickting.domain.seller.dto.SellerResponse;
 import com.squirrel.tickting.domain.seller.infra.entity.SellerBusiness;
 import com.squirrel.tickting.domain.seller.infra.entity.SellerMember;
 import com.squirrel.tickting.domain.seller.infra.repository.SellerBusinessRepository;
@@ -18,25 +21,29 @@ import com.squirrel.tickting.global.security.PasswordVerifier;
 import com.squirrel.tickting.global.util.EmailUtil;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 판매자 사업체와 계정만 다룬다. 다른 도메인이 얽히는 흐름은 AuthSessionFacade 가 이어 준다. */
+/**
+ * 판매자 사업체와 계정만 다룬다. 다른 도메인이 얽히는 흐름은 AuthSessionFacade 가 이어 준다.
+ * 계정 변경(비활성화·복구·휴대폰)은 감사 로그를 같은 트랜잭션에서 남겨서, 로그를 남기지 못하면 변경도 취소된다.
+ * 감사 로그는 지울 수 없는 기록이라 이름·이메일은 넣지 않고 휴대폰은 가운데를 가린다.
+ */
 @Service
 @RequiredArgsConstructor
 public class SellerMemberService {
 
-	/** 휴대폰 변경 결과. 바꾸기 전 번호는 감사 로그에만 쓰고 응답에는 넣지 않는다. */
-	public record PhoneChange(SellerMemberResponse.Member member, String previousPhone) {
-	}
+	private static final String TARGET_MEMBER = "SELLER_MEMBER";
 
 	private final SellerBusinessRepository sellerBusinessRepository;
 	private final SellerMemberRepository sellerMemberRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final PasswordVerifier passwordVerifier;
+	private final AuditLogService auditLogService;
 
 	/** 가입 전 이메일 인증번호를 보내도 되는 이메일인지 확인한다. 사용 중(활성) 판매자 계정이 있으면 EMAIL_DUPLICATED 다. 다른 회사에서 비활성화된 계정만 있으면 새 회사로 가입할 수 있다. (활성 계정은 이메일당 하나, uq_seller_email_active) */
 	@Transactional(readOnly = true)
@@ -104,16 +111,16 @@ public class SellerMemberService {
 
 	/** 내 회사의 모든 계정. 대표·비활성 포함. (AUTH-26) */
 	@Transactional(readOnly = true)
-	public List<SellerMemberResponse.Member> getMembers(Long businessId) {
+	public List<SellerResponse.Member> getMembers(Long businessId) {
 		return sellerMemberRepository.findAllOfBusiness(businessId).stream()
-			.map(SellerMemberResponse.Member::from)
+			.map(SellerResponse.Member::from)
 			.toList();
 	}
 
 	/** 로그인한 판매자 본인의 정보. (AUTH-31) */
 	@Transactional(readOnly = true)
-	public SellerMemberResponse.Member getMe(Long memberId) {
-		return SellerMemberResponse.Member.from(getActive(memberId));
+	public SellerResponse.Member getMe(Long memberId) {
+		return SellerResponse.Member.from(getActive(memberId));
 	}
 
 	/**
@@ -121,14 +128,19 @@ public class SellerMemberService {
 	 * 확인 순서: 없거나 다른 회사 계정(404) → 비활성 계정(409). 퇴사한 사람의 정보는 고치지 않고, 필요하면 복구한 뒤 바꾼다.
 	 */
 	@Transactional
-	public PhoneChange changePhone(Long businessId, Long memberId, SellerMemberRequest.UpdatePhone request) {
+	public SellerResponse.Member changePhone(Long businessId, Long actorId, Long memberId, SellerRequest.UpdatePhone request) {
 		SellerMember member = getMine(businessId, memberId);
 		if (member.getStatus() == SellerMemberStatus.INACTIVE) {
 			throw new BusinessException(SellerExceptionCode.MEMBER_ALREADY_INACTIVE);
 		}
 		String before = member.getPhone();
 		member.changePhone(request.phone());
-		return new PhoneChange(SellerMemberResponse.Member.from(member), before);
+		// 같은 번호로 보낸 요청은 바뀐 것이 없어 남기지 않는다.
+		if (!before.equals(request.phone())) {
+			saveHistory(businessId, actorId, memberId, "UPDATE", Map.of("phone", SellerMember.maskPhone(before)),
+				Map.of("phone", SellerMember.maskPhone(request.phone())));
+		}
+		return SellerResponse.Member.from(member);
 	}
 
 	/**
@@ -136,7 +148,7 @@ public class SellerMemberService {
 	 * 계정은 지우지 않아서 작업 이력이 남고, 이미 로그인한 세션은 SellerAccountStatusInterceptor 가 다음 요청에서 막는다. 동시에 비활성화하면 조건부 UPDATE 가 0행이라 이미 비활성(409)으로 답한다.
 	 */
 	@Transactional
-	public SellerMemberResponse.Member deactivate(Long businessId, Long memberId) {
+	public SellerResponse.Member deactivate(Long businessId, Long actorId, Long memberId) {
 		SellerMember member = getMine(businessId, memberId);
 		if (member.getRole() == SellerRole.OWNER) {
 			throw new BusinessException(SellerExceptionCode.OWNER_NOT_DEACTIVATABLE);
@@ -145,7 +157,9 @@ public class SellerMemberService {
 			SellerMemberStatus.ACTIVE, SellerMemberStatus.INACTIVE, LocalDateTime.now()) == 0) {
 			throw new BusinessException(SellerExceptionCode.MEMBER_ALREADY_INACTIVE);
 		}
-		return SellerMemberResponse.Member.from(getMine(businessId, memberId));
+		saveHistory(businessId, actorId, memberId, "DEACTIVATE", Map.of("status", SellerMemberStatus.ACTIVE),
+			Map.of("status", SellerMemberStatus.INACTIVE));
+		return SellerResponse.Member.from(getMine(businessId, memberId));
 	}
 
 	/**
@@ -153,7 +167,7 @@ public class SellerMemberService {
 	 * 확인 순서: 없거나 다른 회사 계정(404) → 이미 활성(409 SELLER012) → 그 이메일의 활성 계정이 다른 회사에 있음(409 SELLER013). 활성 계정은 이메일당 하나라 다른 회사에서 아직 비활성화되지 않은 사람은 복구할 수 없다. 확인 직후 다른 회사에서 먼저 활성화되면 uq_seller_email_active 가 막고 SELLER000 이 된다.
 	 */
 	@Transactional
-	public SellerMemberResponse.Member reactivate(Long businessId, Long memberId) {
+	public SellerResponse.Member reactivate(Long businessId, Long actorId, Long memberId) {
 		SellerMember member = getMine(businessId, memberId);
 		if (member.getStatus() == SellerMemberStatus.ACTIVE) {
 			throw new BusinessException(SellerExceptionCode.MEMBER_ALREADY_ACTIVE);
@@ -165,7 +179,9 @@ public class SellerMemberService {
 			LocalDateTime.now()) == 0) {
 			throw new BusinessException(SellerExceptionCode.MEMBER_ALREADY_ACTIVE);
 		}
-		return SellerMemberResponse.Member.from(getMine(businessId, memberId));
+		saveHistory(businessId, actorId, memberId, "REACTIVATE", Map.of("status", SellerMemberStatus.INACTIVE),
+			Map.of("status", SellerMemberStatus.ACTIVE));
+		return SellerResponse.Member.from(getMine(businessId, memberId));
 	}
 
 	/** 비활성이거나 삭제된 계정의 남은 세션을 막는 데 쓴다. 요청마다 불려서 조회 하나로 끝낸다. 계정 행이 없는 세션은 생기지 않아서 막아야 할 상태(비활성·삭제)인지만 묻는다. */
@@ -244,5 +260,18 @@ public class SellerMemberService {
 		if (sellerMemberRepository.updatePasswordIfUnchanged(memberId, currentHash, passwordEncoder.encode(rawPassword), now) == 0) {
 			throw new BusinessException(AuthExceptionCode.CURRENT_PASSWORD_MISMATCH);
 		}
+	}
+
+	private void saveHistory(Long businessId, Long actorId, Long memberId, String action, Object before, Object after) {
+		auditLogService.saveHistory(AuditLogCommand.builder()
+			.actorType(ActorType.SELLER)
+			.actorId(actorId)
+			.businessId(businessId)
+			.targetType(TARGET_MEMBER)
+			.targetId(memberId)
+			.action(action)
+			.before(before)
+			.after(after)
+			.build());
 	}
 }

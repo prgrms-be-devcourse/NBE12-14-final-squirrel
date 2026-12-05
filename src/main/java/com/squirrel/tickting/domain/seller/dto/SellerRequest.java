@@ -7,11 +7,26 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/** 담당자 초대 요청 (AUTH-23~25) */
-public final class SellerInvitationRequest {
+/** 판매자 도메인 요청. 사업체 반려(관리자), 담당자 초대·가입(AUTH-23~25), 계정 휴대폰 수정(AUTH-32·33). */
+public class SellerRequest {
 
-	private SellerInvitationRequest() {
+	private SellerRequest() {
 	}
+
+	// ---- 사업체 승인·반려(관리자)
+
+	@Schema(name = "SellerBusinessRejectRequest", description = "사업체 반려 요청")
+	public record Reject(
+
+		// 500자는 seller_business.reject_reason 컬럼 크기다
+		@NotBlank(message = "반려 사유를 입력해 주세요.")
+		@Size(max = 500, message = "반려 사유는 500자 이하로 입력해 주세요.")
+		@Schema(description = "반려 사유 (최대 500자). 앞뒤 공백은 잘라서 저장한다", example = "사업자등록번호 확인이 필요합니다.")
+		String reason
+	) {
+	}
+
+	// ---- 담당자 초대(AUTH-23~25)
 
 	@Schema(name = "SellerInvitationInviteRequest", description = "담당자 초대 요청 (대표)")
 	public record Invite(
@@ -66,5 +81,18 @@ public final class SellerInvitationRequest {
 
 	private static String trim(String value) {
 		return value == null ? null : value.trim();
+	}
+
+	// ---- 판매자 계정(AUTH-32·33)
+
+	/** 이름은 가입한 뒤에는 바꾸지 않는다. 휴대폰 규칙은 가입과 같게 맞춰서 수정으로 가입 규칙을 우회하지 못하게 한다. */
+	@Schema(name = "SellerUpdatePhoneRequest", description = "판매자 계정 휴대폰 수정 요청")
+	public record UpdatePhone(
+
+		@NotBlank(message = "휴대폰 번호를 입력해 주세요.")
+		@ValidPhone
+		@Schema(description = "새 휴대폰 번호 (필수, 하이픈 없이 숫자만)", example = "01055556666")
+		String phone
+	) {
 	}
 }
