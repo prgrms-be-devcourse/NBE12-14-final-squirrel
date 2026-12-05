@@ -1,10 +1,8 @@
 package com.squirrel.tickting.domain.inquiry.service;
 
 import com.squirrel.tickting.domain.booking.infra.repository.BookingRepository;
-import com.squirrel.tickting.domain.inquiry.dto.SellerInquiryRequest;
-import com.squirrel.tickting.domain.inquiry.dto.SellerInquiryResponse;
-import com.squirrel.tickting.domain.inquiry.dto.UserInquiryRequest;
-import com.squirrel.tickting.domain.inquiry.dto.UserInquiryResponse;
+import com.squirrel.tickting.domain.inquiry.dto.InquiryRequest;
+import com.squirrel.tickting.domain.inquiry.dto.InquiryResponse;
 import com.squirrel.tickting.domain.inquiry.infra.entity.Inquiry;
 import com.squirrel.tickting.domain.inquiry.infra.entity.InquiryHistory;
 import com.squirrel.tickting.domain.inquiry.infra.repository.InquiryHistoryRepository;
@@ -49,8 +47,8 @@ public class InquiryService {
 	private final UserMemberRepository userMemberRepository;
 	private final SellerMemberRepository sellerMemberRepository;
 
-	public List<UserInquiryResponse.Category> getCategories(AccountType accountType) {
-		return InquiryCategory.allowedFor(accountType).stream().map(UserInquiryResponse.Category::from).toList();
+	public List<InquiryResponse.Category> getCategories(AccountType accountType) {
+		return InquiryCategory.allowedFor(accountType).stream().map(InquiryResponse.Category::from).toList();
 	}
 
 	/**
@@ -58,7 +56,7 @@ public class InquiryService {
 	 * 작성자 이름·이메일은 문의에 복사해 둔다. 탈퇴한 회원은 404 다.
 	 */
 	@Transactional
-	public UserInquiryResponse.Created createForUser(Long userId, UserInquiryRequest.Create request) {
+	public InquiryResponse.Created createForUser(Long userId, InquiryRequest.Create request) {
 		ensureMyBooking(userId, request.bookingId());
 		UserMember user = userMemberRepository.findByIdAndDeletedAtIsNull(userId)
 			.orElseThrow(() -> new BusinessException(UserExceptionCode.USER_NOT_FOUND));
@@ -72,13 +70,13 @@ public class InquiryService {
 			.title(request.title().strip())
 			.content(request.content().strip())
 			.imageUrls(toImageUrls(request.images())));
-		return UserInquiryResponse.Created.from(inquiry);
+		return InquiryResponse.Created.from(inquiry);
 	}
 
 	/** 같은 사업체의 대표·담당자가 함께 보도록 사업체 번호를 남기고 예매는 연결하지 않는다. 작성자 이름·이메일은 문의에 복사해 둔다. */
 	@Transactional
-	public UserInquiryResponse.Created createForSeller(Long memberId, Long businessId,
-		SellerInquiryRequest.Create request) {
+	public InquiryResponse.Created createForSeller(Long memberId, Long businessId,
+		InquiryRequest.SellerCreate request) {
 		SellerMember member = sellerMemberRepository.findByIdAndBusinessIdAndDeletedAtIsNull(memberId, businessId)
 			.orElseThrow(() -> new BusinessException(SellerExceptionCode.MEMBER_NOT_FOUND));
 		Inquiry inquiry = create(Inquiry.builder()
@@ -91,41 +89,41 @@ public class InquiryService {
 			.title(request.title().strip())
 			.content(request.content().strip())
 			.imageUrls(toImageUrls(request.images())));
-		return UserInquiryResponse.Created.from(inquiry);
+		return InquiryResponse.Created.from(inquiry);
 	}
 
 	@Transactional(readOnly = true)
-	public Page<UserInquiryResponse.Summary> getMyInquiries(Long userId, Pageable pageable) {
+	public Page<InquiryResponse.Summary> getMyInquiries(Long userId, Pageable pageable) {
 		return inquiryRepository.findByAuthorIdAndAuthorTypeAndDeletedAtIsNull(userId, AccountType.USER, latest(pageable))
-			.map(UserInquiryResponse.Summary::from);
+			.map(InquiryResponse.Summary::from);
 	}
 
 	@Transactional(readOnly = true)
-	public UserInquiryResponse.Detail getMyInquiry(Long userId, Long inquiryId) {
-		return UserInquiryResponse.Detail.from(findMine(AccountType.USER, userId, inquiryId));
+	public InquiryResponse.Detail getMyInquiry(Long userId, Long inquiryId) {
+		return InquiryResponse.Detail.from(findMine(AccountType.USER, userId, inquiryId));
 	}
 
 	/** 대표·담당자 누가 썼든 같은 사업체면 모두 보인다. 항목은 문의 행의 값(작성 때 복사한 이름 포함)만 써서 목록·개수 쿼리 두 번으로 끝난다. */
 	@Transactional(readOnly = true)
-	public Page<SellerInquiryResponse.Summary> getBusinessInquiries(Long businessId, Pageable pageable) {
+	public Page<InquiryResponse.SellerSummary> getBusinessInquiries(Long businessId, Pageable pageable) {
 		return inquiryRepository.findByBusinessIdAndDeletedAtIsNull(businessId, latest(pageable))
-			.map(SellerInquiryResponse.Summary::from);
+			.map(InquiryResponse.SellerSummary::from);
 	}
 
 	@Transactional(readOnly = true)
-	public SellerInquiryResponse.Detail getBusinessInquiry(Long businessId, Long inquiryId) {
+	public InquiryResponse.SellerDetail getBusinessInquiry(Long businessId, Long inquiryId) {
 		Inquiry inquiry = inquiryRepository.findByIdAndBusinessIdAndDeletedAtIsNull(inquiryId, businessId)
 			.orElseThrow(() -> new BusinessException(InquiryExceptionCode.INQUIRY_NOT_FOUND));
-		return SellerInquiryResponse.Detail.from(inquiry);
+		return InquiryResponse.SellerDetail.from(inquiry);
 	}
 
 	/** 수정도 작성과 같이, 예매를 골랐다면 내 예매여야 한다. 답변 대기인지는 update 가 확인한다. */
 	@Transactional
-	public UserInquiryResponse.Detail updateForUser(Long userId, Long inquiryId, UserInquiryRequest.Update request) {
+	public InquiryResponse.Detail updateForUser(Long userId, Long inquiryId, InquiryRequest.Update request) {
 		ensureMyBooking(userId, request.bookingId());
 		Inquiry changed = update(AccountType.USER, userId, inquiryId, request.category(), request.bookingId(),
 			request.title(), request.content(), request.images());
-		return UserInquiryResponse.Detail.from(changed);
+		return InquiryResponse.Detail.from(changed);
 	}
 
 	/** 남의 예매·없는 예매는 같은 404 로 답해서 번호가 있는지 알려주지 않는다. */
@@ -144,11 +142,11 @@ public class InquiryService {
 
 	/** 보기는 사업체 단위, 고치기는 작성자 본인이라 같은 사업체라도 다른 계정이 쓴 문의는 404 다. */
 	@Transactional
-	public SellerInquiryResponse.Detail updateForSeller(Long memberId, Long inquiryId,
-		SellerInquiryRequest.Update request) {
+	public InquiryResponse.SellerDetail updateForSeller(Long memberId, Long inquiryId,
+		InquiryRequest.SellerUpdate request) {
 		Inquiry changed = update(AccountType.SELLER, memberId, inquiryId, request.category(), null, request.title(),
 			request.content(), request.images());
-		return SellerInquiryResponse.Detail.from(changed);
+		return InquiryResponse.SellerDetail.from(changed);
 	}
 
 	@Transactional
@@ -208,7 +206,7 @@ public class InquiryService {
 
 	/** 상태를 먼저 확인한 뒤 같은 조건의 UPDATE 로 한 번 더 막는다. 그 사이 답변(또는 삭제)이 먼저 끝나면 바뀐 행이 0이라 409 다. */
 	private Inquiry update(AccountType authorType, Long authorId, Long inquiryId, InquiryCategory category,
-		Long bookingId, String title, String content, List<UserInquiryRequest.Image> images) {
+		Long bookingId, String title, String content, List<InquiryRequest.Image> images) {
 		ensureCategoryAllowed(authorType, category);
 		ensureWaiting(findMine(authorType, authorId, inquiryId));
 
@@ -261,8 +259,8 @@ public class InquiryService {
 		}
 	}
 
-	private List<String> toImageUrls(List<UserInquiryRequest.Image> images) {
-		return images == null ? List.of() : images.stream().map(UserInquiryRequest.Image::url).toList();
+	private List<String> toImageUrls(List<InquiryRequest.Image> images) {
+		return images == null ? List.of() : images.stream().map(InquiryRequest.Image::url).toList();
 	}
 
 	private void recordHistory(Inquiry inquiry, AccountType actorType, Long actorId, InquiryAction action) {
