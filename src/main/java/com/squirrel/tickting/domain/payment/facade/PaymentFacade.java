@@ -4,6 +4,7 @@ import com.squirrel.tickting.domain.booking.infra.entity.Booking;
 import com.squirrel.tickting.domain.booking.service.BookingService;
 import com.squirrel.tickting.domain.booking.type.BookingStatus;
 import com.squirrel.tickting.domain.booking.type.ReceiveMethod;
+import com.squirrel.tickting.domain.payment.dto.PaymentProperties;
 import com.squirrel.tickting.domain.payment.dto.PaymentRequest;
 import com.squirrel.tickting.domain.payment.dto.PaymentResponse;
 import com.squirrel.tickting.domain.payment.gateway.GatewayPayment;
