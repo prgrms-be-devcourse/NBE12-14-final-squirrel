@@ -1,4 +1,4 @@
-package com.squirrel.tickting.domain.captcha.verifier;
+package com.squirrel.tickting.domain.captcha.dto;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
