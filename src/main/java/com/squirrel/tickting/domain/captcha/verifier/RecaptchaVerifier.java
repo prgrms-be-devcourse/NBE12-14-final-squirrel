@@ -1,6 +1,8 @@
 package com.squirrel.tickting.domain.captcha.verifier;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.squirrel.tickting.domain.captcha.dto.CaptchaProperties;
+import com.squirrel.tickting.domain.captcha.dto.RecaptchaProperties;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.CaptchaExceptionCode;
 import java.util.List;

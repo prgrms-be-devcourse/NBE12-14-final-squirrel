@@ -1,5 +1,7 @@
 package com.squirrel.tickting.domain.captcha.verifier;
 
+import com.squirrel.tickting.domain.captcha.dto.CaptchaProperties;
+import com.squirrel.tickting.domain.captcha.dto.RecaptchaProperties;
 import java.net.http.HttpClient;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

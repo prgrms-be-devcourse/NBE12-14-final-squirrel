@@ -8,8 +8,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import com.squirrel.tickting.domain.captcha.verifier.CaptchaProperties;
-import com.squirrel.tickting.domain.captcha.verifier.RecaptchaProperties;
+import com.squirrel.tickting.domain.captcha.dto.CaptchaProperties;
+import com.squirrel.tickting.domain.captcha.dto.RecaptchaProperties;
 import com.squirrel.tickting.domain.captcha.verifier.RecaptchaVerifier;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.CaptchaExceptionCode;
