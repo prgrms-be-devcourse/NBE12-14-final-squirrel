@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.squirrel.tickting.domain.captcha.interceptor.CaptchaInterceptor;
 import com.squirrel.tickting.domain.captcha.verifier.CaptchaVerifier;
-import com.squirrel.tickting.domain.queue.service.QueueProperties;
+import com.squirrel.tickting.domain.queue.dto.QueueProperties;
 import com.squirrel.tickting.domain.queue.service.QueueService;
 import com.squirrel.tickting.domain.seller.service.SellerMemberService;
 import com.squirrel.tickting.global.exception.GlobalExceptionHandler;

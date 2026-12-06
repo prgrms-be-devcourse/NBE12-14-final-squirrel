@@ -1,5 +1,6 @@
 package com.squirrel.tickting.domain.queue.service;
 
+import com.squirrel.tickting.domain.queue.dto.QueueProperties;
 import com.squirrel.tickting.domain.queue.dto.QueueResponse;
 import java.time.Duration;
 import java.time.Instant;
