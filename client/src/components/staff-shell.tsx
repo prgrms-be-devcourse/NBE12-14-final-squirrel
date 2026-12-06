@@ -60,7 +60,9 @@ export function StaffPublicShell({ role, children }: { role: StaffRole; children
   return (
     <>
       <StaffBar role={role} />
-      <main className="mx-auto w-full max-w-md flex-1 px-4 py-16 sm:px-6">{children}</main>
+      <div className="flex-1 bg-deep">
+        <main className="mx-auto w-full max-w-[560px] px-4 py-14 sm:px-6">{children}</main>
+      </div>
     </>
   );
 }

@@ -88,7 +88,7 @@ export function ConsoleShell({ role, children }: { role: Exclude<AccountType, "U
           <aside className="min-w-0 lg:sticky lg:top-8 lg:self-start">
           <nav
             aria-label="콘솔 메뉴"
-            className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:px-0"
+            className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:rounded-2xl lg:border lg:border-line lg:bg-surface lg:p-2"
           >
             {nav.map(({ href, label, icon: Icon, exact }) => {
               const active = exact ? pathname === href : pathname.startsWith(href);
@@ -99,8 +99,8 @@ export function ConsoleShell({ role, children }: { role: Exclude<AccountType, "U
                   aria-current={active ? "page" : undefined}
                   className={`flex h-11 shrink-0 items-center gap-3 rounded-xl px-4 text-sm whitespace-nowrap transition-colors duration-150 ${
                     active
-                      ? "bg-surface font-semibold text-foreground shadow-[0_1px_2px_rgba(25,27,33,0.06)]"
-                      : "text-secondary hover:bg-surface/60 hover:text-foreground"
+                      ? "bg-accent-soft font-semibold text-accent-strong"
+                      : "text-secondary hover:bg-raised hover:text-foreground"
                   }`}
                 >
                   <Icon size={18} strokeWidth={1.5} />
@@ -140,8 +140,8 @@ export function ConsoleTitle({
       )}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">{title}</h1>
-          {sub && <p className="mt-1 text-secondary">{sub}</p>}
+          <h1 className="text-2xl font-bold">{title}</h1>
+          {sub && <p className="mt-1.5 text-sm text-secondary">{sub}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
@@ -167,7 +167,7 @@ export function Panel({
       {(title || actions) && (
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
           <div>
-            {title && <h2 className="font-semibold">{title}</h2>}
+            {title && <h2 className="text-base font-bold">{title}</h2>}
             {sub && <p className="mt-1 text-sm text-secondary">{sub}</p>}
           </div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
@@ -183,16 +183,31 @@ export function StatCard({
   value,
   hint,
   tone,
+  icon: Icon,
 }: {
   label: string;
   value: string | number;
   hint?: string;
-  tone?: "accent";
+  // 처리할 일이 남았을 때. 관리자 화면은 강조색이 검정이라 강조색 대신 주의색(노랑)으로 띄운다.
+  tone?: "warn";
+  icon?: LucideIcon;
 }) {
+  const warn = tone === "warn";
   return (
     <div className="card p-5">
-      <p className="text-sm text-secondary">{label}</p>
-      <p className={`mt-2 text-3xl font-semibold ${tone === "accent" ? "text-accent-strong" : ""}`}>{value}</p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm text-secondary">{label}</p>
+        {Icon && (
+          <span
+            className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
+              warn ? "bg-[var(--warn-soft)] text-warn" : "bg-raised text-muted"
+            }`}
+          >
+            <Icon size={18} strokeWidth={1.75} />
+          </span>
+        )}
+      </div>
+      <p className={`mt-1 text-3xl font-bold tabular-nums ${warn ? "text-warn" : ""}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </div>
   );
@@ -214,12 +229,12 @@ export function Modal({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="card w-full max-w-lg p-6 shadow-[0_16px_48px_rgba(0,0,0,0.2)]"
+        className="card w-full max-w-lg rounded-2xl p-6 shadow-[0_16px_48px_rgba(0,0,0,0.2)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-5 flex items-center justify-between">
@@ -263,7 +278,7 @@ export function Table({ head, children }: { head: string[]; children: React.Reac
   return (
     <div className="card overflow-x-auto">
       <table className="w-full min-w-[560px] text-sm">
-        <thead className="bg-raised text-left text-secondary">
+        <thead className="border-b border-line bg-raised/60 text-left text-xs text-muted">
           <tr>
             {head.map((h, i) => (
               <th key={`${h}-${i}`} className="px-5 py-3 font-medium whitespace-nowrap">
@@ -272,7 +287,7 @@ export function Table({ head, children }: { head: string[]; children: React.Reac
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line">{children}</tbody>
+        <tbody className="divide-y divide-line [&>tr]:transition-colors [&>tr:hover]:bg-raised/40">{children}</tbody>
       </table>
     </div>
   );

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRouteParams } from "@/lib/route-params";
+import { SpotArt } from "@/components/spot-art";
 
 export default function PayFailPage() {
   const { id } = useRouteParams<{ id: string }>("/bookings/[id]/pay/fail");
@@ -11,7 +12,8 @@ export default function PayFailPage() {
   const message = params.get("message") || "결제가 완료되지 않았습니다";
 
   return (
-    <div className="card mx-auto max-w-lg space-y-4 p-6 text-center">
+    <div className="card mx-auto max-w-lg space-y-4 p-8 text-center">
+      <SpotArt name="payFail" className="mx-auto size-16" />
       <h1 className="text-xl font-semibold">결제하지 못했습니다</h1>
       <p role="alert" className="text-sm text-secondary">
         {message}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Briefcase, MessageCircle, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useApi } from "@/lib/api";
 import { dateTimeText } from "@/lib/format";
@@ -22,20 +23,23 @@ export default function AdminOverviewPage() {
         <StatCard
           label="승인 대기 사업체"
           value={pending.data?.totalElements ?? "-"}
-          tone={pending.data?.totalElements ? "accent" : undefined}
+          tone={pending.data?.totalElements ? "warn" : undefined}
+          icon={Briefcase}
           hint="판매자 가입 신청 심사"
         />
         <StatCard
           label="다시 처리할 환불"
           value={refunds.data?.totalElements ?? "-"}
-          tone={refunds.data?.totalElements ? "accent" : undefined}
+          tone={refunds.data?.totalElements ? "warn" : undefined}
+          icon={RotateCcw}
           hint="자동 재시도를 다 쓰고도 실패한 환불"
         />
         <Link href="/admin/inquiries" className="block transition-opacity hover:opacity-80">
           <StatCard
             label="답변 대기 문의"
             value={inquiries.data?.totalElements ?? "-"}
-            tone={inquiries.data?.totalElements ? "accent" : undefined}
+            tone={inquiries.data?.totalElements ? "warn" : undefined}
+            icon={MessageCircle}
             hint="예매자·판매자 1:1 문의"
           />
         </Link>
@@ -45,7 +49,7 @@ export default function AdminOverviewPage() {
         <Panel title="승인 대기" actions={<Link href="/admin/businesses" className="text-sm text-secondary hover:text-foreground">전체 보기</Link>}>
           {pending.loading && <Loading />}
           {pending.error && <ErrorBox error={pending.error} onRetry={pending.reload} />}
-          {pending.data && pending.data.content.length === 0 && <p className="text-sm text-muted">대기 중인 신청이 없습니다</p>}
+          {pending.data && pending.data.content.length === 0 && <p className="rounded-xl bg-raised px-4 py-6 text-center text-sm text-muted">대기 중인 신청이 없습니다</p>}
           <ul className="divide-y divide-line text-sm">
             {pending.data?.content.map((b) => (
               <li key={b.businessId}>
@@ -64,7 +68,7 @@ export default function AdminOverviewPage() {
         <Panel title="실패한 환불" actions={<Link href="/admin/refunds" className="text-sm text-secondary hover:text-foreground">처리하기</Link>}>
           {refunds.loading && <Loading />}
           {refunds.error && <ErrorBox error={refunds.error} onRetry={refunds.reload} />}
-          {refunds.data && refunds.data.content.length === 0 && <p className="text-sm text-muted">다시 처리할 환불이 없습니다</p>}
+          {refunds.data && refunds.data.content.length === 0 && <p className="rounded-xl bg-raised px-4 py-6 text-center text-sm text-muted">다시 처리할 환불이 없습니다</p>}
           <ul className="divide-y divide-line text-sm">
             {refunds.data?.content.map((r) => (
               <li key={r.refundId} className="flex items-center justify-between py-3">

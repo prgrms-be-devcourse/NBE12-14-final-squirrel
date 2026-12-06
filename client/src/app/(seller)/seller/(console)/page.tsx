@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Ban, Eye, PencilLine, Plus, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useApi } from "@/lib/api";
 import { dateTimeText } from "@/lib/format";
@@ -33,10 +33,10 @@ export default function SellerDashboard() {
       {performances.error && <ErrorBox error={performances.error} onRetry={performances.reload} />}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="전체 공연" value={performances.data?.totalElements ?? "-"} />
-        <StatCard label="공개 중" value={performances.data ? count("PUBLISHED") : "-"} />
-        <StatCard label="작성 중" value={performances.data ? count("DRAFT") : "-"} tone={drafts.length ? "accent" : undefined} hint={drafts.length ? "공개하려면 마무리가 필요합니다" : undefined} />
-        <StatCard label="취소" value={performances.data ? count("CANCELED") : "-"} />
+        <StatCard label="전체 공연" icon={Ticket} value={performances.data?.totalElements ?? "-"} />
+        <StatCard label="공개 중" icon={Eye} value={performances.data ? count("PUBLISHED") : "-"} />
+        <StatCard label="작성 중" icon={PencilLine} value={performances.data ? count("DRAFT") : "-"} tone={drafts.length ? "warn" : undefined} hint={drafts.length ? "공개하려면 마무리가 필요합니다" : undefined} />
+        <StatCard label="취소" icon={Ban} value={performances.data ? count("CANCELED") : "-"} />
       </div>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-[1fr_320px]">
@@ -68,7 +68,7 @@ export default function SellerDashboard() {
         <div className="space-y-6">
           <Panel title="마무리할 공연">
             {drafts.length === 0 ? (
-              <p className="text-sm text-muted">작성 중인 공연이 없습니다</p>
+              <p className="rounded-xl bg-raised px-4 py-6 text-center text-sm text-muted">작성 중인 공연이 없습니다</p>
             ) : (
               <ul className="space-y-3 text-sm">
                 {drafts.map((p) => (

@@ -143,3 +143,8 @@ const GRADE_MAP_COLOR: Record<string, string> = {
 export function gradeMapColor(code: string | null | undefined): string {
   return (code && GRADE_MAP_COLOR[code]) || "#8d93a5";
 }
+
+// 화면에만 하이픈을 넣는다. 저장·전송은 숫자만이다. 모양이 다르면 받은 그대로 둔다.
+export function phoneText(phone: string): string {
+  return phone.replace(/^(01\d)(\d{3,4})(\d{4})$/, "$1-$2-$3");
+}

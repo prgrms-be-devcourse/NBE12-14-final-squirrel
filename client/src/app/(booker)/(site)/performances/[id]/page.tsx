@@ -174,6 +174,10 @@ export default function PerformanceDetailPage() {
                     alt={`${p.title} 소개 이미지 ${image.sortOrder}`}
                     loading="lazy"
                     decoding="async"
+                    // 못 불러온 이미지는 깨진 그림과 대체 글자 대신 자리를 비운다
+                    onError={(e) => {
+                      e.currentTarget.hidden = true;
+                    }}
                     className="w-full rounded-2xl border border-line"
                   />
                 ))}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import type { PasswordResetValidity } from "@/lib/types";
-import { Loading } from "@/components/ui";
+import { AuthCard, Loading } from "@/components/ui";
 
 // 메일 링크({프론트 주소}/reset-password#token=…)가 여는 화면. (api-spec AUTH-21·22)
 // 토큰이 주소와 서버 로그에 남지 않도록 쿼리가 아니라 # 뒤에 담겨 오고, 읽은 뒤 주소창에서 지운다.
@@ -16,7 +16,10 @@ type Phase =
   | { kind: "form"; token: string; title: string; loginHref: string }
   | { kind: "done"; loginHref: string };
 
-const TITLE = { USER: "예매자 비밀번호 재설정", SELLER: "판매자 비밀번호 재설정" } as const;
+const TITLE = {
+  USER: "예매자 비밀번호 재설정",
+  SELLER: "판매자 비밀번호 재설정",
+} as const;
 
 function readToken(): string | null {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
@@ -103,39 +106,30 @@ export default function ResetPasswordPage() {
 
   if (phase.kind === "expired") {
     return (
-      <div className="mx-auto max-w-sm">
-        <div className="card space-y-4 p-6">
-          <h1 className="text-xl font-semibold">링크를 사용할 수 없습니다</h1>
-          <p className="text-sm text-secondary">만료되었거나 이미 사용한 링크입니다. 다시 요청해 주세요</p>
-          <Link href="/forgot-password" className="btn btn-primary w-full">
-            비밀번호 찾기
-          </Link>
-        </div>
-      </div>
+      <AuthCard title="링크를 사용할 수 없습니다" sub="만료되었거나 이미 사용한 링크입니다. 다시 요청해 주세요">
+        <Link href="/forgot-password" className="btn btn-primary btn-lg w-full">
+          비밀번호 찾기
+        </Link>
+      </AuthCard>
     );
   }
 
   if (phase.kind === "done") {
     return (
-      <div className="mx-auto max-w-sm">
-        <div className="card space-y-4 p-6">
-          <h1 className="text-xl font-semibold">비밀번호를 바꿨습니다</h1>
-          <p className="text-sm text-secondary">새 비밀번호로 로그인해 주세요</p>
-          <Link href={phase.loginHref} className="btn btn-primary w-full">
-            로그인하러 가기
-          </Link>
-        </div>
-      </div>
+      <AuthCard title="비밀번호를 바꿨습니다" sub="새 비밀번호로 로그인해 주세요">
+        <Link href={phase.loginHref} className="btn btn-primary btn-lg w-full">
+          로그인하러 가기
+        </Link>
+      </AuthCard>
     );
   }
 
   return (
-    <div className="mx-auto max-w-sm">
-      <h1 className="mb-8 text-3xl font-semibold">{phase.title}</h1>
-      <form onSubmit={submit} className="card space-y-4 p-6">
+    <AuthCard title={phase.title} sub="8~25자, 영문·숫자·특수문자를 섞어 주세요">
+      <form onSubmit={submit} className="space-y-4">
         <div>
           <label className="label" htmlFor="password">
-            새 비밀번호 (8~25자, 영문·숫자·특수문자)
+            새 비밀번호
           </label>
           <input
             id="password"
@@ -166,10 +160,10 @@ export default function ResetPasswordPage() {
             {message}
           </p>
         )}
-        <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-lg mt-2 w-full" disabled={busy}>
           {busy ? "변경 중" : "비밀번호 변경"}
         </button>
       </form>
-    </div>
+    </AuthCard>
   );
 }
