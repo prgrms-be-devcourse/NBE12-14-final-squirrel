@@ -36,6 +36,11 @@ const LEGEND_SPACE = 48;
 const DECOYS_PER_ZONE = 2;
 // 예매자 화면에서 좌석 칸 위(또는 옆)에 붙는 STAGE 띠의 두께와 좌석까지의 간격(px)
 const STAGE_BAND = 14 + 6;
+// 구역 칸의 최소 너비(px). 좌석이 한두 줄인 좁은 구역(BOX 등)은 칸이 좌석 폭만큼 좁아져 머리 줄이 잘렸다.
+// 머리 줄 전체(가격 포함, 약 280)를 최소로 두면 다른 칸의 좌석까지 9~10px 로 작아져서, 구역 이름·남은 좌석만 들어가게 두고
+// 이보다 좁은 칸은 가격을 뺀다. (가격은 칸의 등급 색과 주문 칸의 등급별 가격으로 보인다)
+const MIN_PANEL = 176;
+const FULL_HEADER = 280;
 
 // 도면에 없는 구역(DB 에는 있는데 도면에 이름이 없는 구역)을 보여 줄 때 쓰는 임시 모양
 const FALLBACK_SHAPE = (name: string): ZoneShape => ({
@@ -163,7 +168,7 @@ export function ArenaMap({
       <div ref={mapBoxRef} className="card relative bg-deep p-2">
         <svg
           viewBox={`${vx} ${vy} ${vw} ${vh}`}
-          className={`w-full ${rich ? "arena-map-rich" : ""}`}
+          className={`max-h-[calc(100dvh-10rem)] w-full ${rich ? "arena-map-rich" : ""}`}
           role="group"
           aria-label="구역 지도"
         >
@@ -298,7 +303,7 @@ export function ArenaMap({
                 {mode.decorated && soldOut && (
                   <polygon points={shape.points.map((p) => p.join(",")).join(" ")} fill="url(#arena-soldout)" className="arena-zone-sheen" />
                 )}
-                <text x={cx} y={badge ? cy - 1 : cy + 5} className="arena-zone-label" style={{ opacity: faded ? 0.6 : 1 }}>
+                <text x={cx} y={badge ? cy - 1 : cy + 5} className="arena-zone-label" style={{ opacity: faded ? 0.6 : 1, fontSize: labelSize(shape.label, shape.points) }}>
                   {shape.label}
                 </text>
                 {badge && (
@@ -401,6 +406,13 @@ function gradesIn(zones: Zone[]): string[] {
 // 이름표 자리와 구역끼리의 거리 기준. 구역 모양이 좌석 배치를 따라가서(삼각형 등) 넓이 중심을 쓴다.
 const centroid = (points: Point[]): Point => shapeCenter(points);
 
+// 이름표 글자 크기. 좁은 박스석(폭 36)에 "BOX1"을 15px 로 쓰면 양옆으로 넘쳐서, 구역 폭에 들어가게 줄인다.
+// 글자 폭은 글자 크기의 0.62배로 어림한다(영문·숫자 기준, 한글 이름표는 쓰지 않는다).
+const labelSize = (label: string, points: Point[]) => {
+  const xs = points.map((p) => p[0]);
+  return Math.min(15, (Math.max(...xs) - Math.min(...xs) - 6) / (label.length * 0.62));
+};
+
 function Legend() {
   return (
     <div className="mt-3 flex flex-wrap gap-5 text-xs text-secondary">
@@ -489,13 +501,7 @@ function fitLayout(cells: Cells, dims: Map<string, Dims>, width: number, height:
   let best: Fit = { lines: [order], seat: 0 };
   for (const candidate of candidates) {
     // 가로: 줄마다 (좌석 칸 합 × 크기 + 칸 여백 + 칸 사이)가 너비를 넘지 않아야 한다
-    const byWidth = Math.min(
-      ...candidate.map((line) => {
-        const cols = line.reduce((sum, name) => sum + (dims.get(name)?.cols ?? 1), 0);
-        const bands = line.reduce((sum, name) => sum + (dims.get(name)?.bandX ?? 0), 0);
-        return (width - GAP * (line.length - 1) - PANEL_X * line.length - bands) / cols;
-      }),
-    );
+    const byWidth = Math.min(...candidate.map((line) => lineSeat(line, dims, width)));
     // 세로: 줄마다 가장 높은 구역의 (좌석 줄 × 크기 + 칸 머리)의 합이 높이를 넘지 않아야 한다
     const tallest = candidate.reduce((sum, line) => sum + Math.max(...line.map((name) => dims.get(name)?.rows ?? 1)), 0);
     const bands = candidate.reduce((sum, line) => sum + Math.max(...line.map((name) => dims.get(name)?.bandY ?? 0)), 0);
@@ -505,6 +511,22 @@ function fitLayout(cells: Cells, dims: Map<string, Dims>, width: number, height:
   }
   const min = width < NARROW_WIDTH ? MIN_SEAT_PX_NARROW : MIN_SEAT_PX;
   return { lines: best.lines, seat: Math.max(Math.floor(best.seat * 10) / 10, min) };
+}
+
+// 한 줄에 놓은 칸들이 너비를 넘지 않는 가장 큰 좌석 크기. 최소 너비에 걸린 칸은 그 너비로 고정하고 나머지 칸으로 다시 나눈다.
+function lineSeat(line: string[], dims: Map<string, Dims>, width: number): number {
+  const cols = (name: string) => dims.get(name)?.cols ?? 1;
+  const chrome = (name: string) => PANEL_X + (dims.get(name)?.bandX ?? 0);
+  const fixed = new Set<string>();
+  for (;;) {
+    const free = line.filter((name) => !fixed.has(name));
+    const used = GAP * (line.length - 1) + fixed.size * MIN_PANEL + free.reduce((sum, name) => sum + chrome(name), 0);
+    if (used > width) return 0;
+    const seat = free.length > 0 ? (width - used) / free.reduce((sum, name) => sum + cols(name), 0) : MAX_SEAT_PX;
+    const narrow = free.filter((name) => cols(name) * seat + chrome(name) < MIN_PANEL);
+    if (narrow.length === 0) return seat;
+    narrow.forEach((name) => fixed.add(name));
+  }
 }
 
 // 좌석 화면이 쓸 수 있는 크기. 너비는 칸을 놓는 상자, 높이는 창 아래 끝에서 상자 위 끝까지(범례 자리는 뺀다)다.
@@ -713,6 +735,7 @@ function ZonePanel({
     const dot = e.currentTarget.getBoundingClientRect();
     if (box) setTip({ x: dot.left + dot.width / 2 - box.left, y: dot.top - box.top, seat: s });
   };
+  const panelWidth = Math.max(w * scale + PANEL_X + (side ? STAGE_BAND : 0), MIN_PANEL);
   const price = zone.grade ? `${gradeLabel(zone.grade)}${zone.price !== null ? ` ${won(zone.price)}` : ""}` : "";
   const r = PITCH * SEAT_RADIUS;
   const titleOf = (s: Seat) => `${name} ${s.row} ${s.number}번`;
@@ -733,13 +756,13 @@ function ZonePanel({
     <section
       ref={sectionRef}
       className={`card relative min-w-0 p-3 ${highlighted ? "ring-2 ring-[var(--accent)]" : ""}`}
-      style={{ width: w * scale + PANEL_X + (side ? STAGE_BAND : 0), maxWidth: "100%" }}
+      style={{ width: panelWidth, maxWidth: "100%" }}
       aria-label={`${name} 좌석`}
     >
       <header className="flex h-6 items-center gap-2 overflow-hidden text-sm whitespace-nowrap" title={`${name} ${status.text}`}>
         <i className="size-3 shrink-0 rounded-sm" style={{ backgroundColor: gradeMapColor(zone.grade) }} />
-        <span className="font-semibold">{label}구역</span>
-        {zone.grade && <span className="truncate text-secondary">{price}</span>}
+        <span className="shrink-0 font-semibold">{label}구역</span>
+        {price && panelWidth >= FULL_HEADER && <span className="truncate text-secondary">{price}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted">
           {status.text}
           {/* 예매자 화면은 STAGE 띠가 방향을 보여 주므로 화살표를 빼고 남은 좌석만 둔다 */}
