@@ -9,12 +9,13 @@ import { ApiError, PUBLIC_DETAIL_STALE_MS, api, errorText, useApi } from "@/lib/
 import { loginHref, useAccount } from "@/lib/auth";
 import { getVenueLayout } from "@/lib/venue-layouts";
 import { saveBooking } from "@/lib/booking-cache";
-import { gradeColor, gradeLabel, scheduleText, won } from "@/lib/format";
+import { gradeColor, gradeLabel, gradeMapColor, scheduleText, won } from "@/lib/format";
 import type { BookingCreated, PerformanceDetail, Seat, Zone, ZoneSeats, ZoneSummary } from "@/lib/types";
 import { ArenaMap } from "@/components/arena-map";
 import { QueueGate } from "@/components/queue-gate";
 import { SALE_PAUSED_CODE, SCHEDULE_POSTPONED_CODE, SalePausedModal } from "@/components/sale-paused-modal";
-import { ErrorBox, Loading } from "@/components/ui";
+import { BookingSteps } from "@/components/booking-steps";
+import { ErrorBox, Loading, Poster } from "@/components/ui";
 
 type Picked = {
   seatId: number;
@@ -50,6 +51,8 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
   // 도면이 있는 공연장은 구역 지도(묶음 단위 좌석 화면)로, 없으면 층별 구역 격자로 그린다.
   const layout = getVenueLayout(zones.data?.layoutKey);
   const [mapVersion, setMapVersion] = useState(0);
+  // 오른쪽 등급 목록이나 지도 아래 등급을 누르면 그 등급 구역만 진하게 보여 준다
+  const [focusGrade, setFocusGrade] = useState<string | null>(null);
 
   const [zoneId, setZoneId] = useState<number | null>(null);
   const activeZoneId = zoneId ?? zones.data?.zones.find((z) => z.price !== null)?.zoneId ?? null;
@@ -165,6 +168,16 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
   const ticketTotal = picked.reduce((sum, s) => sum + s.price, 0);
   const feeTotal = picked.length * p.sale.bookingFee;
 
+  // 오른쪽 패널의 등급표: 등급마다 가격과 남은 좌석을 모아 비싼 등급부터 보여 준다. (판매 제외 구역은 뺀다)
+  const grades = new Map<string, { price: number; remaining: number }>();
+  zones.data.zones.forEach((z) => {
+    if (z.price === null || !z.grade) return;
+    const g = grades.get(z.grade) ?? { price: z.price, remaining: 0 };
+    grades.set(z.grade, { price: Math.max(g.price, z.price), remaining: g.remaining + z.remaining });
+  });
+  // 색은 도면과 같은 도면용 등급 색을 쓴다. (공연 상세의 가격 막대 색과 다르다)
+  const gradeRows = [...grades.entries()].sort((a, b) => b[1].price - a[1].price);
+
   const floors = new Map<string, Zone[]>();
   zones.data.zones.forEach((z) => floors.set(z.floor, [...(floors.get(z.floor) ?? []), z]));
 
@@ -188,17 +201,30 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
 
   return (
     <div>
-      <Link
-        href={`/performances/${id}`}
-        className="inline-flex items-center gap-2 text-sm text-secondary transition-colors duration-150 hover:text-foreground"
-      >
-        <ArrowLeft size={16} strokeWidth={1.5} />
-        공연 상세
-      </Link>
-      <h1 className="mt-4 text-3xl leading-tight font-semibold">{p.title}</h1>
-      <p className="mt-2 text-secondary">{schedule ? scheduleText(schedule.startAt, schedule.status) : "회차 정보 없음"}</p>
+      {/* 예매 창 머리: 어떤 공연·회차를 예매하는지와 지금 단계를 한 줄에 둔다 */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-2xl bg-deep p-4 sm:p-5">
+        <div className="flex min-w-0 grow basis-64 items-center gap-4">
+          <Poster title={p.title} genre={p.genre} url={p.posterUrl} className="!w-14 shrink-0 !rounded-lg sm:!w-16" />
+          <div className="min-w-0">
+            <Link
+              href={`/performances/${id}`}
+              className="inline-flex items-center gap-1 text-xs text-secondary transition-colors duration-150 hover:text-foreground"
+            >
+              <ArrowLeft size={14} strokeWidth={1.5} />
+              공연 상세
+            </Link>
+            <h1 className="mt-1 truncate text-xl leading-tight font-bold sm:text-2xl">{p.title}</h1>
+            <p className="mt-1 truncate text-sm text-secondary">
+              {[p.venue?.name, schedule ? scheduleText(schedule.startAt, schedule.status) : "회차 정보 없음"]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+        </div>
+        <BookingSteps current={0} />
+      </div>
 
-      <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_340px]">
+      <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_340px]">
         <div className="min-w-0 space-y-10">
           {layout && (
             <ArenaMap
@@ -209,6 +235,8 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
               onToggle={toggle}
               version={mapVersion}
               guard={{ onDecoy: () => setTrapped(true) }}
+              focusGrade={focusGrade}
+              onFocusGrade={setFocusGrade}
             />
           )}
           {/* 도면이 없는 공연장: 무대 아래로 층별 구역을 늘어놓는다 */}
@@ -322,21 +350,65 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
             </div>
           </section>
           </>)}
+
+          {/* 좁은 화면은 주문 패널이 도면 아래로 내려가서, 좌석을 고르는 동안 고른 수와 합계를 아래에 붙여 둔다.
+              주문 버튼은 매크로 방어로 위치를 바꾸므로 여기에 두지 않고 패널로 내려 보내기만 한다 */}
+          {picked.length > 0 && (
+            <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
+              <span className="text-sm">
+                <span className="font-semibold">{picked.length}석</span>
+                <span className="ml-2 text-secondary">합계 {won(ticketTotal + feeTotal)}</span>
+              </span>
+              <a href="#order" className="btn btn-dark rounded-full">
+                선택 확인
+              </a>
+            </div>
+          )}
         </div>
 
-        <aside className="card h-fit space-y-5 p-6 lg:sticky lg:top-28">
+        <aside id="order" className="card h-fit scroll-mt-36 space-y-5 p-6 lg:sticky lg:top-28">
           <h2 className="font-semibold">
             선택한 좌석 <span className="text-muted">{picked.length}/{maxPerPerson}</span>
           </h2>
           {orderAtTop && orderButton}
           {picked.length === 0 ? (
-            <p className="text-sm text-muted">좌석을 선택하세요</p>
+            <div>
+              <p className="text-sm text-muted">도면에서 구역을 누르고 좌석을 선택하세요</p>
+              <ul className="mt-3 space-y-0.5 text-sm">
+                {gradeRows.map(([grade, g]) => (
+                  <li key={grade}>
+                    {/* 도면이 있을 때만 누를 수 있다. 도면 없는 공연장은 강조할 지도가 없다 */}
+                    <button
+                      type="button"
+                      disabled={!layout}
+                      aria-pressed={focusGrade === grade}
+                      onClick={() => setFocusGrade(focusGrade === grade ? null : grade)}
+                      className={`-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors duration-150 enabled:hover:bg-raised ${
+                        focusGrade === grade ? "bg-raised" : ""
+                      }`}
+                    >
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: gradeMapColor(grade) }} />
+                      <span className="font-medium">{gradeLabel(grade)}</span>
+                      <span className="text-secondary">{won(g.price)}</span>
+                      <span className={`ml-auto text-xs ${g.remaining === 0 ? "text-muted" : "text-secondary"}`}>
+                        {g.remaining === 0 ? "매진" : `${g.remaining}석`}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : (
-            <ul className="divide-y divide-line text-sm">
+            <ul className="space-y-2 text-sm">
               {picked.map((s) => (
-                <li key={s.seatId} className="flex items-center justify-between gap-2 py-3">
+                // 고른 좌석은 등급 색 띠를 단 티켓 모양으로 보여 준다
+                <li
+                  key={s.seatId}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-line border-l-4 py-2.5 pr-3 pl-3"
+                  style={{ borderLeftColor: gradeMapColor(s.gradeName) }}
+                >
                   <span>
-                    {s.zoneName} {s.label}
+                    <span className="font-medium">{s.zoneName} {s.label}</span>
                     <span className="block text-xs text-muted">{gradeLabel(s.gradeName)}</span>
                   </span>
                   <span className="flex items-center gap-3">
@@ -365,7 +437,7 @@ function SeatSelect({ onNotAdmitted }: { onNotAdmitted: () => void }) {
             </div>
             <div className="flex items-baseline justify-between pt-2">
               <dt>합계</dt>
-              <dd className="text-2xl font-medium">{won(ticketTotal + feeTotal)}</dd>
+              <dd className="text-2xl font-bold text-accent-strong">{won(ticketTotal + feeTotal)}</dd>
             </div>
           </dl>
           {paused && (

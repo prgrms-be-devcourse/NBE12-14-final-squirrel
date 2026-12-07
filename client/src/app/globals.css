@@ -458,6 +458,84 @@ body {
 .arena-seat-off:hover {
   opacity: 0.16;
 }
+/* 예매자 좌석 칸: 고를 수 있는 좌석은 등급 색, 팔린 좌석은 아주 연한 회색, 고른 좌석은 진한 색에 흰 체크.
+   A석 주황이 강조색(빨강)과 비슷해서 고른 좌석은 강조색이 아니라 글자색으로 칠한다. */
+.arena-seats-tinted .arena-seat {
+  fill: var(--seat-color);
+  opacity: 1;
+}
+.arena-seats-tinted .arena-seat:hover {
+  opacity: 1;
+  stroke: var(--foreground);
+  stroke-width: 1.4;
+}
+.arena-seats-tinted .arena-seat-off,
+.arena-seats-tinted .arena-seat-off:hover {
+  fill: #e6e8ee;
+  stroke: none;
+}
+.arena-seats-tinted .arena-seat-picked {
+  fill: var(--foreground);
+}
+.arena-seat-check {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+/* 예매자 전체 지도: 구역은 흰 테두리·둥근 모서리·옅은 그림자로 블록처럼, 마우스를 올리면 떠오르게 한다 */
+.arena-map-rich .arena-zone polygon {
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgba(25, 27, 33, 0.08));
+  transition: filter 150ms var(--ease), stroke-width 150ms var(--ease);
+}
+.arena-map-rich .arena-zone:hover polygon,
+.arena-map-rich .arena-zone:focus-visible polygon {
+  stroke-width: 3;
+  filter: brightness(1.04) drop-shadow(0 3px 6px rgba(25, 27, 33, 0.16));
+}
+.arena-map-rich .arena-zone:focus-visible polygon {
+  stroke: var(--foreground);
+}
+.arena-map-rich .arena-zone[data-disabled]:hover polygon {
+  stroke-width: 2;
+  filter: drop-shadow(0 1px 2px rgba(25, 27, 33, 0.08));
+}
+/* 윗면 광택·매진 빗금은 덧칠하는 그림이라 테두리·그림자·마우스를 받지 않는다 */
+.arena-map-rich .arena-zone polygon.arena-zone-sheen,
+.arena-map-rich .arena-zone:hover polygon.arena-zone-sheen,
+.arena-map-rich .arena-zone:focus-visible polygon.arena-zone-sheen {
+  stroke: none;
+  filter: none;
+  pointer-events: none;
+}
+.arena-stage {
+  filter: drop-shadow(0 2px 4px rgba(35, 38, 58, 0.12));
+}
+.arena-floor-pill {
+  fill: #fff;
+  stroke: rgba(25, 27, 33, 0.1);
+}
+.arena-floor-text {
+  fill: var(--secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+.arena-floor-line {
+  stroke: rgba(25, 27, 33, 0.08);
+  stroke-dasharray: 3 6;
+}
+.arena-zone-badge {
+  fill: #fff;
+  font-size: 11px;
+  text-anchor: middle;
+  opacity: 0.9;
+  pointer-events: none;
+}
 
 /* 판매자·관리자 화면의 색. 루트 레이아웃의 <body data-shell="..."> 가 정한다.
    Tailwind 의 색 토큰이 var(--accent) 를 그대로 읽어서(@theme inline) 이 값만 바꾸면 버튼·강조색이 함께 바뀐다. */

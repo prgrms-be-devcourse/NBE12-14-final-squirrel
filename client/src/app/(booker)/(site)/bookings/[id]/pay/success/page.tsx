@@ -10,6 +10,7 @@ import { clearBooking, loadBooking } from "@/lib/booking-cache";
 import { dateTimeText, won } from "@/lib/format";
 import type { BookingDetail, PaymentConfirmed } from "@/lib/types";
 import { SALE_PAUSED_CODE, SCHEDULE_POSTPONED_CODE, SalePausedModal } from "@/components/sale-paused-modal";
+import { BookingSteps } from "@/components/booking-steps";
 import { Loading } from "@/components/ui";
 
 type Failure = { code: string; message: string };
@@ -77,7 +78,10 @@ export default function PaySuccessPage() {
   if (done) {
     return (
       <div className="card mx-auto max-w-lg space-y-4 p-6 text-center">
-        <h1 className="text-xl font-semibold">결제가 완료되었습니다</h1>
+        <div className="flex justify-center">
+          <BookingSteps current={2} />
+        </div>
+        <h1 className="pt-2 text-xl font-semibold">결제가 완료되었습니다</h1>
         <dl className="mx-auto grid max-w-xs grid-cols-[88px_1fr] gap-x-4 gap-y-2 text-left text-sm">
           <dt className="text-muted">예매번호</dt>
           <dd>{done.bookingNo}</dd>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Clock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets } from "@tosspayments/tosspayments-sdk";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import { clearBooking, useCachedBooking } from "@/lib/booking-cache";
 import { gradeLabel, scheduleText, timeText, won } from "@/lib/format";
 import type { BookingDetail, BookingStatus, PaymentConfirmed, PaymentReady, PerformanceDetail } from "@/lib/types";
 import { SALE_PAUSED_CODE, SCHEDULE_POSTPONED_CODE, SalePausedModal } from "@/components/sale-paused-modal";
+import { BookingSteps } from "@/components/booking-steps";
 import { Ticket } from "@/components/ticket";
 import { ErrorBox, Loading } from "@/components/ui";
 
@@ -296,15 +298,10 @@ export default function PayPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-3xl leading-tight font-semibold">{step === "review" ? "주문 확인" : "결제"}</h1>
-        <ol className="mt-3 flex items-center gap-3 text-sm" aria-label="결제 단계">
-          <li className={step === "review" ? "font-medium text-foreground" : "text-muted"}>1 주문 확인</li>
-          <li aria-hidden className="text-muted">
-            ›
-          </li>
-          <li className={step === "pay" ? "font-medium text-foreground" : "text-muted"}>2 결제</li>
-        </ol>
+      {/* 좌석 선택 화면과 같은 예매 단계 표시. 이 화면 안의 주문 확인 → 결제는 제목으로 구분한다 */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h1 className="text-3xl leading-tight font-bold">{step === "review" ? "주문 확인" : "결제"}</h1>
+        <BookingSteps current={1} />
       </div>
 
       {step === "review" ? (
@@ -369,8 +366,14 @@ export default function PayPage() {
         </div>
       ) : (
         <>
-          <p className="rounded-xl bg-raised px-4 py-3 text-center text-sm text-secondary">
-            남은 결제 시간 {minutes}:{String(seconds).padStart(2, "0")}
+          {/* 시간이 지나면 좌석이 풀리므로 눈에 띄게 둔다 */}
+          <p className="flex items-center justify-center gap-2 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-strong">
+            <Clock size={16} strokeWidth={2} />
+            남은 결제 시간
+            <span className="font-bold tabular-nums">
+              {minutes}:{String(seconds).padStart(2, "0")}
+            </span>
+            <span className="hidden text-xs opacity-80 sm:inline">· 시간이 지나면 선택한 좌석이 풀립니다</span>
           </p>
 
           {/* 결제창이 열려 있는 동안에는 띄우지 않는다. 승인은 서버가 막고 성공 화면이 알린다 */}

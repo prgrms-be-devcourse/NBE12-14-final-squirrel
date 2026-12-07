@@ -90,7 +90,8 @@ export function Header() {
           </button>
         </form>
 
-        <div className="ml-auto flex h-16 items-center gap-5 text-sm sm:h-auto">
+        {/* 좁은 화면은 로그인하면 아이콘이 늘어 로고와 한 줄에 안 들어가서, 글자를 숨기고 간격을 줄인다 */}
+        <div className="ml-auto flex h-16 items-center gap-3.5 text-sm sm:h-auto sm:gap-5">
           <button
             type="button"
             onClick={() => setSearchOpen((open) => !open)}
@@ -102,16 +103,17 @@ export function Header() {
           </button>
           {account?.accountType === "USER" && (
             <>
-              <Link href="/bookings" className={iconLink}>
-                <Ticket size={20} strokeWidth={1.5} />내 예매
+              <Link href="/bookings" className={iconLink} aria-label="내 예매">
+                <Ticket size={20} strokeWidth={1.5} />
+                <span className="hidden sm:inline">내 예매</span>
               </Link>
-              <Link href="/inquiries" className={iconLink}>
+              <Link href="/inquiries" className={iconLink} aria-label="문의">
                 <MessageCircle size={20} strokeWidth={1.5} />
-                문의
+                <span className="hidden sm:inline">문의</span>
               </Link>
-              <Link href="/me" className={iconLink}>
+              <Link href="/me" className={iconLink} aria-label="마이">
                 <User size={20} strokeWidth={1.5} />
-                마이
+                <span className="hidden sm:inline">마이</span>
               </Link>
             </>
           )}
@@ -162,7 +164,8 @@ export function Header() {
             </Fragment>
           ))}
         </ul>
-        <ul className="hidden shrink-0 items-center gap-2 sm:flex">
+        {/* 장르 메뉴와 한 줄에 다 들어가는 넓은 화면에서만 보인다. 좁으면 줄이 옆으로 넘쳐 버튼이 잘려 보인다 */}
+        <ul className="hidden shrink-0 items-center gap-2 lg:flex">
           {QUICK_LINKS.map(({ saleStatus: value, label, icon: Icon }) => {
             const active = onList && saleStatus === value;
             return (
