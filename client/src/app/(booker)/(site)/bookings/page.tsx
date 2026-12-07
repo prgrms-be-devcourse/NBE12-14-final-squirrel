@@ -104,12 +104,13 @@ export default function BookingsPage() {
         )}
       </form>
 
-      <div className="mb-5 flex flex-wrap gap-2">
+      {/* 폰에서는 줄을 바꾸지 않고 옆으로 밀어 본다. 다섯 개가 두 줄로 넘어가면 "취소"만 혼자 떨어진다 */}
+      <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
         {FILTERS.map((f) => (
           <button
             key={f.value || "ALL"}
             type="button"
-            className={`btn ${status === f.value ? "btn-dark" : ""}`}
+            className={`btn shrink-0 ${status === f.value ? "btn-dark" : ""}`}
             onClick={() => {
               setStatus(f.value);
               setPage(0);
@@ -122,7 +123,20 @@ export default function BookingsPage() {
 
       {loading && <ListSkeleton />}
       {error && <ErrorBox error={error} onRetry={reload} />}
-      {data && data.content.length === 0 && <Empty>예매 내역이 없습니다</Empty>}
+      {data && data.content.length === 0 && (
+        <Empty
+          action={
+            // 조건을 걸어 0건이면 공연을 찾으러 갈 게 아니라 조건을 바꿔야 해서 버튼을 두지 않는다
+            status === "" && search === EMPTY ? (
+              <Link href="/performances" className="btn btn-primary">
+                공연 보러 가기
+              </Link>
+            ) : undefined
+          }
+        >
+          예매 내역이 없습니다
+        </Empty>
+      )}
       {data && data.content.length > 0 && (
         <>
           <ul className={`space-y-3 ${refreshing ? "refreshing" : ""}`} aria-busy={refreshing}>

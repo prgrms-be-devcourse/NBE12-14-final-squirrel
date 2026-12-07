@@ -175,9 +175,9 @@ body {
     border-color: var(--foreground);
   }
 
-  /* 예매자 화면의 선택 상자. 판매자·관리자는 body 에 data-shell 이 있어서 빠진다(좁은 표 안의 선택 상자가 많아 따로 보지 않았다).
+  /* 선택 상자. 예매자·판매자·관리자 모두 같은 모양이고, 고른 항목 색은 화면마다 강조색(--accent-soft)을 따른다.
      닫힌 상자는 모든 브라우저에서 같은 화살표로 맞추고, 펼친 목록은 꾸밀 수 있는 브라우저(크롬 135+)에서만 꾸민다. 나머지는 기본 목록이 뜬다 */
-  body:not([data-shell]) select.input {
+  select.input {
     appearance: none;
     padding-right: 40px;
     font-weight: 500;
@@ -187,18 +187,18 @@ body {
       no-repeat right 14px center / 16px;
   }
   @supports (appearance: base-select) {
-    body:not([data-shell]) select.input,
-    body:not([data-shell]) select.input::picker(select) {
+    select.input,
+    select.input::picker(select) {
       appearance: base-select;
     }
-    body:not([data-shell]) select.input {
+    select.input {
       display: flex;
       align-items: center;
       background-image: none;
       padding-right: 14px;
     }
     /* 기본 화살표(▲▼ 글자) 대신 닫힌 상자와 같은 얇은 꺾쇠를 쓴다 */
-    body:not([data-shell]) select.input::picker-icon {
+    select.input::picker-icon {
       content: "";
       width: 16px;
       height: 16px;
@@ -206,13 +206,17 @@ body {
       background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23747a8a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat center / 16px;
       transition: rotate 150ms var(--ease);
     }
-    body:not([data-shell]) select.input:open {
+    select.input:open {
       border-color: var(--foreground);
     }
-    body:not([data-shell]) select.input:open::picker-icon {
+    select.input:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+    select.input:open::picker-icon {
       rotate: 180deg;
     }
-    body:not([data-shell]) select.input::picker(select) {
+    select.input::picker(select) {
       margin-top: 6px;
       min-width: anchor-size(width);
       max-height: 360px;
@@ -222,26 +226,26 @@ body {
       background: var(--surface);
       box-shadow: 0 12px 32px rgba(25, 27, 33, 0.12);
     }
-    body:not([data-shell]) select.input option {
+    select.input option {
       padding: 9px 12px;
       border-radius: 10px;
       font-size: 14px;
       color: var(--secondary);
       cursor: pointer;
     }
-    body:not([data-shell]) select.input option:hover,
-    body:not([data-shell]) select.input option:focus-visible {
+    select.input option:hover,
+    select.input option:focus-visible {
       outline: none;
       background: var(--deep);
       color: var(--foreground);
     }
-    body:not([data-shell]) select.input option:checked {
+    select.input option:checked {
       background: var(--accent-soft);
       color: var(--accent-strong);
       font-weight: 600;
     }
     /* 고른 항목 표시는 글자 앞이 아니라 오른쪽 끝에 둔다 */
-    body:not([data-shell]) select.input option::checkmark {
+    select.input option::checkmark {
       order: 1;
       margin-left: auto;
     }
