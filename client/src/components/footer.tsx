@@ -1,13 +1,16 @@
+"use client";
+
 import Link from "next/link";
+import { useAccount } from "@/lib/auth";
+import { Logo } from "@/components/logo";
 
 export function Footer() {
+  const account = useAccount();
   return (
     <footer className="border-t border-line bg-deep">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 text-sm sm:grid-cols-[1fr_auto_auto] sm:px-6">
+      <div className="mx-auto grid max-w-[1248px] gap-8 px-4 py-12 text-sm sm:grid-cols-[1fr_auto_auto] sm:px-6">
         <div>
-          <p className="text-lg leading-none font-medium">
-            tick<span className="text-accent-strong">ting</span>
-          </p>
+          <Logo size="sm" />
           <p className="mt-4 max-w-sm text-secondary">
             좌석을 직접 고르고, 7분 안에 결제하고, 공연일까지 남은 기간에 따라 수수료를 내고 취소하는 공연 예매 서비스입니다.
           </p>
@@ -32,9 +35,12 @@ export function Footer() {
           <Link href="/me" className="block text-secondary hover:text-foreground">
             내 정보
           </Link>
-          <Link href="/login" className="block text-secondary hover:text-foreground">
-            로그인
-          </Link>
+          {/* 로그인 여부를 읽기 전(undefined)에도 숨겨서 로그인한 사람에게 잠깐 보였다 사라지지 않게 한다 */}
+          {account === null && (
+            <Link href="/login" className="block text-secondary hover:text-foreground">
+              로그인
+            </Link>
+          )}
           <Link href="/seller/login" className="block text-secondary hover:text-foreground">
             판매자 센터
           </Link>

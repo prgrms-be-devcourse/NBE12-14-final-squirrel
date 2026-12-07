@@ -1,5 +1,6 @@
 package com.squirrel.tickting.domain.queue.service;
 
+import com.squirrel.tickting.domain.queue.dto.QueueProperties;
 import com.squirrel.tickting.domain.queue.dto.QueueResponse;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,22 +17,18 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 /**
- * 회차별 대기열. 상태는 모두 Redis 에 있어서 서버가 몇 대든 어느 서버로 요청이 가도 같은 결과가 나온다.
- * DB 는 쓰지 않는다. (대기열은 DB 를 지키려고 앞에 두는 것이라, 대기열 자체가 DB 를 건드리면 의미가 없다)
- *
+ * 회차별 대기열. 상태는 모두 Redis 에 있어서 어느 서버로 요청이 가도 같은 결과가 나온다. DB 는 쓰지 않는다. (대기열은 DB 를 지키려고 앞에 두는 것이라, 대기열이 DB 를 건드리면 의미가 없다)
  * <p>Redis 구조 (회차 번호를 중괄호로 묶어 같은 회차의 키가 같은 슬롯에 놓이게 했다. 클러스터로 옮겨도 스크립트가 돈다)
  * <ul>
- *   <li>{@code tickting:queue:{회차}:wait} 대기 ZSET. 멤버 USER:번호, 점수 도착 순번</li>
- *   <li>{@code tickting:queue:{회차}:active} 입장 ZSET. 멤버 USER:번호, 점수 만료 시각(ms)</li>
- *   <li>{@code tickting:queue:{회차}:seq} 도착 순번 카운터</li>
- *   <li>{@code tickting:queue:{회차}:seen:USER:번호} 대기 중인 사람이 최근에 상태를 확인했다는 표시(짧은 만료)</li>
- *   <li>{@code tickting:queue:{회차}:open} 이 회차가 입장을 받을 수 있다고 DB 로 확인한 표시(짧은 만료)</li>
- *   <li>{@code tickting:queue:{회차}:status} DB 에서 읽은 회차 상태. 일시 중지·취소를 알아보는 데 쓴다(짧은 만료)</li>
+ * <li>{@code tickting:queue:{회차}:wait} 대기 ZSET. 멤버 USER:번호, 점수 도착 순번</li>
+ * <li>{@code tickting:queue:{회차}:active} 입장 ZSET. 멤버 USER:번호, 점수 만료 시각(ms)</li>
+ * <li>{@code tickting:queue:{회차}:seq} 도착 순번 카운터</li>
+ * <li>{@code tickting:queue:{회차}:seen:USER:번호} 대기 중인 사람이 최근에 상태를 확인했다는 표시(짧은 만료)</li>
+ * <li>{@code tickting:queue:{회차}:open} 이 회차가 입장을 받을 수 있다고 DB 로 확인한 표시(짧은 만료)</li>
+ * <li>{@code tickting:queue:{회차}:status} DB 에서 읽은 회차 상태. 일시 중지·취소를 알아보는 데 쓴다(짧은 만료)</li>
  * </ul>
  * 멤버에는 계정 종류(USER)를 붙인다. 예매자·판매자·관리자는 번호가 겹칠 수 있다.
- *
- * <p>입장 처리는 별도 스케줄러 없이 상태 확인(폴링)할 때 같이 한다. 줄 서 있는 사람은 어차피 몇 초마다 확인하고,
- * 확인하는 순간 빈 자리만큼 앞사람부터 입장시키므로 스케줄러가 없어도 순서와 정원이 지켜진다.
+ * <p>입장 처리는 별도 스케줄러 없이 상태 확인(폴링)할 때 같이 한다. 확인하는 순간 빈 자리만큼 앞사람부터 입장시키므로 스케줄러가 없어도 순서와 정원이 지켜진다.
  */
 @Service
 @RequiredArgsConstructor
@@ -57,18 +54,12 @@ public class QueueService {
 		return poll(userId, scheduleId, true, false);
 	}
 
-	/**
-	 * 내 상태를 본다. 이때 빈 자리가 있으면 앞사람부터 입장시킨다. 줄에 없으면 NONE 이다.
-	 * halted 면 아무도 새로 입장시키지 않고 순번만 유지하며, 응답의 paused 가 true 다.
-	 */
+	/** 내 상태를 본다. 이때 빈 자리가 있으면 앞사람부터 입장시킨다. halted 면 아무도 새로 입장시키지 않고 순번만 유지하며 응답의 paused 가 true 다. */
 	public QueueResponse status(Long userId, Long scheduleId, boolean halted) {
 		return poll(userId, scheduleId, false, halted);
 	}
 
-	/**
-	 * 새로 줄을 세우지 않고, 이미 대기·입장 중이면 그 상태를 준다. 아무도 새로 입장시키지 않는다.
-	 * 대기열을 끈 환경에는 줄 자체가 없으므로 NONE 이다.
-	 */
+	/** 새로 줄을 세우지 않고, 이미 대기·입장 중이면 그 상태를 준다. 대기열을 끈 환경에는 줄 자체가 없으므로 NONE 이다. */
 	public QueueResponse findJoined(Long userId, Long scheduleId) {
 		return properties.enabled() ? poll(userId, scheduleId, false, true) : QueueResponse.none();
 	}
@@ -85,10 +76,7 @@ public class QueueService {
 		redis.delete(admittedKey(scheduleId, member));
 	}
 
-	/**
-	 * 결제를 마친 사람의 입장 자리를 바로 돌려준다. 한 번 사면 끝이라서 1인 한도가 남아 있어도 더 사려면 다시 줄을 서야 한다.
-	 * 나가기(DELETE)와 같은 동작이고, 어디서 반납됐는지 지표로 가르려고 이름만 따로 둔다.
-	 */
+	/** 결제를 마친 사람의 입장 자리를 바로 돌려준다. 한 번 사면 끝이라서 더 사려면 다시 줄을 선다. 나가기와 같은 동작이고, 어디서 반납됐는지 지표로 가르려고 이름만 따로 둔다. */
 	public void releaseOnPayment(Long userId, Long scheduleId) {
 		leave(userId, scheduleId);
 		meterRegistry.counter("queue.release", "reason", "payment").increment();
@@ -119,7 +107,6 @@ public class QueueService {
 		return Boolean.TRUE.equals(redis.hasKey(seqKey(scheduleId)));
 	}
 
-	/** 최근에 DB 에서 읽어 둔 회차 상태. 없으면 비어 있다. */
 	public Optional<String> findKnownScheduleStatus(Long scheduleId) {
 		return Optional.ofNullable(redis.opsForValue().get(statusKey(scheduleId)));
 	}
@@ -158,10 +145,7 @@ public class QueueService {
 		return QueueResponse.none();
 	}
 
-	/**
-	 * 대기 중인 사람이 다음에 상태를 확인할 때까지의 시간. 순번이 앞이면 짧고(곧 입장하니 빨리 알아야 한다), 뒤면 길다.
-	 * 입장은 누가 확인하든 앞에서부터 이뤄지므로 뒤쪽 사람이 천천히 확인해도 입장이 늦어지지 않는다.
-	 */
+	/** 대기 중인 사람이 다음에 상태를 확인할 때까지의 시간. 순번이 앞이면 짧고(곧 입장하니 빨리 알아야 한다) 뒤면 길다. 입장은 누가 확인하든 앞에서부터 이뤄져서 뒤쪽 사람이 천천히 확인해도 입장이 늦어지지 않는다. */
 	private int nextPollMs(long position) {
 		long min = properties.pollMin().toMillis();
 		long max = properties.pollMax().toMillis();

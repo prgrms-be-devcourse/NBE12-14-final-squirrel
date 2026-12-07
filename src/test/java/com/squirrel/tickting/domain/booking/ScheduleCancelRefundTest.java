@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.squirrel.tickting.domain.booking.facade.BookingCancelFacade;
-import com.squirrel.tickting.domain.booking.facade.BookingCancelFacade.ScheduleRefundRun;
+import com.squirrel.tickting.domain.booking.facade.BookingFacade;
+import com.squirrel.tickting.domain.booking.facade.BookingFacade.ScheduleRefundRun;
 import com.squirrel.tickting.domain.booking.scheduler.ScheduleCancelScheduler;
 import com.squirrel.tickting.domain.payment.facade.PaymentReconcileFacade;
-import com.squirrel.tickting.domain.payment.facade.RefundRetryFacade;
+import com.squirrel.tickting.domain.payment.facade.RefundFacade;
 import com.squirrel.tickting.domain.payment.gateway.MockPaymentGateway;
 import com.squirrel.tickting.domain.payment.gateway.MockPaymentGateway.CancelCall;
 import com.squirrel.tickting.domain.payment.scheduler.RefundRetryScheduler;
@@ -48,10 +48,10 @@ class ScheduleCancelRefundTest extends BookingTestSupport {
 	MockPaymentGateway gateway;
 
 	@Autowired
-	BookingCancelFacade bookingCancelFacade;
+	BookingFacade bookingFacade;
 
 	@Autowired
-	RefundRetryFacade refundRetryFacade;
+	RefundFacade refundFacade;
 
 	@Autowired
 	PaymentReconcileFacade paymentReconcileFacade;
@@ -226,7 +226,7 @@ class ScheduleCancelRefundTest extends BookingTestSupport {
 		jdbc.update("UPDATE payment SET status = 'FAILED' WHERE booking_id = ?", broken);
 		LocalDateTime updatedAt = updatedAt(broken);
 
-		ScheduleRefundRun run = bookingCancelFacade.processCanceledSchedules(LocalDateTime.now(), 1);
+		ScheduleRefundRun run = bookingFacade.processCanceledSchedules(LocalDateTime.now(), 1);
 
 		assertThat(run.requested()).isEqualTo(1);
 		assertThat(jdbc.queryForList("SELECT booking_id FROM refund", Long.class)).containsExactly(broken + 1);
@@ -269,7 +269,7 @@ class ScheduleCancelRefundTest extends BookingTestSupport {
 		runCancelScheduler();
 		runRefundScheduler();
 		for (int i = 1; i <= 4; i++) {
-			refundRetryFacade.retryDue(LocalDateTime.now().plusMinutes(6L * i));
+			refundFacade.retryDue(LocalDateTime.now().plusMinutes(6L * i));
 			runCancelScheduler();
 		}
 
@@ -299,11 +299,11 @@ class ScheduleCancelRefundTest extends BookingTestSupport {
 		}
 		sellerPost("/api/v1/seller/schedules/" + show.scheduleId() + "/cancel");
 
-		runConcurrently(4, i -> () -> bookingCancelFacade.processCanceledSchedules(LocalDateTime.now(), 100));
+		runConcurrently(4, i -> () -> bookingFacade.processCanceledSchedules(LocalDateTime.now(), 100));
 		assertThat(count("refund")).isEqualTo(4);
-		runConcurrently(4, i -> () -> refundRetryFacade.sendRequested(LocalDateTime.now()));
+		runConcurrently(4, i -> () -> refundFacade.sendRequested(LocalDateTime.now()));
 		List<ScheduleRefundRun> runs = runConcurrently(4,
-			i -> () -> bookingCancelFacade.processCanceledSchedules(LocalDateTime.now(), 100));
+			i -> () -> bookingFacade.processCanceledSchedules(LocalDateTime.now(), 100));
 
 		assertThat(runs.stream().mapToInt(ScheduleRefundRun::applied).sum()).isEqualTo(4);
 		assertThat(count("refund")).isEqualTo(4);
@@ -403,11 +403,11 @@ class ScheduleCancelRefundTest extends BookingTestSupport {
 	}
 
 	private void runCancelScheduler() {
-		new ScheduleCancelScheduler(bookingCancelFacade).processCanceledSchedules();
+		new ScheduleCancelScheduler(bookingFacade).processCanceledSchedules();
 	}
 
 	private void runRefundScheduler() {
-		new RefundRetryScheduler(refundRetryFacade).sendRefunds();
+		new RefundRetryScheduler(refundFacade).sendRefunds();
 	}
 
 	// ---------------------------------------------------------------- 확인

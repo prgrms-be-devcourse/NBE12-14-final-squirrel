@@ -24,7 +24,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Builder;
 
-/** 판매자의 내 공연 응답. 예매자용 공연 응답과 모양이 달라서 이름을 구분했다. */
 public class SellerPerformanceResponse {
 
 	private SellerPerformanceResponse() {
@@ -75,7 +74,6 @@ public class SellerPerformanceResponse {
 		}
 	}
 
-	/** 내 공연 목록의 한 줄. 상세에서 보는 값은 넣지 않고 목록에서 고를 때 필요한 것만 둔다. */
 	@Builder
 	@Schema(name = "SellerPerformanceSummary", description = "내 공연 목록 항목")
 	public record Summary(
@@ -258,7 +256,6 @@ public class SellerPerformanceResponse {
 		}
 	}
 
-	/** 회차 연기(SLR-28)·새 일정 확정(SLR-29) 결과. */
 	@Schema(name = "SellerPerformanceSchedulePostponed", description = "회차 연기·새 일정 확정 결과")
 	public record SchedulePostponed(
 		@Schema(description = "회차 번호")
@@ -311,7 +308,6 @@ public class SellerPerformanceResponse {
 	) {
 	}
 
-	/** 회차 취소(SLR-15) 결과. */
 	@Builder
 	@Schema(name = "SellerPerformanceScheduleCanceled", description = "회차 취소 결과")
 	public record ScheduleCanceled(
@@ -325,7 +321,6 @@ public class SellerPerformanceResponse {
 	) {
 	}
 
-	/** 공연 취소(SLR-16) 결과. */
 	@Builder
 	@Schema(name = "SellerPerformanceCanceled", description = "공연 취소 결과")
 	public record Canceled(
@@ -340,7 +335,6 @@ public class SellerPerformanceResponse {
 	) {
 	}
 
-	/** 회차 추가(SLR-12) 결과. */
 	@Schema(name = "SellerPerformanceScheduleCreated", description = "회차 추가 결과")
 	public record ScheduleCreated(
 		@Schema(description = "회차 번호")

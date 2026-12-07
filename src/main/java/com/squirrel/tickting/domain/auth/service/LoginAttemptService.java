@@ -1,5 +1,6 @@
 package com.squirrel.tickting.domain.auth.service;
 
+import com.squirrel.tickting.domain.auth.dto.AuthProperties;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.AuthExceptionCode;
 import com.squirrel.tickting.global.security.AccountType;
@@ -10,7 +11,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -25,7 +25,6 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @RequiredArgsConstructor
-@EnableConfigurationProperties(LoginAttemptProperties.class)
 public class LoginAttemptService {
 
 	private static final String PREFIX = "tickting:login-fail:";
@@ -33,7 +32,7 @@ public class LoginAttemptService {
 	private static final DefaultRedisScript<Long> RELEASE_SCRIPT = script("redis/login-attempt-release.lua");
 
 	private final StringRedisTemplate redis;
-	private final LoginAttemptProperties properties;
+	private final AuthProperties properties;
 
 	/**
 	 * 비밀번호를 비교하기 전에 시도 한 번을 예약한다. 이미 잠겨 있으면 BusinessException(AUTH004).
@@ -42,7 +41,7 @@ public class LoginAttemptService {
 	 */
 	public void reserve(AccountType type, String email, String ip) {
 		Long count = redis.execute(RESERVE_SCRIPT, List.of(key(type, email, ip)),
-			String.valueOf(properties.maxFailures()), String.valueOf(properties.lockDuration().toSeconds()));
+			String.valueOf(properties.login().maxFailures()), String.valueOf(properties.login().lockDuration().toSeconds()));
 		if (count == null || count < 0) {
 			throw new BusinessException(AuthExceptionCode.LOGIN_TOO_MANY_ATTEMPTS);
 		}

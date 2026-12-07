@@ -1,6 +1,6 @@
 package com.squirrel.tickting.domain.payment.service;
 
-import com.squirrel.tickting.domain.payment.facade.RefundRetryProperties;
+import com.squirrel.tickting.domain.payment.dto.PaymentProperties;
 import com.squirrel.tickting.domain.payment.infra.entity.Payment;
 import com.squirrel.tickting.domain.payment.infra.entity.Refund;
 import com.squirrel.tickting.domain.payment.infra.repository.RefundRepository;
@@ -24,13 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class RefundService {
 
 	private final RefundRepository refundRepository;
-	private final RefundRetryProperties retryProperties;
+	private final PaymentProperties properties;
 
-	/**
-	 * 토스에 보낼 환불 한 건을 만든다. 처음부터 요청 중(PROCESSING)으로 만들고, 호출한 쪽이 커밋한 뒤에 토스를 부른다.
-	 * 토스를 부르는 도중 서버가 죽어도 "보내다 만 환불"이 DB 에 남아서, 재시도가 같은 멱등키로 이어서 처리할 수 있다.
-	 * 멱등키는 여기서 한 번 정하고 바꾸지 않는다. (UNIQUE 인덱스 uq_refund_idempotency_key)
-	 */
+	/** 토스에 보낼 환불 한 건을 처음부터 요청 중(PROCESSING)으로 만들고, 호출한 쪽이 커밋한 뒤에 토스를 부른다. 도중에 서버가 죽어도 "보내다 만 환불"이 DB 에 남아 재시도가 같은 멱등키로 이어서 처리한다. 멱등키는 여기서 한 번 정하고 바꾸지 않는다. (UNIQUE 인덱스 uq_refund_idempotency_key) */
 	@Transactional
 	public Refund start(Payment payment, Long bookingId, int amount, RefundReasonType reasonType, LocalDateTime now) {
 		return refundRepository.save(Refund.builder()
@@ -46,10 +42,7 @@ public class RefundService {
 	}
 
 	/**
-	 * 바로 보내지 않고 쌓아 둘 환불 한 건을 만든다. (REQUESTED) 회차·공연 취소처럼 한 번에 여러 건을 환불할 때 쓴다.
-	 * 환불 스케줄러(RefundRetryFacade.sendRequested)가 하나씩 보내고, 서버가 중간에 죽어도 DB 에 남아 이어서 처리된다.
-	 * 멱등키는 여기서 한 번 정하고 바꾸지 않는다. (UNIQUE 인덱스 uq_refund_idempotency_key)
-	 *
+	 * 바로 보내지 않고 쌓아 둘 환불 한 건(REQUESTED)을 만든다. 회차·공연 취소처럼 한 번에 여러 건을 환불할 때 쓰고, 환불 스케줄러(RefundFacade.sendRequested)가 하나씩 보낸다. 멱등키는 start 와 같다.
 	 * @param reasonDetail 자세한 사유. 없으면 null
 	 */
 	@Transactional
@@ -82,13 +75,10 @@ public class RefundService {
 		return refundRepository.findWithPaymentById(refundId);
 	}
 
-	/**
-	 * 관리자 환불 목록. exhaustedOnly 면 자동 재시도를 다 쓴 것만 준다. 기준 횟수는 재시도 스케줄러 설정을 그대로 읽어서,
-	 * 설정을 바꿔도 "스케줄러가 포기한 환불"과 목록이 어긋나지 않는다. 예매번호를 붙이려고 예매를 함께 읽는다.
-	 */
+	/** 관리자 환불 목록. exhaustedOnly 면 자동 재시도를 다 쓴 것만 준다. 기준 횟수는 재시도 스케줄러 설정을 그대로 읽어서, 설정을 바꿔도 "스케줄러가 포기한 환불"과 목록이 어긋나지 않는다. */
 	@Transactional(readOnly = true)
 	public Page<Refund> searchForAdmin(RefundStatus status, boolean exhaustedOnly, Pageable pageable) {
-		int minRetryCount = exhaustedOnly ? retryProperties.maxCount() : 0;
+		int minRetryCount = exhaustedOnly ? properties.refundRetry().maxCount() : 0;
 		return refundRepository.searchForAdmin(status, minRetryCount, pageable);
 	}
 
@@ -97,19 +87,13 @@ public class RefundService {
 		return refundRepository.findRetryDueIds(cutoff, maxCount, limit);
 	}
 
-	/**
-	 * 환불을 결제와 함께 읽는다. 토스에 보내려면 결제 키가 필요한데, 트랜잭션 밖에서 결제를 지연 로딩하면 실패해서 함께 읽는다.
-	 * 방금 만든 환불을 토스에 보내기 직전에 쓴다.
-	 */
+	/** 토스에 보내려면 결제 키가 필요한데, 트랜잭션 밖에서 결제를 지연 로딩하면 실패해서 함께 읽는다. */
 	@Transactional(readOnly = true)
 	public Refund getWithPayment(Long refundId) {
 		return refundRepository.findWithPaymentById(refundId).orElseThrow();
 	}
 
-	/**
-	 * 재시도할 환불을 요청 중으로 바꾸고 가져간다. 다른 서버가 먼저 가져갔거나 이미 끝난 환불이면 비어 있다.
-	 * 실패로 단정하지 않고 비어 있는 값으로 답하는 이유는, 여러 서버가 같은 목록을 보고 경쟁하는 것이 정상이라서다.
-	 */
+	/** 재시도할 환불을 요청 중으로 바꾸고 가져간다. 다른 서버가 먼저 가져갔거나 이미 끝났으면 비어 있다. 여러 서버가 같은 목록을 보고 경쟁하는 것이 정상이라 예외 대신 빈 값으로 답한다. */
 	@Transactional
 	public Optional<Refund> claimForRetry(Long refundId, LocalDateTime now, LocalDateTime cutoff, int maxCount) {
 		if (refundRepository.claimForRetry(refundId, now, cutoff, maxCount) == 0) {
@@ -119,8 +103,7 @@ public class RefundService {
 	}
 
 	/**
-	 * 관리자가 다시 보낼 환불을 요청 중으로 바꾸고 가져간다. 판정 순서: 없음(404) → 처리 중(409) → 실패가 아님(409) → 멱등키 기간 지남(409).
-	 * 확인한 뒤에 스케줄러가 먼저 가져가면 조건부 UPDATE 가 0행이라 처리 중(409)으로 답한다.
+	 * 관리자가 다시 보낼 환불을 요청 중으로 바꾸고 가져간다. 판정 순서: 없음(404) → 처리 중(409) → 실패가 아님(409) → 멱등키 기간 지남(409). 확인 뒤에 스케줄러가 먼저 가져가면 조건부 UPDATE 가 0행이라 처리 중(409)으로 답한다.
 	 * 멱등키 기간은 처음 요청한 시각부터 센다. 토스가 키를 처음 받은 때가 그 무렵이기 때문이다.
 	 */
 	@Transactional

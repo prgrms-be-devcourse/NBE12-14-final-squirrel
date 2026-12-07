@@ -10,11 +10,10 @@ import com.squirrel.tickting.global.security.PasswordVerifier;
 import com.squirrel.tickting.global.util.EmailUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 관리자 계정만 다룬다. 가입이 없어서 로그인과 토큰 재발급용 조회만 있다.
- * 토큰 발급처럼 다른 도메인이 얽히는 흐름은 AuthFacade 가 이어 준다.
+ * 관리자 계정만 다룬다. 가입이 없어서 로그인용 조회만 있다.
+ * 로그인 세션을 만드는 일(SessionAuthenticator)은 이 서비스가 아니라 로그인 API 가 이어 준다.
  */
 @Service
 @RequiredArgsConstructor

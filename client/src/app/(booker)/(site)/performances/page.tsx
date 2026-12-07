@@ -3,14 +3,11 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { PUBLIC_LIST_STALE_MS, useApi } from "@/lib/api";
-import { GENRE_LABEL } from "@/lib/format";
+import { GENRE_LABEL, REGIONS } from "@/lib/format";
 import type { Genre, Page, PerformanceSummary } from "@/lib/types";
 import { PerformanceCard } from "@/components/performance-card";
 import { Empty, ErrorBox, PageTitle, Pagination, PosterGridSkeleton } from "@/components/ui";
 
-// 서버에 지역 목록 API 가 없어서 공연장이 있는 지역을 적어 둔다. (시드의 인스파이어 아레나는 인천)
-// 공연장 지역은 정확히 같은 값으로만 걸러지므로, 새 지역의 공연장을 등록하면 여기에도 더해야 한다.
-const REGIONS = ["서울", "경기", "인천", "부산"];
 const GENRES: Genre[] = ["CONCERT", "MUSICAL", "PLAY", "CLASSIC", "ETC"];
 // 서버가 거를 수 있는 판매 상태는 이 둘뿐이다. (PFM-01 saleStatus) 오픈 예정은 곧 열리는 순으로 본다
 const SALE_FILTERS = [
@@ -22,13 +19,14 @@ const SALE_FILTERS = [
 export default function PerformancesPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  // 장르와 검색어는 주소에 담아 두면 헤더 검색창, 메인의 장르 링크, 뒤로 가기가 그대로 동작한다
+  // 장르·지역·검색어는 주소에 담아 두면 헤더 검색창, 메인의 장르·지역 링크, 뒤로 가기가 그대로 동작한다
   const genre = searchParams.get("genre") ?? "";
+  const rawRegion = searchParams.get("region") ?? "";
+  const region = REGIONS.includes(rawRegion) ? rawRegion : "";
   const keyword = searchParams.get("keyword") ?? "";
   const rawSale = searchParams.get("saleStatus") ?? "";
   const saleStatus = SALE_FILTERS.some(([value]) => value === rawSale) ? rawSale : "";
 
-  const [region, setRegion] = useState("");
   const [page, setPage] = useState(0);
 
   const { data, error, loading, refreshing, reload } = useApi<Page<PerformanceSummary>>(
@@ -37,11 +35,11 @@ export default function PerformancesPage() {
     { staleMs: PUBLIC_LIST_STALE_MS, keepPrevious: true },
   );
 
-  // 장르·판매 상태 중 하나를 바꾸고 나머지 조건은 주소에 그대로 둔다
-  function choose(name: "genre" | "saleStatus", value: string) {
+  // 장르·판매 상태·지역 중 하나를 바꾸고 나머지 조건은 주소에 그대로 둔다
+  function choose(name: "genre" | "saleStatus" | "region", value: string) {
     setPage(0);
     const params = new URLSearchParams();
-    const next = { genre, saleStatus, keyword, [name]: value };
+    const next = { genre, saleStatus, region, keyword, [name]: value };
     Object.entries(next).forEach(([k, v]) => v && params.set(k, v));
     const text = params.toString();
     router.replace(text ? `/performances?${text}` : "/performances");
@@ -49,7 +47,8 @@ export default function PerformancesPage() {
 
   const saleLabel = SALE_FILTERS.find(([value]) => value === saleStatus)?.[1];
   const base = keyword ? `“${keyword}” 검색 결과` : genre ? GENRE_LABEL[genre as Genre] ?? "공연" : "전체 공연";
-  const title = saleStatus && saleLabel ? `${saleLabel} · ${base}` : base;
+  // 지역도 제목에 넣는다. 서울처럼 공연 대부분이 몰린 지역은 목록만 봐서는 걸러졌는지 알 수 없다
+  const title = [saleStatus && saleLabel, region, base].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -86,10 +85,7 @@ export default function PerformancesPage() {
         <select
           className="input w-32 shrink-0 rounded-full"
           value={region}
-          onChange={(event) => {
-            setRegion(event.target.value);
-            setPage(0);
-          }}
+          onChange={(event) => choose("region", event.target.value)}
           aria-label="지역"
         >
           <option value="">전체 지역</option>

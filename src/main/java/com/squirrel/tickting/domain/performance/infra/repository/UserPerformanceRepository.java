@@ -16,10 +16,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/**
- * 예매자(User) 화면용 공연 조회. 공연 도메인을 판매자와 함께 쓰므로, 같은 파일을 동시에 고치지 않게 역할 이름을 붙여 나눈다.
- * 저장·삭제는 하지 않으므로 JpaRepository 가 아니라 Repository 를 상속해 조회 메서드만 연다.
- */
+/** 저장·삭제는 하지 않으므로 JpaRepository 가 아니라 Repository 를 상속해 조회 메서드만 연다. */
 public interface UserPerformanceRepository extends Repository<Performance, Long> {
 
 	/**
@@ -51,45 +48,45 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		       p.id, p.title, p.genre, p.posterUrl, p.ageLimit, v.name, v.region, p.saleOpenAt, p.saleCloseAt,
 		       (SELECT MIN(s.startAt) FROM PerformanceSchedule s
 		         WHERE s.performance.id = p.id
-		           AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED),
+		           AND s.status <> CANCELED),
 		       (SELECT MAX(s.startAt) FROM PerformanceSchedule s
 		         WHERE s.performance.id = p.id
-		           AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED),
+		           AND s.status <> CANCELED),
 		       CASE WHEN EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.PAUSED
+		            AND s.status = PAUSED
 		            AND s.startAt > :now)
 		         AND NOT EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+		            AND s.status = ON_SALE
 		            AND s.startAt > :now)
 		       THEN true ELSE false END,
 		       CASE WHEN EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.POSTPONED)
+		            AND s.status = POSTPONED)
 		         AND NOT EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status IN (com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE,
-		                             com.squirrel.tickting.domain.performance.type.ScheduleStatus.PAUSED)
+		            AND s.status IN (ON_SALE,
+		                             PAUSED)
 		            AND s.startAt > :now)
 		       THEN true ELSE false END,
 		       CASE WHEN EXISTS (
 		         SELECT 1 FROM PerformanceSchedule s
 		          WHERE s.performance.id = p.id
-		            AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+		            AND s.status = ON_SALE
 		            AND s.startAt > :now
 		            AND EXISTS (
 		              SELECT 1 FROM ScheduleSeat seat
 		               WHERE seat.scheduleId = s.id
-		                 AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE))
+		                 AND seat.status = AVAILABLE))
 		       THEN true ELSE false END)
 		FROM Performance p
 		LEFT JOIN p.venue v
-		WHERE p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
+		WHERE p.status = PUBLISHED
 		  AND (:allGenres = true OR p.genre = :genre)
 		  AND (:allRegions = true OR v.region = :region)
 		  AND (LOWER(p.title) LIKE :pattern ESCAPE '!' OR LOWER(p.castInfo) LIKE :pattern ESCAPE '!')
@@ -99,18 +96,18 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		        AND EXISTS (
 		          SELECT 1 FROM PerformanceSchedule s
 		           WHERE s.performance.id = p.id
-		             AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+		             AND s.status = ON_SALE
 		             AND s.startAt > :now
 		             AND (:upcoming = true OR EXISTS (
 		               SELECT 1 FROM ScheduleSeat seat
 		                WHERE seat.scheduleId = s.id
-		                  AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE)))))
+		                  AND seat.status = AVAILABLE)))))
 		""",
 		countQuery = """
 			SELECT COUNT(p)
 			FROM Performance p
 			LEFT JOIN p.venue v
-			WHERE p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
+			WHERE p.status = PUBLISHED
 			  AND (:allGenres = true OR p.genre = :genre)
 			  AND (:allRegions = true OR v.region = :region)
 			  AND (LOWER(p.title) LIKE :pattern ESCAPE '!' OR LOWER(p.castInfo) LIKE :pattern ESCAPE '!')
@@ -120,12 +117,12 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 			        AND EXISTS (
 			          SELECT 1 FROM PerformanceSchedule s
 			           WHERE s.performance.id = p.id
-			             AND s.status = com.squirrel.tickting.domain.performance.type.ScheduleStatus.ON_SALE
+			             AND s.status = ON_SALE
 			             AND s.startAt > :now
 			             AND (:upcoming = true OR EXISTS (
 			               SELECT 1 FROM ScheduleSeat seat
 			                WHERE seat.scheduleId = s.id
-			                  AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE)))))
+			                  AND seat.status = AVAILABLE)))))
 			""")
 	Page<PublishedRow> findPublished(
 		@Param("allGenres") boolean allGenres,
@@ -139,33 +136,22 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		Pageable pageable
 	);
 
-	/**
-	 * 공개(PUBLISHED)된 공연 하나. 작성 중·취소된 공연은 없는 공연과 같게 비어서 돌아온다.
-	 * 상세 응답이 공연장·판매자를 쓰므로 함께 읽는다. 따로 두면 지연 로딩으로 쿼리가 두 번 더 나간다.
-	 */
+	/** 작성 중·취소된 공연은 없는 공연과 같게 비어서 돌아온다. 상세 응답이 공연장·판매자를 쓰므로 함께 읽는다. (따로 두면 지연 로딩으로 쿼리가 두 번 더 나간다) */
 	@Query("""
 		SELECT p
 		FROM Performance p
 		LEFT JOIN FETCH p.venue
 		LEFT JOIN FETCH p.business
 		WHERE p.id = :performanceId
-		  AND p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
+		  AND p.status = PUBLISHED
 		""")
 	Optional<Performance> findPublishedById(@Param("performanceId") Long performanceId);
 
-	/**
-	 * 모든 공연에 공통인 안내(유형마다 한 행). findAll() 은 매번 쿼리를 새로 번역해서(계획 캐시가 안 걸린다) 상세 요청마다 앱 CPU 를 썼다.
-	 * 고정된 @Query 는 번역 결과가 캐시되므로 이 쿼리로 읽는다.
-	 */
+	/** findAll() 은 매번 쿼리를 새로 번역해서(계획 캐시가 안 걸린다) 상세 요청마다 앱 CPU 를 썼다. 고정된 @Query 는 번역 결과가 캐시된다. */
 	@Query("SELECT g FROM CommonGuide g")
 	List<CommonGuide> findCommonGuides();
 
-	/**
-	 * 공연에서 판매 가능(AVAILABLE) 좌석이 하나라도 있는 회차 번호. 회차마다 따로 조회하지 않으려고 공연 하나로 한 번에 찾는다.
-	 * 좌석을 DISTINCT 로 모으면 AVAILABLE 좌석 수만큼(수만 건) 훑어서 상세 요청마다 느려진다.
-	 * EXISTS 는 회차마다 좌석 하나만 찾으면 끝나서 좌석 수와 상관없이 빠르다. (부하 테스트에서 DB 시간의 대부분이었다)
-	 * 회차 번호 목록을 IN 으로 넘기면 목록 길이마다 쿼리 번역이 새로 일어나서, 공연 번호 하나로 찾는다. 취소된 회차도 나올 수 있어서 쓰는 쪽이 거른다.
-	 */
+	/** 좌석을 DISTINCT 로 모으면 AVAILABLE 좌석 수만큼(수만 건) 훑어 느리다. EXISTS 는 회차마다 좌석 하나만 찾으면 끝난다. (부하 테스트에서 DB 시간의 대부분이었다) 회차 번호 목록을 IN 으로 넘기면 길이마다 쿼리 번역이 새로 일어나서 공연 번호 하나로 찾는다. 취소된 회차도 나올 수 있어서 쓰는 쪽이 거른다. */
 	@Query("""
 		SELECT s.id
 		FROM PerformanceSchedule s
@@ -173,39 +159,33 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		  AND EXISTS (
 		    SELECT 1 FROM ScheduleSeat seat
 		    WHERE seat.scheduleId = s.id
-		      AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE)
+		      AND seat.status = AVAILABLE)
 		""")
 	List<Long> findScheduleIdsWithAvailableSeat(@Param("performanceId") Long performanceId);
 
-	/**
-	 * 구역에 지정(ASSIGNED)된 등급. 어느 구역에도 붙지 않은 등급은 실제로 팔리지 않는 가격이라 보여 주지 않는다.
-	 * 여러 구역에 붙은 등급도 한 번만 나오고, 비싼 등급부터(가격이 같으면 번호순) 보여 준다.
-	 */
+	/** 어느 구역에도 붙지 않은 등급은 실제로 팔리지 않는 가격이라 보여 주지 않는다. 비싼 등급부터(가격이 같으면 번호순) 보여 준다. */
 	@Query("""
 		SELECT DISTINCT g
 		FROM ZoneGrade zg
 		JOIN zg.grade g
 		WHERE zg.performance.id = :performanceId
-		  AND zg.assignmentStatus = com.squirrel.tickting.domain.performance.type.ZoneAssignmentStatus.ASSIGNED
+		  AND zg.assignmentStatus = ASSIGNED
 		ORDER BY g.price DESC, g.id ASC
 		""")
 	List<SeatGrade> findAssignedGrades(@Param("performanceId") Long performanceId);
 
-	/**
-	 * 예매자가 볼 수 있는 회차 하나. 공개(PUBLISHED)된 공연의 취소되지 않은 회차만 찾는다. (공연 상세의 회차 목록과 같은 기준)
-	 * 일시 중지·연기된 회차는 찾는다. 공연장 번호가 필요해서 공연을 함께 읽는다.
-	 */
+	/** 공연 상세의 회차 목록과 같은 기준이다. 일시 중지·연기된 회차는 찾는다. 공연장 번호가 필요해서 공연을 함께 읽는다. */
 	@Query("""
 		SELECT s
 		FROM PerformanceSchedule s
 		JOIN FETCH s.performance p
 		WHERE s.id = :scheduleId
-		  AND p.status = com.squirrel.tickting.domain.performance.type.PerformanceStatus.PUBLISHED
-		  AND s.status <> com.squirrel.tickting.domain.performance.type.ScheduleStatus.CANCELED
+		  AND p.status = PUBLISHED
+		  AND s.status <> CANCELED
 		""")
 	Optional<PerformanceSchedule> findVisibleSchedule(@Param("scheduleId") Long scheduleId);
 
-	/** 공연의 구역별 등급 설정. 등급 이름·가격·색을 트랜잭션 밖에서 꺼내므로 등급을 함께 읽는다. (미판매 구역은 등급이 없다) */
+	/** 등급 이름·가격·색을 트랜잭션 밖에서 꺼내므로 등급을 함께 읽는다. */
 	@Query("""
 		SELECT zg
 		FROM ZoneGrade zg
@@ -224,15 +204,12 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		SELECT seat.zoneId AS zoneId, COUNT(seat) AS remaining
 		FROM ScheduleSeat seat
 		WHERE seat.scheduleId = :scheduleId
-		  AND seat.status = com.squirrel.tickting.domain.performance.type.SeatStatus.AVAILABLE
+		  AND seat.status = AVAILABLE
 		GROUP BY seat.zoneId
 		""")
 	List<ZoneRemaining> countAvailableSeatsByZone(@Param("scheduleId") Long scheduleId);
 
-	/**
-	 * 공연장의 구역 하나의 번호와 이름. 구역 좌석 응답이 구역의 번호와 이름만 쓰므로, 공연장의 구역 전체나 좌석 수(@Formula 서브쿼리)를
-	 * 읽지 않으려고 두 값만 읽는다. 공연장 번호를 함께 걸어서 다른 공연장의 구역 번호로는 찾지 못한다.
-	 */
+	/** 구역 좌석 응답이 번호와 이름만 쓰므로 두 값만 읽는다. 공연장 번호를 함께 걸어서 다른 공연장의 구역 번호로는 찾지 못한다. */
 	@Query("""
 		SELECT z.id AS id, z.name AS name
 		FROM VenueZone z
@@ -261,7 +238,7 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		""")
 	List<ZoneSeat> findScheduleSeats(@Param("scheduleId") Long scheduleId, @Param("zoneId") Long zoneId);
 
-	/** 공연장의 구역 여러 개의 번호와 이름(PFM-05). findZoneName 과 같이 공연장 번호를 걸어서 다른 공연장의 구역은 나오지 않는다. */
+	/** findZoneName 과 같이 공연장 번호를 걸어서 다른 공연장의 구역은 나오지 않는다. */
 	@Query("""
 		SELECT z.id AS id, z.name AS name
 		FROM VenueZone z
@@ -270,11 +247,7 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		""")
 	List<ZoneName> findZoneNames(@Param("zoneIds") List<Long> zoneIds, @Param("venueId") Long venueId);
 
-	/**
-	 * 회차의 여러 구역 판매 좌석을 한 번에 읽는다(PFM-05). 읽는 값과 정렬은 findScheduleSeats 와 같고, 어느 구역인지 알도록 구역 번호를 더 읽는다.
-	 * 구역마다 따로 부르면 구역 수만큼 요청·쿼리가 나가서, 좌석 화면이 함께 보여 주는 구역(최대 4개)을 IN 으로 묶는다.
-	 * idx_schedule_seat_zone_status (schedule_id, zone_id, status) 를 탄다.
-	 */
+	/** 읽는 값과 정렬은 findScheduleSeats 와 같고 구역 번호를 더 읽는다. 구역마다 따로 부르면 구역 수만큼 요청·쿼리가 나가서, 좌석 화면이 함께 보여 주는 구역(최대 4개)을 IN 으로 묶는다. idx_schedule_seat_zone_status (schedule_id, zone_id, status) 를 탄다. */
 	@Query("""
 		SELECT new com.squirrel.tickting.domain.performance.infra.repository.UserPerformanceRepository$ZoneSeatRow(
 		       seat.zoneId, seat.id, seat.status, vs.rowLabel, vs.seatNumber, vs.sortOrder)
@@ -286,7 +259,6 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		""")
 	List<ZoneSeatRow> findScheduleSeatsByZones(@Param("scheduleId") Long scheduleId, @Param("zoneIds") List<Long> zoneIds);
 
-	/** 구역별 판매 가능 좌석 수 쿼리의 결과 한 줄 */
 	interface ZoneRemaining {
 
 		Long getZoneId();
@@ -294,7 +266,6 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		Long getRemaining();
 	}
 
-	/** 구역 번호·이름 쿼리의 결과 */
 	interface ZoneName {
 
 		Long getId();
@@ -302,19 +273,14 @@ public interface UserPerformanceRepository extends Repository<Performance, Long>
 		String getName();
 	}
 
-	// ====================================================================================
-	// record 프로젝션 (SELECT new ...). 위의 인터페이스 프로젝션과 받는 방식이 달라서 구분해 아래에 둔다.
-	// 별칭(AS)이 아니라 생성자 인자의 순서와 타입으로 맞춘다. 행마다 프록시를 만들지 않는다.
-	// ====================================================================================
 
-	/** 구역 좌석 쿼리의 결과 한 줄. 필드 순서는 findScheduleSeats 의 SELECT new 인자 순서와 같다. */
+	/** 필드 순서는 findScheduleSeats 의 SELECT new 인자 순서와 같다. */
 	record ZoneSeat(Long seatId, SeatStatus status, String rowLabel, String seatNumber, Integer sortOrder) {
 	}
 
-	/** 여러 구역 좌석 쿼리의 결과 한 줄. 필드 순서는 findScheduleSeatsByZones 의 SELECT new 인자 순서와 같다. */
+	/** 필드 순서는 findScheduleSeatsByZones 의 SELECT new 인자 순서와 같다. */
 	record ZoneSeatRow(Long zoneId, Long seatId, SeatStatus status, String rowLabel, String seatNumber, Integer sortOrder) {
 
-		/** 구역 하나의 좌석 응답(PFM-04)과 같은 모양으로 만든다. */
 		public ZoneSeat toZoneSeat() {
 			return new ZoneSeat(seatId, status, rowLabel, seatNumber, sortOrder);
 		}

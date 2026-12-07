@@ -2,7 +2,7 @@ package com.squirrel.tickting.domain.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.squirrel.tickting.domain.payment.facade.RefundRetryFacade;
+import com.squirrel.tickting.domain.payment.facade.RefundFacade;
 import com.squirrel.tickting.domain.payment.gateway.MockPaymentGateway;
 import com.squirrel.tickting.domain.payment.gateway.MockPaymentGateway.CancelCall;
 import com.squirrel.tickting.support.IntegrationTestSupport;
@@ -32,7 +32,7 @@ class RefundRetryTest extends IntegrationTestSupport {
 	private static final int AMOUNT = 156000;
 
 	@Autowired
-	RefundRetryFacade refundRetryFacade;
+	RefundFacade refundFacade;
 
 	@Autowired
 	MockPaymentGateway gateway;
@@ -76,7 +76,7 @@ class RefundRetryTest extends IntegrationTestSupport {
 	void retriesFailedRefund() {
 		Long refundId = refund("pay_ok", "FAILED", 0, sixMinutesAgo);
 
-		int retried = refundRetryFacade.retryDue(now);
+		int retried = refundFacade.retryDue(now);
 
 		assertThat(retried).isEqualTo(1);
 		assertThat(gateway.cancelCalls()).containsExactly(new CancelCall("pay_ok", AMOUNT, "key-pay_ok"));
@@ -94,7 +94,7 @@ class RefundRetryTest extends IntegrationTestSupport {
 		Long exhausted = refund("pay_exhausted", "FAILED", 3, sixMinutesAgo);
 		Long waiting = refund("pay_waiting", "PROCESSING", 0, now.minusSeconds(10));
 
-		int retried = refundRetryFacade.retryDue(now);
+		int retried = refundFacade.retryDue(now);
 
 		assertThat(retried).isZero();
 		assertThat(gateway.cancelCalls()).isEmpty();
@@ -108,7 +108,7 @@ class RefundRetryTest extends IntegrationTestSupport {
 	void stopsAfterMaxRetries() {
 		Long refundId = refund("refund_unavailable_pay", "FAILED", 2, sixMinutesAgo);
 
-		refundRetryFacade.retryDue(now);
+		refundFacade.retryDue(now);
 
 		Map<String, Object> row = row(refundId);
 		assertThat(row.get("status")).isEqualTo("FAILED");
@@ -116,7 +116,7 @@ class RefundRetryTest extends IntegrationTestSupport {
 		assertThat((String) row.get("fail_reason")).startsWith("환불 결과를 알 수 없음");
 		assertThat(gateway.cancelCalls()).hasSize(1);
 
-		int retriedLater = refundRetryFacade.retryDue(now.plusMinutes(6));
+		int retriedLater = refundFacade.retryDue(now.plusMinutes(6));
 
 		assertThat(retriedLater).isZero();
 		assertThat(gateway.cancelCalls()).hasSize(1);
@@ -127,7 +127,7 @@ class RefundRetryTest extends IntegrationTestSupport {
 	void confirmsStaleProcessingRefund() {
 		Long refundId = refund("pay_stale", "PROCESSING", 3, sixMinutesAgo);
 
-		refundRetryFacade.retryDue(now);
+		refundFacade.retryDue(now);
 
 		assertThat(gateway.cancelCalls()).containsExactly(new CancelCall("pay_stale", AMOUNT, "key-pay_stale"));
 		assertThat(row(refundId)).containsEntry("status", "DONE").containsEntry("retry_count", 4);
@@ -145,7 +145,7 @@ class RefundRetryTest extends IntegrationTestSupport {
 			for (int i = 0; i < threads; i++) {
 				results.add(executor.submit(() -> {
 					start.await();
-					return refundRetryFacade.retryDue(now);
+					return refundFacade.retryDue(now);
 				}));
 			}
 			start.countDown();

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { GENRE_COLOR, GENRE_LABEL } from "@/lib/format";
 import type { ApiError } from "@/lib/api";
 import type { Genre } from "@/lib/types";
+import { SpotArt } from "@/components/spot-art";
 
 // 포스터가 없거나 불러오지 못하면 장르 색 단색 타일에 제목을 보여 준다.
 // 색은 제목이 아니라 장르마다 하나로 고정해야 목록이 산만하지 않다.
@@ -95,8 +96,57 @@ export function ListSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="py-16 text-center text-sm text-muted">{children}</p>;
+export function Empty({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-16 text-center text-sm text-muted">
+      <SpotArt name="empty" className="size-14" />
+      <p>{children}</p>
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+// 로그인·가입·비밀번호 찾기 화면의 공통 카드. 로고·제목·설명을 카드 머리에 두어 화면마다 같은 모양으로 보이게 한다.
+export function AuthCard({
+  title,
+  sub,
+  wide = false,
+  footer,
+  children,
+}: {
+  title: string;
+  sub?: React.ReactNode;
+  // 가입처럼 입력칸이 많은 화면은 조금 넓게 쓴다
+  wide?: boolean;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`mx-auto w-full ${wide ? "max-w-[520px]" : "max-w-[420px]"}`}>
+      <div className="card p-7 shadow-[0_12px_40px_rgba(25,27,33,0.06)] sm:p-9">
+        <div className="mb-8 text-center">
+          <h1 className="text-2xl font-bold">{title}</h1>
+          {sub && <p className="mt-2 text-sm leading-relaxed text-secondary">{sub}</p>}
+        </div>
+        {children}
+      </div>
+      {footer && (
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-muted">
+          {footer}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 긴 입력 화면(가입 등)을 "계정 정보 / 본인 정보 / 약관"처럼 묶는 구역. 첫 구역 위에는 선을 긋지 않는다.
+export function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4 border-t border-line pt-6 first:border-t-0 first:pt-0">
+      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+      {children}
+    </section>
+  );
 }
 
 export function ErrorBox({ error, onRetry }: { error: ApiError; onRetry?: () => void }) {
@@ -153,7 +203,7 @@ export function PageTitle({ title, sub }: { title: string; sub?: string }) {
   return (
     <div className="mb-8">
       <h1 className="text-3xl leading-tight font-semibold">{title}</h1>
-      {sub && <p className="mt-3 text-secondary">{sub}</p>}
+      {sub && <p className="mt-2 text-secondary">{sub}</p>}
     </div>
   );
 }

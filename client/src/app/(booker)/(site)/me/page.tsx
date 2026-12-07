@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, api, useApi } from "@/lib/api";
 import { clearAccount, loginHrefHere } from "@/lib/auth";
-import { dateText } from "@/lib/format";
+import { dateText, phoneText } from "@/lib/format";
 import type { UserMe } from "@/lib/types";
 import { ImageUpload } from "@/components/image-upload";
 import { PasswordChangeForm } from "@/components/password-change-form";
@@ -167,7 +167,7 @@ export default function MePage() {
               ["이메일", data.email],
               ["이름", data.name],
               ["닉네임", data.nickname],
-              ["휴대폰", data.phone],
+              ["휴대폰", phoneText(data.phone)],
               ["가입일", dateText(data.createdAt)],
             ].map(([label, value]) => (
               <div key={label} className="flex justify-between gap-4 px-6 py-4">

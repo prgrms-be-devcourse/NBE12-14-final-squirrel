@@ -81,29 +81,22 @@ inquiry (문의 1건 = 1행, 첨부 사진 주소는 image_urls 컬럼에 JSON �
 ## 3. 코드 구조
 
 ```
-domain/inquiry
-  controller/UserInquiryController   예매자 API (/api/v1/inquiries)
-  controller/SellerInquiryController 판매자 API (/api/v1/seller/inquiries)
-  facade/UserInquiryFacade           작성: 예매(내 예매인가) + 회원(이름·이메일) + 문의(저장), 수정: 예매 + 문의
-  facade/SellerInquiryFacade         작성: 판매자 계정(이름·이메일) + 문의(저장)
-  service/InquiryService             문의·이력 저장과 조회 (자기 도메인만)
-  dto/UserInquiryRequest, UserInquiryResponse, SellerInquiryRequest, SellerInquiryResponse
+  controller/InquiryController       예매자(/api/v1/inquiries)·판매자(/api/v1/seller/inquiries)·관리자(/api/v1/admin/inquiries) API 한 파일, 역할은 구역으로 나눔
+  service/InquiryService             문의·이력 저장과 조회. 작성자 이름·이메일과 내 예매 확인은 다른 도메인의 repository 로 읽는다
+  dto/InquiryRequest, InquiryResponse, AdminInquiryResponse   (예매자·판매자는 한 파일, 관리자 응답은 이력까지 담아 따로)
   infra/entity/Inquiry, InquiryHistory
   type/InquiryStatus, InquiryCategory, InquiryAction
 global/exception/code/InquiryExceptionCode
-
-domain/admin
-  controller/AdminInquiryController  관리자 API (/api/v1/admin/inquiries), InquiryService 를 바로 부른다
   dto/AdminInquiryRequest, AdminInquiryResponse
 ```
 
-- 작성·수정은 여러 도메인을 읽고 써서 파사드가 순서대로 부른다. 삭제·목록·상세는 문의만 다루고, 예매 번호·공연 제목은 문의의 **읽기 전용 연관**(`Inquiry → Booking`)에서 꺼낸다.
+- 작성·수정은 서비스가 예매·회원 repository 로 읽어 확인하고 문의에 쓴다(파사드 없음). 삭제·목록·상세는 문의만 다루고, 예매 번호·공연 제목은 문의의 **읽기 전용 연관**(`Inquiry → Booking`)에서 꺼낸다.
 - "내 것인가"는 작성자 종류 + 번호를 조회 조건에 넣어 거른다. 남의 문의는 403이 아니라 **404**다.
 - **수정·삭제와 답변이 겹칠 때**: 서비스가 먼저 상태를 확인(답변 완료면 409 `INQUIRY002`)한 뒤, `UPDATE … WHERE status = 'WAITING' AND deleted_at IS NULL`로 바꾼다. 확인과 UPDATE 사이에 답변이 끝나면 바뀐 행이 0이라 409다. 먼저 커밋한 쪽만 성공하므로 "수정된 내용에 답변이 달렸는데 답변은 옛 내용을 보고 쓴 것"이 생기지 않는다. 관리자 답변도 같은 조건(`answerIfWaiting`)으로 바꿔서, 수정·삭제·답변 중 먼저 커밋한 하나만 성공한다. 두 관리자가 동시에 답변해도 같다. Redis 락은 쓰지 않았다. 여러 자원을 한꺼번에 바꾸는 흐름이 아니라 행 하나의 상태 조건으로 충분해서다.
 - 수정은 내용을 통째로 바꾼다(PUT). 같은 작성자가 두 화면에서 동시에 고치면 나중 요청이 이긴다. 두 수정 모두 이력에 남아서 따로 막지 않았다.
-- 관리자 API는 팀 규칙대로 `domain/admin`에 컨트롤러·DTO를 두고 로직은 `InquiryService`가 맡는다. 문의 한 도메인만 바꿔서 파사드는 없다. 상세·답변 응답은 예매(읽기 전용 연관)를 꺼내야 해서, 컨트롤러가 넘긴 변환(`AdminInquiryResponse.Detail::of`)을 서비스가 트랜잭션 안에서 부른다. (관리자 예매 상세와 같은 방식, 서비스가 관리자 DTO를 모른다)
+- 관리자 API도 문의 도메인(`domain/inquiry`)의 `InquiryController` 관리자 구역에 두고 로직은 `InquiryService`가 맡는다. 문의 한 도메인만 바꿔서 파사드는 없다. 상세·답변 응답은 예매(읽기 전용 연관)를 꺼내야 해서, 컨트롤러가 넘긴 변환(`AdminInquiryResponse.Detail::of`)을 서비스가 트랜잭션 안에서 부른다. (관리자 예매 상세와 같은 방식, 서비스가 관리자 DTO를 모른다)
 - 관리자 목록은 문의 행의 값(복사한 이름·이메일)만 보여 줘서 연관을 읽지 않는다. 목록·개수 쿼리 두 번으로 끝나고 항목마다 쿼리가 나가지 않는다.
-- 판매자 API는 같은 도메인에 `SellerInquiryController`로 둔다. 컨트롤러·DTO·파사드는 경로와 권한, 받는 값(판매자는 예매를 고르지 않음), 읽는 도메인이 달라 역할별로 나눴다. 작성 규칙(유형 확인 → 답변 대기로 저장 → 작성 이력)과 "내가 쓴 문의" 조회는 `InquiryService`의 공통 private 메서드 하나를 예매자·판매자가 함께 써서 규칙이 어긋나지 않게 했다. 유형·작성 결과·사진은 모양이 같아 예매자 DTO의 record를 함께 쓴다.
+- 판매자 API도 같은 `InquiryController`의 판매자 구역에 둔다. 요청 DTO는 받는 값(판매자는 예매를 고르지 않음)이 달라 `SellerCreate`·`SellerUpdate`로, 목록·상세 응답은 읽는 값이 달라 `SellerSummary`·`SellerDetail`로 나눴다. 작성 규칙(유형 확인 → 답변 대기로 저장 → 작성 이력)과 "내가 쓴 문의" 조회는 `InquiryService`의 공통 private 메서드 하나를 예매자·판매자가 함께 써서 규칙이 어긋나지 않게 했다. 유형·작성 결과·사진은 모양이 같아 예매자 DTO의 record를 함께 쓴다.
 - 판매자 문의는 **같은 사업체의 대표·담당자가 함께 본다**(사업체 번호로 거름). 다른 사업체의 문의는 404다. 수정·삭제는 작성자 본인만 한다(같은 사업체의 다른 계정도 404). 보기를 사업체 단위로 열어 둔 것은 담당자가 바뀌어도 이어서 확인하려는 것이고, 남이 쓴 내용을 고치면 누가 무엇을 물었는지가 흐려져서 고치기는 본인으로 막았다. 수정·삭제는 예매자와 같은 공통 메서드(내가 쓴 답변 대기 문의만, 조건부 UPDATE, 이력)를 쓴다.
 
 ## 4. PR 순서

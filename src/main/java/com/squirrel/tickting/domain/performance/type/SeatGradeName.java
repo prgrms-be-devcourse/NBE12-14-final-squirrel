@@ -18,15 +18,11 @@ public enum SeatGradeName {
 	C,
 	/** OP석(오케스트라 피트 위 좌석) */
 	OP,
-	/** 시야제한석 */
 	VIEW_LIMITED,
 	/** 전석. 다른 등급과 함께 구역에 지정할 수 없다. (함께 보이면 "전석"이 틀린 말이 된다) */
 	ALL,
-	/** 스탠딩석 */
 	STANDING,
-	/** VIP 스탠딩석 */
 	VIP_STANDING,
-	/** 지정석 */
 	RESERVED;
 
 	/**

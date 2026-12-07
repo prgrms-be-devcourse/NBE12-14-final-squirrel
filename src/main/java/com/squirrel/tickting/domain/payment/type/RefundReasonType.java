@@ -11,15 +11,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum RefundReasonType {
 
-	/** 본인 취소 */
 	USER_CANCEL("고객 요청 취소"),
-	/** 공연·회차 취소 */
 	PERFORMANCE_CANCEL("공연 취소"),
-	/** 연기로 인한 취소 */
 	POSTPONE_CANCEL("공연 연기로 인한 취소"),
 	/** 시스템 자동 처리 (결제 불일치 보정 등) */
 	SYSTEM("시스템 자동 환불"),
-	/** 관리자 처리 */
 	ADMIN("관리자 환불");
 
 	private final String gatewayReason;

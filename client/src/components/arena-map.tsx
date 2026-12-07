@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, ArrowUp, Check } from "lucide-react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/lib/api";
 import { gradeLabel, gradeMapColor, won } from "@/lib/format";
 import { PITCH, type SeatGrid, boundsOf, gridZoneSeats, shapeCenter } from "@/lib/seat-layout";
@@ -34,6 +34,8 @@ const PANEL_CHROME = 24 + 24 + 2;
 const LEGEND_SPACE = 48;
 // 구역마다 섞어 넣는 함정 좌석 수. 사람에게는 보이지 않고 DOM 에만 있다.
 const DECOYS_PER_ZONE = 2;
+// 예매자 화면에서 좌석 칸 위(또는 옆)에 붙는 STAGE 띠의 두께와 좌석까지의 간격(px)
+const STAGE_BAND = 14 + 6;
 
 // 도면에 없는 구역(DB 에는 있는데 도면에 이름이 없는 구역)을 보여 줄 때 쓰는 임시 모양
 const FALLBACK_SHAPE = (name: string): ZoneShape => ({
@@ -50,6 +52,9 @@ export type ArenaMapMode = {
   seatLook: (seat: Seat) => { pickable: boolean; className: string; note: string };
   zoneStatus: (zone: Zone) => { text: string; dimmed: boolean };
   legend: React.ReactNode;
+  // 예매자 화면만 켠다: 좌석을 등급 색으로 칠하고, 고른 좌석에 체크, 좌석 말풍선, STAGE 띠, 전체 지도의 남은 좌석 수를 보여 준다.
+  // 판매자 보류석 화면은 보류석을 주황으로 구분해야 해서 등급 색을 섞지 않는다.
+  decorated?: boolean;
 };
 
 const BOOKER_MODE: ArenaMapMode = {
@@ -63,6 +68,7 @@ const BOOKER_MODE: ArenaMapMode = {
   zoneStatus: (zone) =>
     zone.remaining === 0 ? { text: "매진", dimmed: true } : { text: `${zone.remaining}석 남음`, dimmed: false },
   legend: <Legend />,
+  decorated: true,
 };
 
 type Props = {
@@ -77,16 +83,50 @@ type Props = {
   // 주면 화면을 클릭하는 매크로를 막는다. 좌석을 그리는 순서를 섞고, 보이지 않는 함정 좌석을 섞어 넣는다.
   // 좌석 번호를 그대로 주는 API 를 직접 부르는 매크로는 막지 못한다. 판매자 보류석 화면은 쓰지 않는다.
   guard?: { onDecoy: () => void };
+  // 전체 지도에서 강조할 등급. 다른 등급 구역은 흐리게 그린다. 예매 화면의 오른쪽 등급 목록과 함께 쓴다.
+  focusGrade?: string | null;
+  onFocusGrade?: (grade: string | null) => void;
 };
 
-export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, pickedIds, onToggle, version, guard }: Props) {
+export function ArenaMap({
+  mode = BOOKER_MODE,
+  layout,
+  zones,
+  scheduleId,
+  pickedIds,
+  onToggle,
+  version,
+  guard,
+  focusGrade = null,
+  onFocusGrade,
+}: Props) {
   // 좌석 화면의 기준 구역(사용자가 누른 구역). null 이면 전체 지도다.
   const [center, setCenter] = useState<string | null>(null);
+  // 전체 지도에서 마우스를 올린(또는 키보드로 고른) 구역의 안내 카드. x·y 는 지도 상자 안의 px 이다.
+  const [hover, setHover] = useState<{ name: string; x: number; y: number } | null>(null);
+  const mapBoxRef = useRef<HTMLDivElement>(null);
+  const showZoneCard = (name: string, el: SVGGElement) => {
+    const box = mapBoxRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const r = el.getBoundingClientRect();
+    // 카드가 지도 밖으로 나가지 않게 가운데 자리를 양 끝에서 안쪽으로 당긴다
+    const x = Math.min(Math.max(r.left + r.width / 2 - box.left, 110), box.width - 110);
+    setHover({ name, x, y: r.top - box.top });
+  };
+  // 좌석 화면을 보다가 등급을 누르면 그 등급 구역이 보이도록 전체 지도로 돌아간다.
+  const [seenFocus, setSeenFocus] = useState(focusGrade);
+  if (seenFocus !== focusGrade) {
+    setSeenFocus(focusGrade);
+    setCenter(null);
+  }
 
   const zoneByName = useMemo(() => new Map(zones.map((z) => [z.name, z])), [zones]);
   const shapeOf = (name: string): ZoneShape => layout.zones[name] ?? FALLBACK_SHAPE(name);
   const unmapped = zones.filter((z) => !layout.zones[z.name]);
-  const open = (name: string) => setCenter(name);
+  const open = (name: string) => {
+    setHover(null);
+    setCenter(name);
+  };
 
   if (center) {
     // 묶음 중 판매하는 구역만 고른다. 누른 구역은 항상 들어간다.
@@ -114,27 +154,113 @@ export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, picked
   }
 
   const [vx, vy, vw, vh] = layout.viewBox;
+  const rich = mode.decorated === true;
+  const stage = layout.decorations.find((d) => d.label === "STAGE");
+  const hovered = hover ? zoneByName.get(hover.name) : undefined;
   return (
     <section>
       <h2 className="mb-3 font-semibold">구역</h2>
-      <div className="card bg-deep p-2">
-        <svg viewBox={`${vx} ${vy} ${vw} ${vh}`} className="w-full" role="group" aria-label="구역 지도">
-          {layout.decorations.map((d, i) => (
-            <g key={i}>
-              <rect x={d.x} y={d.y} width={d.width} height={d.height} rx={d.rx ?? 0} fill="#c9cedb" />
-              {d.label && (
-                <text x={d.x + d.width / 2} y={d.y + d.height / 2 + 5} textAnchor="middle" fontSize={d.label === "STAGE" ? 18 : 11} fontWeight={500} fill="#ffffff">
-                  {d.label}
-                </text>
-              )}
-            </g>
+      <div ref={mapBoxRef} className="card relative bg-deep p-2">
+        <svg
+          viewBox={`${vx} ${vy} ${vw} ${vh}`}
+          className={`w-full ${rich ? "arena-map-rich" : ""}`}
+          role="group"
+          aria-label="구역 지도"
+        >
+          <defs>
+            <pattern id="arena-soldout" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="3" height="8" fill="#ffffff" opacity=".45" />
+            </pattern>
+            <linearGradient id="arena-stage" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#6b7189" />
+              <stop offset="1" stopColor="#585d74" />
+            </linearGradient>
+            {/* 구역 위쪽을 살짝 밝게 해서 평평한 색면이 블록처럼 보이게 한다 */}
+            <linearGradient id="arena-sheen" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#ffffff" stopOpacity=".14" />
+              <stop offset=".55" stopColor="#ffffff" stopOpacity="0" />
+            </linearGradient>
+            <radialGradient id="arena-glow">
+              <stop offset="0" stopColor="#ffffff" stopOpacity=".7" />
+              <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          {/* 무대 쪽 바닥이 밝게: 조명이 무대 앞으로 퍼지는 느낌을 주고 시선을 무대로 모은다 */}
+          {rich && stage && (
+            <ellipse
+              cx={stage.x + stage.width / 2}
+              cy={stage.y + stage.height}
+              rx={Math.max(stage.width * 1.4, vw * 0.45)}
+              ry={vh * 0.42}
+              fill="url(#arena-glow)"
+            />
+          )}
+          {rich && floorDividers(layout, zones).map((y) => (
+            <line key={y} x1={vx + 70} x2={vx + vw - 10} y1={y} y2={y} className="arena-floor-line" />
           ))}
+          {layout.decorations.map((d, i) => {
+            if (!rich) {
+              return (
+                <g key={i}>
+                  <rect x={d.x} y={d.y} width={d.width} height={d.height} rx={d.rx ?? 0} fill="#c9cedb" />
+                  {d.label && (
+                    <text x={d.x + d.width / 2} y={d.y + d.height / 2 + 5} textAnchor="middle" fontSize={d.label === "STAGE" ? 18 : 11} fontWeight={500} fill="#ffffff">
+                      {d.label}
+                    </text>
+                  )}
+                </g>
+              );
+            }
+            const floor = d.label !== undefined && /층$/.test(d.label);
+            // 이름 없는 도형(돌출 무대·리프트)은 무대의 일부라 무대 색으로 칠한다. FOH 같은 다른 이름표는 무대와 구분되는 회색이다.
+            const stagePart = d.label === "STAGE" || d.label === undefined;
+            if (floor) {
+              return (
+                <g key={i}>
+                  <rect x={d.x - 4} y={d.y} width={d.width + 8} height={d.height} rx={d.height / 2} className="arena-floor-pill" />
+                  <text x={d.x + d.width / 2} y={d.y + d.height / 2 + 4} className="arena-floor-text">
+                    {d.label}
+                  </text>
+                </g>
+              );
+            }
+            return (
+              <g key={i}>
+                <rect
+                  x={d.x}
+                  y={d.y}
+                  width={d.width}
+                  height={d.height}
+                  rx={d.rx ?? 0}
+                  fill={stagePart ? "url(#arena-stage)" : "#9aa1b2"}
+                  className={stagePart ? "arena-stage" : undefined}
+                />
+                {d.label && (
+                  <text
+                    x={d.x + d.width / 2}
+                    y={d.y + d.height / 2 + (d.label === "STAGE" ? 6 : 4)}
+                    textAnchor="middle"
+                    fontSize={d.label === "STAGE" ? 16 : 10}
+                    fontWeight={500}
+                    letterSpacing={d.label === "STAGE" ? 3 : 1}
+                    fill="#ffffff"
+                  >
+                    {d.label}
+                  </text>
+                )}
+              </g>
+            );
+          })}
           {Object.entries(layout.zones).map(([name, shape]) => {
             const zone = zoneByName.get(name);
             if (!zone) return null;
             const unsold = zone.price === null;
             const { text, dimmed } = mode.zoneStatus(zone);
             const [cx, cy] = centroid(shape.points);
+            const soldOut = !unsold && zone.remaining === 0;
+            const faded = focusGrade !== null && zone.grade !== focusGrade;
+            // 남은 좌석 수는 판매하는 구역에만 이름 아래에 붙인다
+            const badge = mode.decorated && !unsold ? (soldOut ? "매진" : `${zone.remaining}석`) : null;
             return (
               <g
                 key={name}
@@ -144,6 +270,10 @@ export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, picked
                 className="arena-zone"
                 data-disabled={unsold || undefined}
                 onClick={() => !unsold && open(name)}
+                onMouseEnter={rich ? (e) => showZoneCard(name, e.currentTarget) : undefined}
+                onMouseLeave={rich ? () => setHover(null) : undefined}
+                onFocus={rich ? (e) => showZoneCard(name, e.currentTarget) : undefined}
+                onBlur={rich ? () => setHover(null) : undefined}
                 onKeyDown={(e) => {
                   if ((e.key === "Enter" || e.key === " ") && !unsold) {
                     e.preventDefault();
@@ -151,30 +281,83 @@ export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, picked
                   }
                 }}
               >
-                <title>
-                  {name}
-                  {unsold ? " · 판매 제외" : ` · ${gradeLabel(zone.grade)} ${won(zone.price!)} · ${text}`}
-                </title>
+                {!rich && (
+                  <title>
+                    {name}
+                    {unsold ? " · 판매 제외" : ` · ${gradeLabel(zone.grade)} ${won(zone.price!)} · ${text}`}
+                  </title>
+                )}
                 <polygon
                   points={shape.points.map((p) => p.join(",")).join(" ")}
                   fill={unsold ? "#aab0bf" : gradeMapColor(zone.grade)}
-                  opacity={dimmed ? 0.4 : 1}
+                  opacity={faded ? 0.18 : dimmed ? 0.4 : 1}
                 />
-                <text x={cx} y={cy + 5} className="arena-zone-label">
+                {rich && !faded && (
+                  <polygon points={shape.points.map((p) => p.join(",")).join(" ")} fill="url(#arena-sheen)" className="arena-zone-sheen" />
+                )}
+                {mode.decorated && soldOut && (
+                  <polygon points={shape.points.map((p) => p.join(",")).join(" ")} fill="url(#arena-soldout)" className="arena-zone-sheen" />
+                )}
+                <text x={cx} y={badge ? cy - 1 : cy + 5} className="arena-zone-label" style={{ opacity: faded ? 0.6 : 1 }}>
                   {shape.label}
                 </text>
+                {badge && (
+                  <text x={cx} y={cy + 13} className="arena-zone-badge" style={faded ? { opacity: 0.55 } : undefined}>
+                    {badge}
+                  </text>
+                )}
               </g>
             );
           })}
         </svg>
+        {hover && hovered && (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute z-20 w-max max-w-56 -translate-x-1/2 -translate-y-full rounded-xl bg-foreground px-3.5 py-2.5 text-xs text-white shadow-lg"
+            style={{ left: hover.x, top: hover.y - 8 }}
+          >
+            <p className="text-sm font-semibold">{hover.name}</p>
+            {hovered.price === null ? (
+              <p className="mt-0.5 text-white/70">판매하지 않는 구역</p>
+            ) : (
+              <>
+                <p className="mt-0.5 flex items-center gap-1.5">
+                  <i className="size-2 rounded-full" style={{ backgroundColor: gradeMapColor(hovered.grade) }} />
+                  {gradeLabel(hovered.grade)} {won(hovered.price)} · {mode.zoneStatus(hovered).text}
+                </p>
+                <p className="mt-1 text-white/60">눌러서 좌석 보기</p>
+              </>
+            )}
+          </div>
+        )}
       </div>
       <div className="mt-3 flex flex-wrap gap-4 text-xs text-secondary">
-        {gradesIn(zones).map((grade) => (
-          <span key={grade} className="inline-flex items-center gap-2">
-            <i className="size-3 rounded-sm" style={{ backgroundColor: gradeMapColor(grade) }} />
-            {gradeLabel(grade)} {won(zones.find((z) => z.grade === grade)?.price ?? 0)}
-          </span>
-        ))}
+        {gradesIn(zones).map((grade) => {
+          const content = (
+            <>
+              <i className="size-3 rounded-sm" style={{ backgroundColor: gradeMapColor(grade) }} />
+              {gradeLabel(grade)} {won(zones.find((z) => z.grade === grade)?.price ?? 0)}
+            </>
+          );
+          // 등급을 누르면 그 등급 구역만 진하게 보여 주고, 다시 누르면 모두 보여 준다
+          return onFocusGrade ? (
+            <button
+              key={grade}
+              type="button"
+              aria-pressed={focusGrade === grade}
+              className={`inline-flex items-center gap-2 rounded-full px-2 py-1 transition-colors duration-150 hover:bg-raised ${
+                focusGrade === grade ? "bg-raised font-semibold text-foreground" : ""
+              }`}
+              onClick={() => onFocusGrade(focusGrade === grade ? null : grade)}
+            >
+              {content}
+            </button>
+          ) : (
+            <span key={grade} className="inline-flex items-center gap-2">
+              {content}
+            </span>
+          );
+        })}
       </div>
       {unmapped.length > 0 && (
         <div className="mt-4">
@@ -194,6 +377,21 @@ export function ArenaMap({ mode = BOOKER_MODE, layout, zones, scheduleId, picked
   );
 }
 
+// 층 사이 구분선의 높이들. 층마다 구역이 차지하는 위아래 끝을 구하고, 위층의 아래 끝과 아래층의 위 끝 사이 가운데에 긋는다.
+// 층 이름(zone.floor)을 모르는 도면(콘서트장처럼 한 층)은 선이 생기지 않는다.
+function floorDividers(layout: VenueLayout, zones: Zone[]): number[] {
+  const spans = new Map<string, { top: number; bottom: number }>();
+  for (const zone of zones) {
+    const shape = layout.zones[zone.name];
+    if (!shape || !zone.floor) continue;
+    const { y0, y1 } = boundsOf(shape.points);
+    const span = spans.get(zone.floor);
+    spans.set(zone.floor, span ? { top: Math.min(span.top, y0), bottom: Math.max(span.bottom, y1) } : { top: y0, bottom: y1 });
+  }
+  const sorted = [...spans.values()].sort((a, b) => a.top - b.top);
+  return sorted.slice(1).flatMap((span, i) => (span.top > sorted[i].bottom ? [Math.round((sorted[i].bottom + span.top) / 2)] : []));
+}
+
 function gradesIn(zones: Zone[]): string[] {
   const seen = new Set<string>();
   for (const z of zones) if (z.grade) seen.add(z.grade);
@@ -207,14 +405,22 @@ function Legend() {
   return (
     <div className="mt-3 flex flex-wrap gap-5 text-xs text-secondary">
       <span className="inline-flex items-center gap-2">
-        <i className="size-3 rounded-full bg-muted/50" />
-        선택 가능
+        {/* 선택 가능한 좌석은 등급 색이라 대표 색 몇 개를 겹쳐 보여 준다 */}
+        <span className="flex -space-x-1">
+          {["VIP", "R", "S"].map((g) => (
+            <i key={g} className="size-3 rounded-full ring-2 ring-[var(--surface)]" style={{ backgroundColor: gradeMapColor(g) }} />
+          ))}
+        </span>
+        선택 가능(등급 색)
       </span>
       <span className="inline-flex items-center gap-2">
-        <i className="size-3 rounded-full bg-accent" />내 선택
+        <i className="flex size-3 items-center justify-center rounded-full bg-foreground">
+          <Check size={8} strokeWidth={4} className="text-white" />
+        </i>
+        내 선택
       </span>
       <span className="inline-flex items-center gap-2">
-        <i className="size-3 rounded-full bg-muted/15" />
+        <i className="size-3 rounded-full bg-[#e6e8ee]" />
         선택 불가
       </span>
     </div>
@@ -270,7 +476,8 @@ function pickCells(center: string, names: string[], shapeOf: (name: string) => Z
 const STAGE_ARROW = { up: ArrowUp, left: ArrowLeft, right: ArrowRight } as const;
 
 type Fit = { lines: string[][]; seat: number };
-type Dims = { cols: number; rows: number };
+// band: STAGE 띠가 칸에 더하는 너비(옆 띠)·높이(위 띠)(px)
+type Dims = { cols: number; rows: number; bandX: number; bandY: number };
 
 // 고른 구역들을 어떻게 줄 세울지 몇 가지를 해 보고, 모두 스크롤 없이 들어가면서 좌석이 가장 커지는 것을 고른다.
 //  - 한 줄에 모두 / 도면의 줄 그대로 / 구역마다 한 줄 / (4개면) 두 개씩 두 줄
@@ -285,12 +492,14 @@ function fitLayout(cells: Cells, dims: Map<string, Dims>, width: number, height:
     const byWidth = Math.min(
       ...candidate.map((line) => {
         const cols = line.reduce((sum, name) => sum + (dims.get(name)?.cols ?? 1), 0);
-        return (width - GAP * (line.length - 1) - PANEL_X * line.length) / cols;
+        const bands = line.reduce((sum, name) => sum + (dims.get(name)?.bandX ?? 0), 0);
+        return (width - GAP * (line.length - 1) - PANEL_X * line.length - bands) / cols;
       }),
     );
     // 세로: 줄마다 가장 높은 구역의 (좌석 줄 × 크기 + 칸 머리)의 합이 높이를 넘지 않아야 한다
     const tallest = candidate.reduce((sum, line) => sum + Math.max(...line.map((name) => dims.get(name)?.rows ?? 1)), 0);
-    const byHeight = (height - GAP * (candidate.length - 1) - PANEL_CHROME * candidate.length) / tallest;
+    const bands = candidate.reduce((sum, line) => sum + Math.max(...line.map((name) => dims.get(name)?.bandY ?? 0)), 0);
+    const byHeight = (height - GAP * (candidate.length - 1) - PANEL_CHROME * candidate.length - bands) / tallest;
     const seat = Math.min(byWidth, byHeight, MAX_SEAT_PX);
     if (seat > best.seat) best = { lines: candidate, seat };
   }
@@ -408,7 +617,11 @@ function GroupView({
     : cells.order.filter((_, index) => each[index]?.error);
 
   const dims = new Map(
-    [...grids].map(([name, grid]) => [name, { cols: (grid.width + 4) / PITCH, rows: (grid.height + 4) / PITCH }]),
+    [...grids].map(([name, grid]) => {
+      const band = mode.decorated ? STAGE_BAND : 0;
+      const side = grid.stage !== "up";
+      return [name, { cols: (grid.width + 4) / PITCH, rows: (grid.height + 4) / PITCH, bandX: side ? band : 0, bandY: side ? 0 : band }];
+    }),
   );
   const fit = size && !loading ? fitLayout(cells, dims, size.width, size.height) : null;
 
@@ -488,80 +701,142 @@ function ZonePanel({
   const scale = seat / PITCH;
   const status = mode.zoneStatus(zone);
   const Arrow = STAGE_ARROW[grid.stage];
+  const decorated = mode.decorated === true;
+  const side = decorated && grid.stage !== "up";
+  const sectionRef = useRef<HTMLElement>(null);
+  // 좌석에 마우스를 올리면 띄우는 말풍선. 브라우저 기본 툴팁은 늦게 뜨고 가격을 담지 못한다.
+  // 폰은 누르면 좌석이 골라지면서 말풍선도 남아서 무엇을 골랐는지 보인다.
+  // 문구는 그릴 때 만든다. 좌석을 누르면 "내 선택"이 바로 붙어야 해서다.
+  const [tip, setTip] = useState<{ x: number; y: number; seat: Seat } | null>(null);
+  const showTip = (e: React.MouseEvent<SVGCircleElement>, s: Seat) => {
+    const box = sectionRef.current?.getBoundingClientRect();
+    const dot = e.currentTarget.getBoundingClientRect();
+    if (box) setTip({ x: dot.left + dot.width / 2 - box.left, y: dot.top - box.top, seat: s });
+  };
+  const price = zone.grade ? `${gradeLabel(zone.grade)}${zone.price !== null ? ` ${won(zone.price)}` : ""}` : "";
+  const r = PITCH * SEAT_RADIUS;
+  const titleOf = (s: Seat) => `${name} ${s.row} ${s.number}번`;
+  const noteOf = (s: Seat) => (pickedIds.has(s.seatId) ? " · 내 선택" : mode.seatLook(s).note);
+
+  const band = decorated && (
+    <div
+      aria-hidden
+      className={`flex shrink-0 items-center justify-center rounded-md bg-[#c9cedb] text-[10px] font-semibold tracking-widest text-white ${
+        side ? "w-3.5 self-stretch [writing-mode:vertical-rl]" : "mb-1.5 h-3.5"
+      }`}
+    >
+      STAGE
+    </div>
+  );
+
   return (
     <section
-      className={`card min-w-0 p-3 ${highlighted ? "ring-2 ring-[var(--accent)]" : ""}`}
-      style={{ width: w * scale + PANEL_X, maxWidth: "100%" }}
+      ref={sectionRef}
+      className={`card relative min-w-0 p-3 ${highlighted ? "ring-2 ring-[var(--accent)]" : ""}`}
+      style={{ width: w * scale + PANEL_X + (side ? STAGE_BAND : 0), maxWidth: "100%" }}
       aria-label={`${name} 좌석`}
     >
       <header className="flex h-6 items-center gap-2 overflow-hidden text-sm whitespace-nowrap" title={`${name} ${status.text}`}>
         <i className="size-3 shrink-0 rounded-sm" style={{ backgroundColor: gradeMapColor(zone.grade) }} />
         <span className="font-semibold">{label}구역</span>
-        {zone.grade && (
-          <span className="truncate text-secondary">
-            {gradeLabel(zone.grade)} {zone.price !== null && won(zone.price)}
-          </span>
-        )}
+        {zone.grade && <span className="truncate text-secondary">{price}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted">
-          {status.text} · <Arrow size={12} strokeWidth={1.5} aria-label="무대 쪽" />
-          무대
+          {status.text}
+          {/* 예매자 화면은 STAGE 띠가 방향을 보여 주므로 화살표를 빼고 남은 좌석만 둔다 */}
+          {!decorated && (
+            <>
+              {" · "}
+              <Arrow size={12} strokeWidth={1.5} aria-label="무대 쪽" />
+              무대
+            </>
+          )}
         </span>
       </header>
-      {/* 좌석을 줄이지 않고, 칸보다 넓으면(폰) 이 안에서만 옆으로 넘긴다 */}
-      <div className="overflow-x-auto">
-        <svg
-          viewBox={`${-pad} ${-pad} ${w} ${h}`}
-          width={w * scale}
-          height={h * scale}
-          className="mx-auto block"
-          role="group"
-          aria-label={`${name} 좌석 배치`}
-        >
-          {grid.rowLabels.map((r) => (
-            <text key={r.label} x={r.x} y={r.y} textAnchor={r.anchor} fontSize={6} fill="var(--secondary)">
-              {r.label.replace("열", "")}
-            </text>
-          ))}
-          {grid.seats.map(({ seat: s, x, y }) => {
-            if (isDecoy(s)) {
-              // 진짜 선택 가능한 좌석과 같은 클래스·제목이라 선택자나 문구로는 구별되지 않는다.
-              // 그림 밖(잘리는 자리)에 있고 마우스를 받지 않아서, 사람은 누를 수 없고 스크립트가 직접 보낸 click 이벤트만 닿는다.
+      <div className={side ? `flex gap-1.5 ${grid.stage === "right" ? "flex-row-reverse" : ""}` : ""}>
+        {band}
+        {/* 좌석을 줄이지 않고, 칸보다 넓으면(폰) 이 안에서만 옆으로 넘긴다 */}
+        <div className="min-w-0 flex-1 overflow-x-auto">
+          <svg
+            viewBox={`${-pad} ${-pad} ${w} ${h}`}
+            width={w * scale}
+            height={h * scale}
+            className={`mx-auto block ${decorated ? "arena-seats-tinted" : ""}`}
+            style={decorated ? ({ "--seat-color": gradeMapColor(zone.grade) } as React.CSSProperties) : undefined}
+            role="group"
+            aria-label={`${name} 좌석 배치`}
+          >
+            {grid.rowLabels.map((row) => (
+              <text key={row.label} x={row.x} y={row.y} textAnchor={row.anchor} fontSize={6} fill="var(--secondary)">
+                {row.label.replace("열", "")}
+              </text>
+            ))}
+            {grid.seats.map(({ seat: s, x, y }) => {
+              const title = titleOf(s);
+              if (isDecoy(s)) {
+                // 진짜 선택 가능한 좌석과 같은 클래스·이름이라 선택자나 문구로는 구별되지 않는다.
+                // 그림 밖(잘리는 자리)에 있고 마우스를 받지 않아서, 사람은 누를 수 없고 스크립트가 직접 보낸 click 이벤트만 닿는다.
+                return (
+                  <circle
+                    key={s.seatId}
+                    cx={x}
+                    cy={y}
+                    r={r}
+                    className="arena-seat"
+                    style={{ pointerEvents: "none" }}
+                    aria-hidden
+                    aria-label={decorated ? title : undefined}
+                    onClick={onDecoy}
+                  >
+                    {!decorated && <title>{title}</title>}
+                  </circle>
+                );
+              }
+              const chosen = pickedIds.has(s.seatId);
+              const look = mode.seatLook(s);
+              const note = noteOf(s);
               return (
-                <circle
-                  key={s.seatId}
-                  cx={x}
-                  cy={y}
-                  r={PITCH * SEAT_RADIUS}
-                  className="arena-seat"
-                  style={{ pointerEvents: "none" }}
-                  aria-hidden
-                  onClick={onDecoy}
-                >
-                  <title>
-                    {name} {s.row} {s.number}번
-                  </title>
-                </circle>
+                <Fragment key={s.seatId}>
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={r}
+                    className={chosen ? "arena-seat arena-seat-picked" : look.className}
+                    onClick={() => (look.pickable || chosen) && onToggle(s, zone)}
+                    aria-label={decorated ? `${title}${note}` : undefined}
+                    onMouseEnter={decorated ? (e) => showTip(e, s) : undefined}
+                    onMouseLeave={decorated ? () => setTip(null) : undefined}
+                  >
+                    {!decorated && (
+                      <title>
+                        {title}
+                        {chosen ? "" : look.note}
+                      </title>
+                    )}
+                  </circle>
+                  {decorated && chosen && (
+                    <path
+                      d={`M${x - r * 0.45} ${y + r * 0.02}L${x - r * 0.1} ${y + r * 0.37}L${x + r * 0.5} ${y - r * 0.33}`}
+                      className="arena-seat-check"
+                      strokeWidth={r * 0.28}
+                    />
+                  )}
+                </Fragment>
               );
-            }
-            const chosen = pickedIds.has(s.seatId);
-            const look = mode.seatLook(s);
-            return (
-              <circle
-                key={s.seatId}
-                cx={x}
-                cy={y}
-                r={PITCH * SEAT_RADIUS}
-                className={chosen ? "arena-seat arena-seat-picked" : look.className}
-                onClick={() => (look.pickable || chosen) && onToggle(s, zone)}
-              >
-                <title>
-                  {name} {s.row} {s.number}번{chosen ? "" : look.note}
-                </title>
-              </circle>
-            );
-          })}
-        </svg>
+            })}
+          </svg>
+        </div>
       </div>
+      {tip && (
+        <div
+          role="tooltip"
+          className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-lg bg-foreground px-2.5 py-1.5 text-xs whitespace-nowrap text-white shadow-lg"
+          style={{ left: tip.x, top: tip.y - 6 }}
+        >
+          {titleOf(tip.seat)}
+          {price && ` · ${price}`}
+          {noteOf(tip.seat)}
+        </div>
+      )}
     </section>
   );
 }

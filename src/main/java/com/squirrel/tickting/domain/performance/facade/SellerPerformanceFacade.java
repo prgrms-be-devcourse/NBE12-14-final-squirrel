@@ -21,6 +21,7 @@ import com.squirrel.tickting.domain.performance.service.PerformanceLockNames;
 import com.squirrel.tickting.domain.performance.service.PerformanceProperties;
 import com.squirrel.tickting.domain.performance.service.ScheduleSeatService;
 import com.squirrel.tickting.domain.performance.service.SellerPerformanceService;
+import com.squirrel.tickting.domain.performance.service.SellerScheduleService;
 import com.squirrel.tickting.domain.performance.type.PerformanceStatus;
 import com.squirrel.tickting.domain.performance.type.ScheduleStatus;
 import com.squirrel.tickting.domain.performance.type.SeatGradeName;
@@ -47,9 +48,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 판매자의 공연·등급·회차·취소 규정 변경. 공연장(venue)·취소 규정(cancel policy)·공연(performance)·구역 설정(grade)·판매 좌석·예매·감사 로그(audit) 서비스를 엮고,
- * 쓰기는 TransactionTemplate 으로 한 트랜잭션에 묶는다. (조회는 공연의 읽기 전용 연관으로 서비스가 직접 응답을 만든다)
+ * 쓰기는 TransactionTemplate 으로 한 트랜잭션에 묶는다. 조회는 공연의 읽기 전용 연관으로 서비스가 직접 응답을 만든다.
  * 감사 로그는 변경과 같은 트랜잭션이라 로그를 남기지 못하면 변경도 취소된다. 실제로 바뀐 것이 없으면 남기지 않는다.
+ * 남의 공연·회차는 락을 잡기 전에 404 로 끝내서 그 상태를 드러내지 않는다. 락 이름에 쓸 번호는 락 밖에서 읽는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -63,6 +64,7 @@ public class SellerPerformanceFacade {
 	private static final String ACTION_UPDATE = "UPDATE";
 
 	private final SellerPerformanceService sellerPerformanceService;
+	private final SellerScheduleService sellerScheduleService;
 	private final UserPerformanceCache userPerformanceCache;
 	private final VenueService venueService;
 	private final CancelPolicyService cancelPolicyService;
@@ -75,10 +77,8 @@ public class SellerPerformanceFacade {
 	private final TransactionTemplate transactionTemplate;
 
 	/**
-	 * 공연을 작성 중(DRAFT)으로 등록하고 공연장의 모든 구역을 UNSET 으로 만든다.
-	 * 공연장 확인과 저장 사이에 사용 중지가 끼어들지 않게 공연장 락을 잡고 그 안에서 확인(공연장, 취소 규정)과 저장을 한다.
-	 * 구역 설정 없이 공연만 남으면 공개 검사가 빈 구역을 "UNSET 없음"으로 잘못 읽으므로 둘은 함께 성공하거나 함께 취소된다.
-	 * 취소 규정 락은 잡지 않는다. 새 공연은 DRAFT 라 취소 규정 수정과 부딪히지 않는다.
+	 * 공연장 확인과 저장 사이에 사용 중지가 끼어들지 않게 공연장 락 안에서 확인(공연장, 취소 규정)과 저장을 한다.
+	 * 공연과 구역 설정은 함께 성공하거나 함께 취소된다. (구역 설정 없이 공연만 남으면 공개 검사가 빈 구역을 "UNSET 없음"으로 잘못 읽는다) 새 공연은 DRAFT 라 규정 락은 잡지 않는다.
 	 */
 	public SellerPerformanceResponse.Created register(Long businessId, Long createdBy,
 		SellerPerformanceRequest.Save request) {
@@ -97,21 +97,15 @@ public class SellerPerformanceFacade {
 	}
 
 	/**
-	 * 공연을 전체 교체로 수정한다. 락은 커밋 뒤에 풀려야 해서 락을 먼저 잡고 그 안에서 트랜잭션을 연다.
-	 * 락은 공연 단위(performance:{번호})와 요청한 공연장(venue:{번호})이다. 공연 락은 같은 공연의 등급·구역 수정(SLR-10·11), 공개(SLR-04),
-	 * 판매 좌석 생성과, 공연장 락은 그 공연장의 사용 중지와 겹치지 않게 한다. 특히 공연장 변경이 좌석 생성과 겹치면 옛 공연장 좌석이 새로 만들어질 수 있다.
-	 * 같은 공연장의 시간 겹침은 공연장 락 안에서 검사해 등록·수정·회차 추가끼리는 함께 막힌다. 회차 수정과 연기 확정은 공연장 락을 잡지
-	 * 않아 그대로이고, 마지막 방어선은 DB 제약 TODO(doc/seller-progress.md)로 남겼다.
-	 * 작성 중 취소 규정 변경은 규정 락을 잡지 않는다. 작성 중 공연이 쓰는 규정은 잠기지 않아 규정 수정과 겹쳐도 규칙 위반이 아니고,
-	 * 공개와는 공연 락으로 막힌다.
-	 * 검사 순서: 요청 형식(DB 전) → 공연 조회 404(락 밖) → 락 → 재조회 → 공연 한 행 → 규정·공연장 한 건 조회 → 회차 → 예매 → 회차 겹침.
-	 * 앞에서 막히면 뒤의 쿼리는 나가지 않게 처리량이 적은 것(한 행 → 한 건 → 작은 목록 → 겹침 쿼리)부터 두었고, 측정하지는 않았다.
+	 * 락은 커밋 뒤에 풀려야 해서 락을 먼저 잡고 그 안에서 트랜잭션을 연다. 공연 락(performance:{번호})은 같은 공연의 등급·구역 수정(SLR-10·11), 공개(SLR-04), 판매 좌석 생성과, 공연장 락(venue:{번호})은 그 공연장의 사용 중지와 겹치지 않게 한다. 공연장 변경이 좌석 생성과 겹치면 옛 공연장 좌석이 새로 만들어질 수 있다.
+	 * 같은 공연장의 시간 겹침은 공연장 락 안에서 검사해 등록·수정·회차 추가끼리 막힌다. 회차 수정과 연기 확정은 공연장 락을 잡지 않고, 마지막 방어선은 DB 제약 TODO(doc/seller-progress.md)다.
+	 * 작성 중 취소 규정 변경은 규정 락을 잡지 않는다. 작성 중 공연이 쓰는 규정은 잠기지 않아 규정 수정과 겹쳐도 규칙 위반이 아니고, 공개와는 공연 락으로 막힌다.
+	 * 검사 순서: 요청 형식(DB 전) → 공연 조회 404(락 밖) → 락 → 재조회 → 공연 한 행 → 규정·공연장 한 건 조회 → 회차 → 예매 → 회차 겹침
 	 */
 	public SellerPerformanceResponse.Updated update(Long businessId, Long actorId, Long performanceId,
 		SellerPerformanceRequest.Save request) {
 		sellerPerformanceService.validate(request);
 
-		// 남의 공연은 락을 잡기 전에 404 로 끝내서 남의 공연 상태를 드러내지 않는다.
 		sellerPerformanceService.getMinePerformance(businessId, performanceId);
 
 		Performance updated = lockExecutor.execute(
@@ -124,7 +118,6 @@ public class SellerPerformanceFacade {
 	/** 락을 기다리는 사이 상태가 바뀌었을 수 있어 락 밖의 판단은 믿지 않고 다시 읽는다. */
 	private Performance updateInTransaction(Long businessId, Long actorId, Long performanceId,
 		SellerPerformanceRequest.Save request) {
-		// 현재 시각은 한 번만 읽어 모든 비교에 같은 값을 쓴다.
 		LocalDateTime now = LocalDateTime.now();
 		Performance performance = sellerPerformanceService.getMinePerformance(businessId, performanceId);
 
@@ -147,7 +140,7 @@ public class SellerPerformanceFacade {
 		boolean runningTimeIncreased = request.runningTime() > performance.getRunningTime();
 		if (venueChanged || runningTimeIncreased) {
 			Long targetVenueId = venueChanged ? request.venueId() : performance.getVenueId();
-			sellerPerformanceService.validateNoOverlap(performanceId, targetVenueId, request.runningTime());
+			sellerScheduleService.validateNoOverlap(performanceId, targetVenueId, request.runningTime());
 		}
 
 		// 엔티티와 이미지를 덮어쓰기 전에 읽어 둔다.
@@ -201,12 +194,10 @@ public class SellerPerformanceFacade {
 	}
 
 	/**
-	 * 작성 중인 내 공연을 공개한다. 공개하면 구역·등급·취소 규정을 되돌릴 수 없다.
-	 * 락은 공개 직후 구역·등급(SLR-10·11)이나 취소 규정(SLR-22)이 바뀌어 공개 조건이 깨지는 것을 막으려는 것이다.
-	 * 공연 락·그 공연의 공연장 락과, 기본 규정이 아니면 그 공연의 규정 락을 함께 잡는다. (실행기가 이름순으로 잡아 데드락이 없다)
+	 * 락은 공개 직후 구역·등급(SLR-10·11)이나 취소 규정(SLR-22)이 바뀌어 공개 조건이 깨지는 것을 막으려는 것이다. 공연 락·공연장 락과, 기본 규정이 아니면 규정 락을 함께 잡는다. (실행기가 이름순으로 잡아 데드락이 없다)
 	 */
 	public SellerPerformanceResponse.Published publish(Long businessId, Long actorId, Long performanceId) {
-		// 남의 공연은 락을 잡기 전에 404 로 끝낸다. 공연장·규정 번호는 락 이름에 필요해서 락 밖에서 읽고, 바뀌면 안에서 알아챈다.
+		/** 공연장·규정 번호는 락 이름에 필요해서 락 밖에서 읽고, 바뀌면 안에서 알아챈다. */
 		SellerPerformanceService.PublishLockTarget target = sellerPerformanceService.getPublishLockTarget(businessId,
 			performanceId);
 
@@ -225,11 +216,7 @@ public class SellerPerformanceFacade {
 		}));
 	}
 
-	/**
-	 * 내 공연에 등급을 추가한다. 공연 락은 작성 중 공연 삭제(SLR-25)와 겹쳐 지워진 공연의 등급 행이 남지 않게 한다.
-	 * 락을 기다리는 사이 지워졌거나 취소됐으면 서비스가 다시 읽어 404·409 로 끝낸다.
-	 * 남의 공연은 락을 잡기 전에 404 로 끝낸다. 같은 등급의 동시 추가는 UNIQUE (performance_id, name) 가 마지막 방어선이다.
-	 */
+	/** 공연 락은 작성 중 공연 삭제(SLR-25)와 겹쳐 지워진 공연의 등급 행이 남지 않게 한다. 같은 등급의 동시 추가는 UNIQUE (performance_id, name) 가 마지막 방어선이다. */
 	public SellerGradeResponse.Grade addGrade(Long businessId, Long actorId, Long performanceId,
 		SellerGradeRequest.Save request) {
 		sellerPerformanceService.getMinePerformance(businessId, performanceId);
@@ -242,10 +229,7 @@ public class SellerPerformanceFacade {
 			}));
 	}
 
-	/**
-	 * 내 공연의 등급을 전체 교체로 고친다. 락은 판매 좌석 생성이 고치기 전 가격을 복사하는 것을 막으려는 것이다.
-	 * 남의 공연은 락을 잡기 전에 404 로 끝내서 남의 공연 상태(취소·locked)를 드러내지 않는다.
-	 */
+	/** 락은 판매 좌석 생성이 고치기 전 가격을 복사하는 것을 막으려는 것이다. */
 	public SellerGradeResponse.Grade updateGrade(Long businessId, Long actorId, Long performanceId, Long gradeId,
 		SellerGradeRequest.Save request) {
 		sellerPerformanceService.getMinePerformance(businessId, performanceId);
@@ -267,10 +251,7 @@ public class SellerPerformanceFacade {
 		return Map.of("performanceId", performanceId, "name", grade.name(), "price", grade.price());
 	}
 
-	/**
-	 * 내 공연의 구역 상태와 등급을 바꾼다. 락은 판매 좌석 생성이 고치기 전 구역 지정(그리고 가격)을 복사하는 것을 막으려는 것이다.
-	 * 요청만 보는 검사는 DB 조회 전에 하고, 남의 공연은 락을 잡기 전에 404 로 끝낸다.
-	 */
+	/** 락은 판매 좌석 생성이 고치기 전 구역 지정(그리고 가격)을 복사하는 것을 막으려는 것이다. 요청만 보는 검사는 DB 조회 전에 한다. */
 	public SellerGradeResponse.Overview updateZoneGrades(Long businessId, Long actorId, Long performanceId,
 		SellerGradeRequest.ZoneAssign request) {
 		gradeService.validateAssignments(request.assignments());
@@ -298,7 +279,6 @@ public class SellerPerformanceFacade {
 			.toList();
 	}
 
-	/** 요청 한 번에 한 줄이고 바뀐 구역만 담는다. */
 	private void saveZoneHistory(Long businessId, Long actorId, Long performanceId, List<ZoneValue> before,
 		List<ZoneValue> after) {
 		List<ZoneValue> changedBefore = before.stream().filter(zone -> !after.contains(zone)).toList();
@@ -310,18 +290,14 @@ public class SellerPerformanceFacade {
 			Map.of("zones", changedBefore), Map.of("zones", changedAfter));
 	}
 
-	/**
-	 * 내 공연에 회차를 하나 추가한다. 공연 락은 공개·공연 수정·등급과 구역 수정·좌석 생성과 같은 이름이라, 확인한 공연 값이 저장 전에 바뀌지 않는다.
-	 * 공연장 락은 그 공연장의 사용 중지와, 서로 다른 공연이 같은 순간에 같은 공연장의 같은 시간을 잡는 것을 막는다.
-	 * 남의 공연은 락을 잡기 전에 404 로 끝낸다.
-	 */
+	/** 공연 락은 공개·공연 수정·등급과 구역 수정·좌석 생성과 같은 이름이라 확인한 공연 값이 저장 전에 바뀌지 않는다. 공연장 락은 그 공연장의 사용 중지와, 서로 다른 공연이 같은 순간 같은 공연장의 같은 시간을 잡는 것을 막는다. */
 	public SellerPerformanceResponse.ScheduleCreated addSchedule(Long businessId, Long actorId, Long performanceId,
 		SellerPerformanceRequest.ScheduleSave request) {
 		Long venueId = sellerPerformanceService.getMinePerformance(businessId, performanceId).getVenueId();
 		return lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId), VenueLockNames.venue(venueId)),
 			properties.lockWait(), () -> transactionTemplate.execute(status -> {
-				SellerPerformanceResponse.ScheduleCreated created = sellerPerformanceService.addSchedule(businessId,
+				SellerPerformanceResponse.ScheduleCreated created = sellerScheduleService.addSchedule(businessId,
 					performanceId, venueId, request.startAt());
 				saveHistory(businessId, actorId, TARGET_SCHEDULE, created.scheduleId(), ACTION_CREATE, null,
 					Map.of("performanceId", performanceId, "startAt", created.startAt(),
@@ -330,15 +306,12 @@ public class SellerPerformanceFacade {
 			}));
 	}
 
-	/**
-	 * 판매자가 "좌석 지금 생성"을 눌러 한 회차의 판매 좌석을 만들고 감사 로그를 남긴다. 스케줄러의 자동 생성은 사람의 행동이 아니라 남기지 않는다.
-	 * 남의 회차는 락을 잡기 전에 404 로 끝내서 남의 회차 상태를 드러내지 않는다. 공연 락은 등급·구역 수정, 공개와 같은 이름이다.
-	 */
+	/** 스케줄러의 자동 생성은 사람의 행동이 아니라 감사 로그를 남기지 않는다. */
 	public SellerPerformanceResponse.SeatsGenerated generateSeats(Long businessId, Long actorId, Long scheduleId) {
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 		return lockExecutor.execute(List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				SellerPerformanceResponse.SeatsGenerated generated = sellerPerformanceService.generateSeats(scheduleId);
+				SellerPerformanceResponse.SeatsGenerated generated = sellerScheduleService.generateSeats(scheduleId);
 				saveHistory(businessId, actorId, TARGET_SCHEDULE, scheduleId, "SEAT_GENERATE", null,
 					Map.of("performanceId", performanceId, "totalSeats", generated.totalSeats(),
 						"availableSeats", generated.availableSeats(), "blockedSeats", generated.blockedSeats()));
@@ -347,18 +320,17 @@ public class SellerPerformanceFacade {
 	}
 
 	/**
-	 * 회차 판매를 일시 중지하고 바뀐 회차마다 감사 로그를 남긴다. 공연 락은 회차 추가·수정, 공연 수정, 좌석 생성과 같은 이름이다.
 	 * 좌석 점유는 이 락을 잡지 않지만, 중지 순간에 통과한 점유는 결제에서 막힌다. 대기열(Redis)은 건드리지 않는다.
 	 * 검사 순서: 요청 형식(DB 전) → 공연 조회 404(락 밖) → 락 → 서비스의 검사.
 	 */
 	public SellerPerformanceResponse.ScheduleSaleChanged pauseSchedules(Long businessId, Long actorId,
 		Long performanceId, SellerPerformanceRequest.SchedulePause request) {
-		sellerPerformanceService.validateScheduleSelection(request.all(), request.scheduleIds());
+		sellerScheduleService.validateScheduleSelection(request.all(), request.scheduleIds());
 		sellerPerformanceService.getMinePerformance(businessId, performanceId);
 		SellerPerformanceResponse.ScheduleSaleChanged response = lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				SellerPerformanceService.ScheduleSaleChange change = sellerPerformanceService.pauseSchedules(businessId,
+				SellerScheduleService.ScheduleSaleChange change = sellerScheduleService.pauseSchedules(businessId,
 					performanceId, request);
 				for (PerformanceSchedule schedule : change.changed()) {
 					saveHistory(businessId, actorId, TARGET_SCHEDULE, schedule.getId(), "PAUSE",
@@ -372,15 +344,15 @@ public class SellerPerformanceFacade {
 		return response;
 	}
 
-	/** 일시 중지한 회차를 재개한다. 지운 중지 사유는 감사 로그의 바꾸기 전 값에 남는다. 락과 검사 순서는 중지와 같다. */
+	/** 지운 중지 사유는 감사 로그의 바꾸기 전 값에 남는다. 락과 검사 순서는 중지와 같다. */
 	public SellerPerformanceResponse.ScheduleSaleChanged resumeSchedules(Long businessId, Long actorId,
 		Long performanceId, SellerPerformanceRequest.ScheduleResume request) {
-		sellerPerformanceService.validateScheduleSelection(request.all(), request.scheduleIds());
+		sellerScheduleService.validateScheduleSelection(request.all(), request.scheduleIds());
 		sellerPerformanceService.getMinePerformance(businessId, performanceId);
 		SellerPerformanceResponse.ScheduleSaleChanged response = lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				SellerPerformanceService.ScheduleSaleChange change = sellerPerformanceService.resumeSchedules(businessId,
+				SellerScheduleService.ScheduleSaleChange change = sellerScheduleService.resumeSchedules(businessId,
 					performanceId, request);
 				for (PerformanceSchedule schedule : change.changed()) {
 					saveHistory(businessId, actorId, TARGET_SCHEDULE, schedule.getId(), "RESUME",
@@ -395,34 +367,31 @@ public class SellerPerformanceFacade {
 	}
 
 	/**
-	 * 회차를 연기하고 감사 로그를 남긴다. 공연 락은 회차 추가·수정·중지, 공연 수정, 좌석 생성과 같은 이름이다.
-	 * 좌석 점유와 결제 승인은 이 락을 잡지 않아, 확인을 막 통과한 요청은 막지 못한다. (알고 감수, doc/seller-progress.md TODO)
-	 * 대기열(Redis)은 건드리지 않는다.
+	 * 좌석 점유와 결제 승인은 공연 락을 잡지 않아, 확인을 막 통과한 요청은 막지 못한다. (알고 감수, doc/seller-progress.md TODO) 대기열(Redis)은 건드리지 않는다.
 	 * 검사 순서: 요청 형식·마감(DB 전) → 회차 조회 404(락 밖) → 락 → 서비스의 검사.
 	 */
 	public SellerPerformanceResponse.SchedulePostponed postponeSchedule(Long businessId, Long actorId, Long scheduleId,
 		SellerPerformanceRequest.SchedulePostpone request) {
-		sellerPerformanceService.validateFreeCancelUntil(request.newStartAt(), request.freeCancelUntil());
+		sellerScheduleService.validateFreeCancelUntil(request.newStartAt(), request.freeCancelUntil());
 		return changePostponement(businessId, actorId, scheduleId, "POSTPONE",
-			() -> sellerPerformanceService.postpone(businessId, actorId, scheduleId, request));
+			() -> sellerScheduleService.postpone(businessId, actorId, scheduleId, request));
 	}
 
-	/** 일정 미정으로 연기한 회차의 새 일정을 확정하고 감사 로그를 남긴다. 락과 검사 순서는 연기와 같다. */
+	/** 락과 검사 순서는 연기와 같다. */
 	public SellerPerformanceResponse.SchedulePostponed confirmPostponement(Long businessId, Long actorId,
 		Long scheduleId, SellerPerformanceRequest.SchedulePostponeConfirm request) {
-		sellerPerformanceService.validateFreeCancelUntil(request.newStartAt(), request.freeCancelUntil());
+		sellerScheduleService.validateFreeCancelUntil(request.newStartAt(), request.freeCancelUntil());
 		return changePostponement(businessId, actorId, scheduleId, "POSTPONE_CONFIRM",
-			() -> sellerPerformanceService.confirmPostponement(businessId, scheduleId, request));
+			() -> sellerScheduleService.confirmPostponement(businessId, scheduleId, request));
 	}
 
 	private SellerPerformanceResponse.SchedulePostponed changePostponement(Long businessId, Long actorId,
-		Long scheduleId, String action, Supplier<SellerPerformanceService.PostponementChange> change) {
-		// 남의 회차는 락을 잡기 전에 404 로 끝낸다. 락 이름에 쓸 공연 번호도 여기서 얻는다.
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		Long scheduleId, String action, Supplier<SellerScheduleService.PostponementChange> change) {
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 		SellerPerformanceResponse.SchedulePostponed response = lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				SellerPerformanceService.PostponementChange changed = change.get();
+				SellerScheduleService.PostponementChange changed = change.get();
 				saveHistory(businessId, actorId, TARGET_SCHEDULE, scheduleId, action,
 					Map.of("performanceId", changed.performanceId(), "status", changed.previousStatus(),
 						"startAt", changed.previousStartAt()),
@@ -435,7 +404,7 @@ public class SellerPerformanceFacade {
 	}
 
 	/** 연기·확정 로그의 바꾼 뒤 값. 일정 미정이면 일시와 마감이 null 이라 Map.of 를 쓰지 않는다. */
-	private Map<String, Object> postponementValues(SellerPerformanceService.PostponementChange changed) {
+	private Map<String, Object> postponementValues(SellerScheduleService.PostponementChange changed) {
 		SellerPerformanceResponse.Postponement postponement = changed.response().postponement();
 		Map<String, Object> values = new LinkedHashMap<>();
 		values.put("performanceId", changed.performanceId());
@@ -458,16 +427,12 @@ public class SellerPerformanceFacade {
 	}
 
 	/**
-	 * 회차의 공연 일시를 바꾼다. 예매 확인이 예매 도메인이라 파사드가 맡는다.
-	 * 락은 공연 단위(performance:{번호})라 같은 공연의 회차 추가·공연 수정·공개·판매 좌석 생성과 겹치지 않는다.
-	 * 좌석 점유는 이 락을 잡지 않아, 예매를 확인한 직후 저장하기 전에 들어온 점유는 막지 못한다. (알고 감수, doc/seller-progress.md TODO)
-	 * 검사 순서: 회차 조회 404(락 밖) → 락 → 재조회 → 공연·회차 상태 → 같은 일시 → 새 일시 → (공개) 예매 → 판매 종료 → 겹침.
-	 * 앞에서 막히면 뒤의 쿼리는 나가지 않는다. 처리량은 추정이고 측정하지 않았다.
+	 * 예매 확인이 예매 도메인이라 파사드가 맡는다. 좌석 점유는 공연 락을 잡지 않아, 예매를 확인한 직후 저장 전에 들어온 점유는 막지 못한다. (알고 감수, doc/seller-progress.md TODO)
+	 * 검사 순서: 회차 조회 404(락 밖) → 락 → 재조회 → 공연·회차 상태 → 같은 일시 → 새 일시 → (공개) 예매 → 판매 종료 → 겹침
 	 */
 	public SellerPerformanceResponse.ScheduleUpdated updateSchedule(Long businessId, Long actorId, Long scheduleId,
 		SellerPerformanceRequest.ScheduleSave request) {
-		// 남의 회차는 락을 잡기 전에 404 로 끝낸다. 락 이름에 쓸 공연 번호도 여기서 얻는다.
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 
 		return lockExecutor.execute(List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(
@@ -477,16 +442,15 @@ public class SellerPerformanceFacade {
 	/** 락을 기다리는 사이 상태가 바뀌었을 수 있어 회차를 다시 읽는다. */
 	private SellerPerformanceResponse.ScheduleUpdated updateScheduleInTransaction(Long businessId, Long actorId,
 		Long scheduleId, LocalDateTime startAt) {
-		// 현재 시각은 한 번만 읽어 모든 비교·UPDATE·응답에 같은 값을 쓴다.
 		LocalDateTime now = LocalDateTime.now();
-		PerformanceSchedule schedule = sellerPerformanceService.getMySchedule(businessId, scheduleId);
-		sellerPerformanceService.validateReschedulable(schedule, now);
+		PerformanceSchedule schedule = sellerScheduleService.getMySchedule(businessId, scheduleId);
+		sellerScheduleService.validateReschedulable(schedule, now);
 		// 값이 바뀌지 않으면 예매가 있어도 막을 것이 없다.
 		if (schedule.getStartAt().equals(startAt)) {
-			return sellerPerformanceService.unchangedScheduleResponse(schedule);
+			return sellerScheduleService.unchangedScheduleResponse(schedule);
 		}
 		Performance performance = schedule.getPerformance();
-		sellerPerformanceService.validateRescheduleStartAt(performance, startAt, now);
+		sellerScheduleService.validateRescheduleStartAt(performance, startAt, now);
 		// 작성 중 공연은 예매가 있을 수 없어 묻지 않는다.
 		if (performance.getStatus() == PerformanceStatus.PUBLISHED && bookingService.existsNotExpired(scheduleId)) {
 			throw new BusinessException(PerformanceExceptionCode.SCHEDULE_HAS_BOOKING);
@@ -494,7 +458,7 @@ public class SellerPerformanceFacade {
 		// 저장은 일괄 UPDATE 라 바꾸기 전 값을 먼저 읽어 둔다.
 		Long performanceId = performance.getId();
 		LocalDateTime previousStartAt = schedule.getStartAt();
-		SellerPerformanceResponse.ScheduleUpdated updated = sellerPerformanceService.reschedule(businessId, schedule,
+		SellerPerformanceResponse.ScheduleUpdated updated = sellerScheduleService.reschedule(businessId, schedule,
 			startAt, now);
 		saveHistory(businessId, actorId, TARGET_SCHEDULE, scheduleId, ACTION_UPDATE,
 			Map.of("performanceId", performanceId, "startAt", previousStartAt),
@@ -503,23 +467,20 @@ public class SellerPerformanceFacade {
 	}
 
 	/**
-	 * 회차를 취소한다. 감사 로그와 환불 대상 수(예매 도메인)가 얽혀 파사드가 맡는다. 공연 락은 회차 수정·연기와 같은 이름이다.
-	 * 환불은 만들지 않는다. 취소 회차만 보고 처리하는 환불 스케줄러(ScheduleCancelScheduler)가 만든다. 좌석 점유는 공연 락을 잡지 않아
-	 * 취소 순간의 점유는 막지 못하지만, 그 예매는 결제가 막혀 만료된다.
+	 * 감사 로그와 환불 대상 수(예매 도메인)가 얽혀 파사드가 맡는다. 환불은 만들지 않고, 취소 회차만 보고 처리하는 환불 스케줄러(ScheduleCancelScheduler)가 만든다. 좌석 점유는 공연 락을 잡지 않아 취소 순간의 점유는 막지 못하지만, 그 예매는 결제가 막혀 만료된다.
 	 * 검사 순서: 요청 형식(DB 전) → 회차 조회 404(락 밖) → 락 → 재조회 → 공연·회차 상태 → 조건부 UPDATE → 감사 로그 → 건수.
 	 */
 	public SellerPerformanceResponse.ScheduleCanceled cancelSchedule(Long businessId, Long actorId, Long scheduleId,
 		SellerPerformanceRequest.Cancel request) {
-		// 남의 회차는 락을 잡기 전에 404 로 끝낸다. 락 이름에 쓸 공연 번호도 여기서 얻는다.
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 
 		SellerPerformanceResponse.ScheduleCanceled response = lockExecutor.execute(
 			List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
-				PerformanceSchedule schedule = sellerPerformanceService.getMySchedule(businessId, scheduleId);
+				PerformanceSchedule schedule = sellerScheduleService.getMySchedule(businessId, scheduleId);
 				// 일괄 UPDATE 는 엔티티에 반영되지 않아, 이 값은 취소하기 전 상태다.
 				ScheduleStatus before = schedule.getStatus();
-				sellerPerformanceService.cancelSchedule(schedule, request.reason(), LocalDateTime.now());
+				sellerScheduleService.cancelSchedule(schedule, request.reason(), LocalDateTime.now());
 				// 감사 로그 저장이 실패하면 취소도 되돌린다. 누가 취소했는지 남지 않은 채 환불 대상이 되면 안 된다.
 				saveHistory(businessId, actorId, TARGET_SCHEDULE, scheduleId, "CANCEL",
 					Map.of("performanceId", performanceId, "status", before),
@@ -536,12 +497,9 @@ public class SellerPerformanceFacade {
 		return response;
 	}
 
-	/**
-	 * 공개 공연을 취소한다. 락·환불·검사 순서는 회차 취소와 같다.
-	 */
+	/** 락·환불·검사 순서는 회차 취소와 같다. */
 	public SellerPerformanceResponse.Canceled cancel(Long businessId, Long actorId, Long performanceId,
 		SellerPerformanceRequest.Cancel request) {
-		// 남의 공연은 락을 잡기 전에 404 로 끝내서 남의 공연 상태를 드러내지 않는다.
 		sellerPerformanceService.getMinePerformance(businessId, performanceId);
 
 		SellerPerformanceResponse.Canceled response = lockExecutor.execute(
@@ -566,10 +524,7 @@ public class SellerPerformanceFacade {
 		return response;
 	}
 
-	/**
-	 * 작성 중 공연을 지운다. 공개한 적이 없어 예매자 캐시는 없다. 감사 로그에는 사라지는 공연의 이름을 남긴다.
-	 * 검사 순서: 공연 조회 404(락 밖) → 락 → 재조회 → 작성 중 → 삭제 → 감사 로그.
-	 */
+	/** 공개한 적이 없어 예매자 캐시는 없다. 감사 로그에는 사라지는 공연의 이름을 남긴다. 검사 순서: 공연 조회 404(락 밖) → 락 → 재조회 → 작성 중 → 삭제 → 감사 로그. */
 	public void delete(Long businessId, Long actorId, Long performanceId) {
 		sellerPerformanceService.getMinePerformance(businessId, performanceId);
 		lockExecutor.execute(List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
@@ -583,34 +538,29 @@ public class SellerPerformanceFacade {
 			});
 	}
 
-	/** 판매자 보류석을 지정한다. 락과 검사 순서는 changeSeatReservation 에 적었다. */
 	public SellerPerformanceResponse.ReservationChanged reserveSeats(Long businessId, Long actorId, Long scheduleId,
 		SellerPerformanceRequest.SeatSelection request) {
 		return changeSeatReservation(businessId, actorId, scheduleId, request, true);
 	}
 
-	/** 판매자 보류석을 해제한다. 해제한 좌석은 바로 판매 가능해진다. */
 	public SellerPerformanceResponse.ReservationChanged releaseSeats(Long businessId, Long actorId, Long scheduleId,
 		SellerPerformanceRequest.SeatSelection request) {
 		return changeSeatReservation(businessId, actorId, scheduleId, request, false);
 	}
 
 	/**
-	 * 공연 락은 공연 수정·좌석 생성·중지·연기와 같은 이름이다. 좌석 락은 잡지 않는다. 오픈 때 예매자 점유와 Redis·락 대기를 다투지 않으려는 것이고,
-	 * 점유와 겹치는 것은 양쪽의 상태 조건부 UPDATE 가 막는다.
-	 * 조회 캐시는 지우지 않는다. 예매자 요약·목록은 몇 초 뒤 만료로 따라오고 구역 좌석은 저장하지 않는다.
+	 * 좌석 락은 잡지 않는다. 오픈 때 예매자 점유와 Redis·락 대기를 다투지 않으려는 것이고, 점유와 겹치는 것은 양쪽의 상태 조건부 UPDATE 가 막는다. 조회 캐시는 지우지 않는다. 예매자 요약·목록은 몇 초 뒤 만료로 따라오고 구역 좌석은 저장하지 않는다.
 	 * 검사 순서: 요청 형식(DB 전) → 회차 조회 404(락 밖) → 락 → 재조회 → 공연·회차 상태 → 좌석·구역 번호 → 바꿀 좌석 없음.
 	 */
 	private SellerPerformanceResponse.ReservationChanged changeSeatReservation(Long businessId, Long actorId,
 		Long scheduleId, SellerPerformanceRequest.SeatSelection request, boolean reserve) {
-		sellerPerformanceService.validateSeatSelection(request);
-		// 남의 회차는 락을 잡기 전에 404 로 끝낸다. 락 이름에 쓸 공연 번호도 여기서 얻는다.
-		Long performanceId = sellerPerformanceService.getMySchedule(businessId, scheduleId).getPerformance().getId();
+		sellerScheduleService.validateSeatSelection(request);
+		Long performanceId = sellerScheduleService.getMySchedule(businessId, scheduleId).getPerformance().getId();
 		return lockExecutor.execute(List.of(PerformanceLockNames.performance(performanceId)), properties.lockWait(),
 			() -> transactionTemplate.execute(status -> {
 				LocalDateTime now = LocalDateTime.now();
-				PerformanceSchedule schedule = sellerPerformanceService.getMySchedule(businessId, scheduleId);
-				sellerPerformanceService.validateSeatReservationChangeable(schedule, reserve, now);
+				PerformanceSchedule schedule = sellerScheduleService.getMySchedule(businessId, scheduleId);
+				sellerScheduleService.validateSeatReservationChangeable(schedule, reserve, now);
 
 				SellerPerformanceResponse.ReservationChanged response;
 				Map<String, Object> changedValues = new LinkedHashMap<>();
@@ -624,7 +574,7 @@ public class SellerPerformanceFacade {
 					changedValues.put("seats", change.changed().stream().map(SeatValue::from).toList());
 				} else {
 					// 좌석 UPDATE 가 영속성 컨텍스트를 비우므로 구역 번호·이름은 먼저 꺼내 둔다.
-					List<VenueZone> zones = sellerPerformanceService.getScheduleZonesIn(schedule, request.zoneIds());
+					List<VenueZone> zones = sellerScheduleService.getScheduleZonesIn(schedule, request.zoneIds());
 					List<Integer> counts = scheduleSeatService.changeZoneReservation(scheduleId,
 						zones.stream().map(VenueZone::getId).toList(), reserve, now);
 					response = SellerPerformanceResponse.ReservationChanged.ofZones(scheduleId, IntStream
@@ -659,7 +609,7 @@ public class SellerPerformanceFacade {
 	private record ZoneCount(Long zoneId, String zone, int changedSeats) {
 	}
 
-	/** 취소 규정을 만들고 감사 로그를 남긴다. 새 규정은 쓰는 공연이 없어 잠금은 필요 없다. */
+	/** 새 규정은 쓰는 공연이 없어 잠금은 필요 없다. */
 	public SellerCancelPolicyResponse.Detail createCancelPolicy(Long businessId, Long actorId,
 		SellerCancelPolicyRequest.Save request) {
 		return transactionTemplate.execute(status -> {
@@ -671,8 +621,7 @@ public class SellerPerformanceFacade {
 	}
 
 	/**
-	 * 취소 규정을 수정하고 바뀐 항목만 감사 로그에 남긴다. 값이 그대로면(구간을 보낸 순서만 다른 경우 포함) 남기지 않는다.
-	 * 구간은 지운 뒤 다시 넣으므로 바꾸기 전 값은 엔티티가 아니라 응답 값으로 먼저 읽어 둔다.
+	 * 값이 그대로면(구간을 보낸 순서만 다른 경우 포함) 감사 로그를 남기지 않는다. 구간은 지운 뒤 다시 넣으므로 바꾸기 전 값은 엔티티가 아니라 응답 값으로 먼저 읽어 둔다.
 	 * 검사 순서: 구간 → 내 규정(404·기본 규정 409, 락 밖) → 락 → 서비스의 검사·교체.
 	 */
 	public SellerCancelPolicyResponse.Detail updateCancelPolicy(Long businessId, Long actorId, Long cancelPolicyId,
@@ -709,7 +658,7 @@ public class SellerPerformanceFacade {
 		}
 	}
 
-	/** 판매자 행동 한 줄. 사업체 번호를 채워야 판매자가 자기 사업체 이력으로 찾을 수 있다. */
+	/** 사업체 번호를 채워야 판매자가 자기 사업체 이력으로 찾을 수 있다. */
 	private void saveHistory(Long businessId, Long actorId, String targetType, Long targetId, String action,
 		Object before, Object after) {
 		auditLogService.saveHistory(AuditLogCommand.builder()

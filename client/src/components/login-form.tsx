@@ -5,22 +5,29 @@ import { useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import { safeNext, saveAccount } from "@/lib/auth";
 import type { AccountType, LoginResult } from "@/lib/types";
+import { AuthCard } from "@/components/ui";
 
 // 계정 종류마다 로그인 화면을 따로 둔다. (/login 예매자, /seller/login 판매자, /admin/login 관리자)
 // 한 화면에서 종류를 고르게 하면 판매자·관리자 입구가 공개 화면에 그대로 드러나기 때문이다.
-const LOGIN_PATH: Record<AccountType, string> = { USER: "users", SELLER: "sellers", ADMIN: "admins" };
+const LOGIN_PATH: Record<AccountType, string> = {
+  USER: "users",
+  SELLER: "sellers",
+  ADMIN: "admins",
+};
 
 export function LoginForm({
   accountType,
   title,
+  sub,
   home,
   children,
 }: {
   accountType: AccountType;
   title: string;
+  sub?: string;
   // 로그인에 성공하면 이동할 곳
   home: string;
-  // 폼 아래에 둘 링크 (비밀번호 찾기, 가입 등)
+  // 카드 아래에 둘 링크 (비밀번호 찾기, 가입 등)
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -55,9 +62,8 @@ export function LoginForm({
   }
 
   return (
-    <div className="mx-auto max-w-sm">
-      <h1 className="mb-8 text-3xl font-semibold">{title}</h1>
-      <form onSubmit={submit} className="card space-y-4 p-6">
+    <AuthCard title={title} sub={sub} footer={children}>
+      <form onSubmit={submit} className="space-y-4">
         <div>
           <label className="label" htmlFor="email">
             이메일
@@ -66,7 +72,8 @@ export function LoginForm({
             id="email"
             type="email"
             autoComplete="email"
-            className="input"
+            className="input h-12"
+            placeholder="name@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -80,7 +87,7 @@ export function LoginForm({
             id="password"
             type="password"
             autoComplete="current-password"
-            className="input"
+            className="input h-12"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
@@ -91,11 +98,10 @@ export function LoginForm({
             {message}
           </p>
         )}
-        <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-lg mt-2 w-full" disabled={busy}>
           {busy ? "로그인 중" : "로그인"}
         </button>
       </form>
-      {children}
-    </div>
+    </AuthCard>
   );
 }

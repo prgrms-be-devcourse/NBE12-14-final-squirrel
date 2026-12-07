@@ -175,6 +175,82 @@ body {
     border-color: var(--foreground);
   }
 
+  /* 선택 상자. 예매자·판매자·관리자 모두 같은 모양이고, 고른 항목 색은 화면마다 강조색(--accent-soft)을 따른다.
+     닫힌 상자는 모든 브라우저에서 같은 화살표로 맞추고, 펼친 목록은 꾸밀 수 있는 브라우저(크롬 135+)에서만 꾸민다. 나머지는 기본 목록이 뜬다 */
+  select.input {
+    appearance: none;
+    padding-right: 40px;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--surface)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23747a8a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")
+      no-repeat right 14px center / 16px;
+  }
+  @supports (appearance: base-select) {
+    select.input,
+    select.input::picker(select) {
+      appearance: base-select;
+    }
+    select.input {
+      display: flex;
+      align-items: center;
+      background-image: none;
+      padding-right: 14px;
+    }
+    /* 기본 화살표(▲▼ 글자) 대신 닫힌 상자와 같은 얇은 꺾쇠를 쓴다 */
+    select.input::picker-icon {
+      content: "";
+      width: 16px;
+      height: 16px;
+      margin-left: auto;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23747a8a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat center / 16px;
+      transition: rotate 150ms var(--ease);
+    }
+    select.input:open {
+      border-color: var(--foreground);
+    }
+    select.input:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+    select.input:open::picker-icon {
+      rotate: 180deg;
+    }
+    select.input::picker(select) {
+      margin-top: 6px;
+      min-width: anchor-size(width);
+      max-height: 360px;
+      padding: 6px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: 0 12px 32px rgba(25, 27, 33, 0.12);
+    }
+    select.input option {
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      color: var(--secondary);
+      cursor: pointer;
+    }
+    select.input option:hover,
+    select.input option:focus-visible {
+      outline: none;
+      background: var(--deep);
+      color: var(--foreground);
+    }
+    select.input option:checked {
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      font-weight: 600;
+    }
+    /* 고른 항목 표시는 글자 앞이 아니라 오른쪽 끝에 둔다 */
+    select.input option::checkmark {
+      order: 1;
+      margin-left: auto;
+    }
+  }
+
   .btn {
     display: inline-flex;
     align-items: center;
@@ -246,6 +322,9 @@ body {
     font-size: 14px;
     font-weight: 500;
     color: var(--secondary);
+    /* 좁은 화면의 가로 스크롤 줄에서 칩이 눌려 글자가 세로로 꺾이지 않게 한다 */
+    flex-shrink: 0;
+    white-space: nowrap;
     cursor: pointer;
     transition-property: background-color, border-color, color;
     transition-duration: 150ms;
@@ -382,6 +461,84 @@ body {
 }
 .arena-seat-off:hover {
   opacity: 0.16;
+}
+/* 예매자 좌석 칸: 고를 수 있는 좌석은 등급 색, 팔린 좌석은 아주 연한 회색, 고른 좌석은 진한 색에 흰 체크.
+   A석 주황이 강조색(빨강)과 비슷해서 고른 좌석은 강조색이 아니라 글자색으로 칠한다. */
+.arena-seats-tinted .arena-seat {
+  fill: var(--seat-color);
+  opacity: 1;
+}
+.arena-seats-tinted .arena-seat:hover {
+  opacity: 1;
+  stroke: var(--foreground);
+  stroke-width: 1.4;
+}
+.arena-seats-tinted .arena-seat-off,
+.arena-seats-tinted .arena-seat-off:hover {
+  fill: #e6e8ee;
+  stroke: none;
+}
+.arena-seats-tinted .arena-seat-picked {
+  fill: var(--foreground);
+}
+.arena-seat-check {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+/* 예매자 전체 지도: 구역은 흰 테두리·둥근 모서리·옅은 그림자로 블록처럼, 마우스를 올리면 떠오르게 한다 */
+.arena-map-rich .arena-zone polygon {
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgba(25, 27, 33, 0.08));
+  transition: filter 150ms var(--ease), stroke-width 150ms var(--ease);
+}
+.arena-map-rich .arena-zone:hover polygon,
+.arena-map-rich .arena-zone:focus-visible polygon {
+  stroke-width: 3;
+  filter: brightness(1.04) drop-shadow(0 3px 6px rgba(25, 27, 33, 0.16));
+}
+.arena-map-rich .arena-zone:focus-visible polygon {
+  stroke: var(--foreground);
+}
+.arena-map-rich .arena-zone[data-disabled]:hover polygon {
+  stroke-width: 2;
+  filter: drop-shadow(0 1px 2px rgba(25, 27, 33, 0.08));
+}
+/* 윗면 광택·매진 빗금은 덧칠하는 그림이라 테두리·그림자·마우스를 받지 않는다 */
+.arena-map-rich .arena-zone polygon.arena-zone-sheen,
+.arena-map-rich .arena-zone:hover polygon.arena-zone-sheen,
+.arena-map-rich .arena-zone:focus-visible polygon.arena-zone-sheen {
+  stroke: none;
+  filter: none;
+  pointer-events: none;
+}
+.arena-stage {
+  filter: drop-shadow(0 2px 4px rgba(35, 38, 58, 0.12));
+}
+.arena-floor-pill {
+  fill: #fff;
+  stroke: rgba(25, 27, 33, 0.1);
+}
+.arena-floor-text {
+  fill: var(--secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+.arena-floor-line {
+  stroke: rgba(25, 27, 33, 0.08);
+  stroke-dasharray: 3 6;
+}
+.arena-zone-badge {
+  fill: #fff;
+  font-size: 11px;
+  text-anchor: middle;
+  opacity: 0.9;
+  pointer-events: none;
 }
 
 /* 판매자·관리자 화면의 색. 루트 레이아웃의 <body data-shell="..."> 가 정한다.

@@ -1,6 +1,6 @@
 package com.squirrel.tickting.domain.queue.interceptor;
 
-import com.squirrel.tickting.domain.queue.service.QueueProperties;
+import com.squirrel.tickting.domain.queue.dto.QueueProperties;
 import com.squirrel.tickting.domain.queue.service.QueueService;
 import com.squirrel.tickting.global.exception.BusinessException;
 import com.squirrel.tickting.global.exception.code.AuthExceptionCode;
