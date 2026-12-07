@@ -37,7 +37,9 @@ const SEAT_ROWS: Record<string, string> = {
 
 const VIEW_BOX: [number, number, number, number] = [56, 10, 528, 362];
 const CENTER_X = VIEW_BOX[0] + VIEW_BOX[2] / 2;
-const STAGE_CENTER: Point = [320, 40];
+// 층을 무대 아래로 쌓아 그려서 가로 열 구역의 1열은 모두 윗변이다. 무대 점을 실제 무대(320, 40)에 두면 무대에서 옆으로 먼
+// 넓은 구역(좌석 수에 비례한 사각형)은 옆변이 더 가까워 1열이 옆변에 붙는다. 그래서 무대 점을 멀리 위에 둔다.
+const STAGE_CENTER: Point = [320, -10000];
 
 const parse = (raw: string): Point[] => raw.split(" ").map((p) => p.split(",").map(Number) as Point);
 

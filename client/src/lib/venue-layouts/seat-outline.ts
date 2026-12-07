@@ -82,7 +82,20 @@ function bilinear({ tl, tr, br, bl }: Corners, u: number, v: number): Point {
 // 한 열의 좌석은 한 덩어리(from~to)라서 열마다 양 끝을 이으면 윤곽이 된다.
 // 지도 크기에서는 열마다 계단을 그리면 톱니처럼 보여서, 열의 가운데에서 끝을 이어 비스듬한 선으로 그린다.
 // (첫 열과 마지막 열은 바깥 변까지 그대로 늘인다. 모든 열 길이가 같으면 사각형이다)
-function unitOutline(rows: SeatRow[], vertical: boolean, leftSide: boolean): Point[] {
+// 반 칸씩 엇갈린 객석은 열 길이가 한 칸씩 번갈아(17·18·17·18) 들어서 그대로 이으면 가장자리가 톱니가 된다.
+// 양옆 열이 같고 가운데 열만 한 칸 다르면 둘 중 바깥쪽(넓은 쪽)으로 맞춘다. (윤곽만 바꾸고 좌석은 그대로다)
+function evenOut(rows: SeatRow[]): SeatRow[] {
+  const flat = (side: "from" | "to", outer: (a: number, b: number) => number) =>
+    rows.map((r, i) => {
+      const [prev, next] = [rows[i - 1]?.[side], rows[i + 1]?.[side]];
+      return prev !== undefined && prev === next && Math.abs(r[side] - prev) === 1 ? outer(r[side], prev) : r[side];
+    });
+  const [from, to] = [flat("from", Math.min), flat("to", Math.max)];
+  return rows.map((_, i) => ({ from: from[i], to: to[i] }));
+}
+
+function unitOutline(seatRows: SeatRow[], vertical: boolean, leftSide: boolean): Point[] {
+  const rows = evenOut(seatRows);
   const count = rows.length;
   const max = Math.max(...rows.map((r) => r.to));
   const start = (r: SeatRow) => (r.from - 1) / max;
